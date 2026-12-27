@@ -27,6 +27,7 @@ import {
   logPageSize,
   gameLabel,
   gameFields,
+  finalScore,
   gameCell,
   orderedGames,
   defaultLog,
@@ -299,6 +300,7 @@ export function GameLog({
   result,
   hide,
   action,
+  details,
   overview,
   continuation,
   view,
@@ -310,6 +312,7 @@ export function GameLog({
   result: GameOrigin;
   hide?: () => void;
   action?: React.ReactNode;
+  details?: React.ReactNode;
   overview?: () => void;
   continuation?: Continuation;
   view?: LogView;
@@ -346,6 +349,7 @@ export function GameLog({
   };
   const [showLine, setLine] = usePresentation(owner, "logColumns", false);
   const study = "caption" in result;
+  const period = !study && result.request.period;
   const full = study
     ? [...new Set([metric, ...(columns ?? [])])]
     : gameFields(result, metric, columns, sort);
@@ -392,6 +396,7 @@ export function GameLog({
     );
     focusGame(button, changed);
   }, [index, selected, list]);
+  const shownTotal = details ? (continuation?.total ?? games.length) : total;
   const paged = !overview && all && total > logPageSize;
   async function advance() {
     const next = start + logPageSize;
@@ -402,30 +407,9 @@ export function GameLog({
     )
       move(next);
   }
-  return (
-    <>
-      <section className={overview ? "log previewLog" : "log"} ref={root}>
-        {overview ? (
-          <div className="spread">
-            <strong>
-              {sort === "Date" && !asc ? "Latest games" : "Game preview"}
-            </strong>
-            <button onClick={overview}>
-              All {total} {total === 1 ? "game" : "games"}{" "}
-              <Icon name="forward" size={13} />
-            </button>
-          </div>
-        ) : (
-          <div className="spread">
-            <strong>Game log</strong>
-            <small aria-live="polite">
-              {paged && start + 1 + "–"}
-              {start + visible.length} of {total}{" "}
-              {total === 1 ? "game" : "games"}
-            </small>
-            {hide ? <button onClick={hide}>Hide games</button> : action}
-          </div>
-        )}
+  function rows() {
+    return (
+      <>
         {paged && (
           <div className="spread logPages">
             <button disabled={!start} onClick={() => move(start - logPageSize)}>
@@ -483,7 +467,11 @@ export function GameLog({
                         change({ sort: k, asc: sort === k ? !asc : false });
                       }}
                     >
-                      {fields.includes(k) ? gameLabel(k) : k}
+                      {fields.includes(k)
+                        ? gameLabel(k)
+                        : k === "Result" && period
+                          ? "Final"
+                          : k}
                       {sort === k ? (asc ? " ↑" : " ↓") : ""}
                     </button>
                   </th>
@@ -532,8 +520,7 @@ export function GameLog({
                   </td>
                   {(!overview || sort === "Result") && (
                     <td>
-                      <b data-result={g.wl}>{g.wl}</b>{" "}
-                      {g.stats?.team_pts ?? "—"}–{g.stats?.opp_pts ?? "—"}
+                      <b data-result={g.wl}>{g.wl}</b> {finalScore(g)}
                     </td>
                   )}
                   {fields.map((k) => (
@@ -592,6 +579,37 @@ export function GameLog({
             )}
           </div>
         )}
+      </>
+    );
+  }
+  return (
+    <>
+      <section className={overview ? "log previewLog" : "log"} ref={root}>
+        {overview ? (
+          <div className="spread">
+            <strong>
+              {sort === "Date" && !asc ? "Latest games" : "Game preview"}
+            </strong>
+            <button onClick={overview}>
+              All {total} {total === 1 ? "game" : "games"}{" "}
+              <Icon name="forward" size={13} />
+            </button>
+          </div>
+        ) : (
+          <div className="spread">
+            <strong>
+              {period && period + " · "}
+              {details ? "Stat line" : "Game log"}
+            </strong>
+            <small aria-live="polite">
+              {!details && paged && start + 1 + "–"}
+              {!details && start + visible.length + " of "}
+              {shownTotal} {shownTotal === 1 ? "game" : "games"}
+            </small>
+            {hide ? <button onClick={hide}>Hide games</button> : action}
+          </div>
+        )}
+        {details ?? rows()}
       </section>
       {index != null && (
         <Box

@@ -94,7 +94,7 @@ export async function loadGames(
   // sample can enter the reusable log cache, charts, filters or exports.
   signal.throwIfAborted();
   const prior = !saved.length && matchingLog(result, row);
-  const single = singleSample(result);
+  const single = singleSample(result, true);
   if (prior && (!single || sameGames(result, row, row.game_ids, prior)))
     return prior;
   if (
@@ -264,6 +264,14 @@ export function gameFields(
   )
     fields.push(sort);
   return fields.filter((k) => k !== "win_pct" && k !== "games");
+}
+// A period result still uses the full game's win/loss. A lost quarter
+// can belong to a win, so never pair the final result with a period score.
+export function finalScore(g: Game) {
+  const s = g.stats;
+  const own = s?.period ? s.final_team_pts : s?.team_pts;
+  const other = s?.period ? s.final_opp_pts : s?.opp_pts;
+  return (own ?? "—") + "–" + (other ?? "—");
 }
 export const gameLabel = (k: string) =>
   (

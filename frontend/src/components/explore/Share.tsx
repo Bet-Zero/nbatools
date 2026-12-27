@@ -23,6 +23,7 @@ import CopyButton from "../CopyButton";
 import PageActions from "../PageActions";
 import {
   gameCell,
+  finalScore,
   gameLabel,
   gameFields,
   logMetric,
@@ -130,7 +131,7 @@ function logSource(
         : g.venue === "neutral"
           ? "Neutral · "
           : "vs ") + g.opponent_team_abbr,
-      g.wl + " " + (g.stats?.team_pts ?? "—") + "–" + (g.stats?.opp_pts ?? "—"),
+      g.wl + " " + finalScore(g),
       ...stats.map((k) => gameCell(g, k)),
     ]),
   };

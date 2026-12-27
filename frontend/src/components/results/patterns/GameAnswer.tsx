@@ -12,6 +12,8 @@ import {
   dimensionLabel,
   opponentTable,
 } from "../../explore/groupFinding";
+import PeriodHeadline from "../../explore/PeriodHeadline";
+import { periodSample } from "../../explore/singleSample";
 import { planGame, featured } from "../../explore/presentation";
 import { requestedColumns } from "../../explore/boardColumns";
 import catalog from "../../../api/statLines.json";
@@ -538,6 +540,7 @@ function title(result: GameResult, card = false) {
 }
 
 interface Props {
+  hideTable?: boolean;
   scrollOwner?: object;
   selection?: GameResult;
   tableTools?: ReactNode;
@@ -553,6 +556,7 @@ interface Props {
 
 export default function GameAnswer({
   result,
+  hideTable,
   scrollOwner,
   tableTools,
   headerTools,
@@ -988,7 +992,7 @@ export default function GameAnswer({
             )}
           </div>
         )}
-        {count > 0 && (
+        {!hideTable && count > 0 && (
           <>
             <div className={styles.head}>
               <h2>
@@ -1265,7 +1269,13 @@ function GameFinding({
 
 /** The short form keeps the exact result, relevant scope and the consequence
  * of any uncertainty in the card. Definitions and source notes stay nearby. */
-export function GameHeadline({ result: r }: { result: GameResult }) {
+export function GameHeadline({
+  result: r,
+  style = "Classic",
+}: {
+  result: GameResult;
+  style?: string;
+}) {
   const q = r.request,
     first = r.rows[0];
   const partial = (r.display_complete ?? r.complete) === false;
@@ -1341,7 +1351,9 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
     lead &&
     (shooting?.inputs(lead).basis ??
       lead.rate_inputs?.[primary.key as ColumnId]?.map(amount).join("/"));
-  return (
+  const answer = periodSample(r) ? (
+    <PeriodHeadline result={r} style={style} />
+  ) : (
     <>
       <div className="hero researchHero">
         {highlighted && (
@@ -1496,6 +1508,11 @@ export function GameHeadline({ result: r }: { result: GameResult }) {
       ) : (
         <p>{finding?.scope ?? scope}</p>
       )}
+    </>
+  );
+  return (
+    <>
+      {answer}
       {cutoff && <p>{cutoff}</p>}
       {r.possible_entrants?.length ? (
         <p className={cutoff ? "note" : undefined}>

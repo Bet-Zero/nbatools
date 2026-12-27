@@ -1,6 +1,7 @@
 import { useLogPages } from "./useGameLogs";
 import { readAppearances, studyLog, studyClub } from "./studyGames";
-import StudyLog from "./StudyLog";
+import StudyLog, { PeriodLog } from "./StudyLog";
+import { periodSample } from "./singleSample";
 import { shortDate } from "./gameScope";
 import { shootingRank } from "../../lib/shooting";
 import type { SearchStep } from "../../hooks/useSearch";
@@ -118,7 +119,12 @@ export default function Research({
   const overview = study ? studyIdentities(r, label) : undefined;
   const plan = "view" in answer ? planStudy(answer, overview) : undefined;
   const games = "view" in answer ? studyLog(answer, plan?.story) : undefined;
-  const evidence = useLogPages(result, readAppearances, games);
+  const period = !("view" in answer) && periodSample(answer);
+  const evidence = useLogPages(
+    study ? result : result.rows,
+    readAppearances,
+    games,
+  );
   const club = games ? studyClub(evidence.logs[games.label]?.games) : undefined;
   const [showStats, toggleStats] = usePresentation(result, "studyLine", false);
   const split =
@@ -341,7 +347,7 @@ export default function Research({
                 </button>
               </section>
             ) : (
-              <GameHeadline result={answer} />
+              <GameHeadline result={answer} style={card} />
             )}
             {card === "Context" &&
               !study &&
@@ -444,6 +450,16 @@ export default function Research({
           </article>
         </div>
         <div className="researchEvidence">
+          {period && (
+            <div className="explore" style={colors}>
+              <PeriodLog
+                item={period}
+                open={showStats}
+                show={() => toggleStats(!showStats)}
+                refresh={refresh ?? (() => apply(r.request))}
+              />
+            </div>
+          )}
           {games && (
             <div className="explore" style={colors}>
               <StudyLog
@@ -534,6 +550,7 @@ export default function Research({
             </>
           ) : (
             <GameAnswer
+              hideTable={!!period && !showStats}
               scrollOwner={result}
               selection={
                 !("view" in table.selection) && table.full

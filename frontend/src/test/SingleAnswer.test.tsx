@@ -103,7 +103,7 @@ function answer(
     ],
   };
 }
-function open(r: GameResult, holdPage?: Promise<void>) {
+function open(r: GameResult, holdPage?: Promise<void>, sampleGames = games) {
   const sent: SearchPage[] = [];
   window.history.replaceState(null, "", shareUrl(r));
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -114,7 +114,7 @@ function open(r: GameResult, holdPage?: Promise<void>) {
     const page: SearchPage = JSON.parse(String(init.body));
     sent.push(page);
     if (page.offset && holdPage) await holdPage;
-    const records = games.slice(page.offset ?? 0);
+    const records = sampleGames.slice(page.offset ?? 0);
     return Response.json({
       ok: true,
       result: {
@@ -370,3 +370,66 @@ it.each(["games", "count"] as const)(
     }
   },
 );
+
+it("keeps the requested period and full-game outcome distinct in a directly accessible game log", async () => {
+  const r = answer("average");
+  r.request.period = "Q4";
+  r.request.steps = [{ wl: "W" }];
+  r.unit = "PTS / Q4";
+  delete r.rows[0].line;
+  const periods = games.map((g) => ({
+    ...g,
+    stats: {
+      ...g.stats,
+      period: "Q4",
+      team_pts: 22,
+      opp_pts: 34,
+      final_team_pts: 102,
+      final_opp_pts: 99,
+    },
+  }));
+  const { ui, logIds, sent } = open(r, undefined, periods);
+  await screen.findByRole("button", { name: "Save query" }, { timeout: 4000 });
+  const card = ui.container.querySelector(".answerCard")!;
+  expect(card).toHaveTextContent(
+    /Sam Wing averaged 23.0 (points in the fourth quarter|fourth-quarter points).*6 wins/,
+  );
+  await waitFor(() =>
+    expect(logIds()).toEqual(games.slice(0, 5).map((g) => g.game_id)),
+  );
+  const log = ui.container.querySelector(".singleLog")!;
+  expect(log).toHaveTextContent("Q4");
+  expect(log).toHaveTextContent("102–99");
+  expect(log).not.toHaveTextContent("22–34");
+  expect(log).toHaveTextContent("Final");
+  fireEvent.click(screen.getByRole("button", { name: "Full stat line" }));
+  expect(ui.container.querySelector(".researchEvidence")).toHaveTextContent(
+    "Total PTS",
+  );
+  expect(screen.getByText("Q4 totals")).toBeVisible();
+  expect(logIds()).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Hide stats" }));
+  expect(logIds()).toEqual(games.slice(0, 5).map((g) => g.game_id));
+  expect(sent).toHaveLength(2);
+});
+
+it("answers a period count with the actual threshold, and rejects a drill for another period", async () => {
+  const r = answer("count");
+  r.request.period = "Q3";
+  r.request.steps = [{ stat: "pts", min_value: 10 }];
+  r.unit = "periods";
+  const mismatched = games.map((g) => ({
+    ...g,
+    stats: { ...g.stats, period: "H2" },
+  }));
+  const { ui, logIds } = open(r, undefined, mismatched);
+  await screen.findByRole(
+    "button",
+    { name: "Run on latest data" },
+    { timeout: 3500 },
+  );
+  expect(ui.container.querySelector(".answerCard")).toHaveTextContent(
+    /Sam Wing scored at least 10 points in the third quarter of 6 games/,
+  );
+  expect(logIds()).toHaveLength(0);
+});

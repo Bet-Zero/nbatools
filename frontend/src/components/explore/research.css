@@ -445,3 +445,14 @@
     flex-basis: 100%;
   }
 }
+
+.periodDetails h3 {
+  margin: 6px 0;
+  font-size: 0.875rem;
+}
+.periodDetails .profileNumbers {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4rem), 1fr));
+}
+.periodDetails .profileNumbers > div {
+  overflow-wrap: anywhere;
+}

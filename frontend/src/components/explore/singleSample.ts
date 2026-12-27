@@ -1,7 +1,7 @@
 import type { GameResult, Game, ResultRow } from "../../api/search";
 
 // A single row of a leaderboard or an unfinished split is not a solo answer.
-export function singleSample(r: GameResult) {
+export function singleSample(r: GameResult, allowPeriod = false) {
   const { request: q, rows } = r,
     row = rows[0];
   const team = q.subject === "team",
@@ -31,7 +31,7 @@ export function singleSample(r: GameResult) {
     row.sample.performances > 0 &&
     !q.rank &&
     !q.matchup &&
-    !q.period &&
+    (!q.period || allowPeriod) &&
     !q.sequence &&
     !q.court_minutes &&
     !q.split_by_player &&
@@ -64,6 +64,7 @@ export function sameGames(
       const { season: start, end_season: end } = result.request;
       return (
         game.game_id === ids[i] &&
+        (game.stats?.period ?? null) === (result.request.period ?? null) &&
         (!row.game_ids[index] || row.game_ids[index] === game.game_id) &&
         (!row.team_abbrs?.length || row.team_abbrs.includes(game.team_abbr)) &&
         (!game.player_name ||
@@ -110,4 +111,26 @@ export function sameSample(parent: GameResult, page: GameResult) {
         b.evidence.sample_complete &&
         !b.evidence.uncertain_measures.length))
   );
+}
+
+// Period rows carry one set of period stats per qualifying game (all
+// overtimes together for OT). Unsettled credits keep the detailed table.
+export function periodSample(r: GameResult) {
+  const {
+    request: q,
+    rows: [row],
+  } = r;
+  if (
+    !q.period ||
+    q.analysis ||
+    !singleSample(r, true) ||
+    !Number.isFinite(row.value) ||
+    r.complete !== true ||
+    row.evidence?.missing?.length ||
+    r.rank_complete === false ||
+    row.sample.performances !== row.sample.games ||
+    !["average", "count", "rate", "total"].includes(q.calculation)
+  )
+    return;
+  return { result: r, row, drill: row.drill_index ?? 0, label: q.period };
 }

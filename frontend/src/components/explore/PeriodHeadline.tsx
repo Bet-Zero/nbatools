@@ -1,0 +1,161 @@
+import { metricLabels, periods, type GameResult } from "../../api/search";
+import { describeScope } from "../../lib/search";
+import {
+  amount,
+  displayUnit,
+  plural,
+  valueText,
+} from "../../lib/resultDisplay";
+import { rowArt } from "./artwork";
+import { clubName, gameScope } from "./gameScope";
+import { keepUnits, shot } from "./lineStory";
+import { name } from "./boardColumns";
+import { sampleCount } from "./split";
+import SingleHero from "./SingleHero";
+
+const parts = {
+  Q1: "first-quarter",
+  Q2: "second-quarter",
+  Q3: "third-quarter",
+  Q4: "fourth-quarter",
+  H1: "first-half",
+  H2: "second-half",
+  OT: "overtime",
+};
+
+export default function PeriodHeadline({
+  result: r,
+  style,
+}: {
+  result: GameResult;
+  style: string;
+}) {
+  const {
+    request: q,
+    rows: [row],
+  } = r;
+  if (!q.period) return null;
+  const length = parts[q.period],
+    when = periods[q.period],
+    s = row.sample,
+    n = s.performances;
+  const scope = gameScope(r),
+    who = name(row);
+  const stat = q.steps.find((s) => "stat" in s);
+  const supported =
+    stat &&
+    (!stat.owner || stat.owner === "subject") &&
+    scope?.before.stats.length === 1 &&
+    !scope.before.details.length &&
+    !scope.limit;
+  const simple =
+    scope &&
+    !scope.career &&
+    !scope.queryDates &&
+    !q.game_ids?.length &&
+    q.minimum <= 1 &&
+    !q.min_attempts &&
+    (!stat || (q.calculation === "count" && supported));
+  const player =
+    q.subject === "team" ? clubName(who).replace(/^the /, "The ") : who;
+  const value = valueText(r, row);
+  const metric = metricLabels[q.metric].toLowerCase();
+  const rate = q.calculation === "rate",
+    count = q.calculation === "count";
+  const games = simple ? scope.games : plural(n, "qualifying game");
+  const sample = games + (simple ? " " + scope.when : "");
+  const during =
+    length === "overtime"
+      ? "in overtime"
+      : "in the " + length.replace("-", " ");
+  const sentence = count
+    ? simple && supported
+      ? player +
+        (stat.stat === "pts"
+          ? " scored "
+          : stat.stat === "minutes"
+            ? " played "
+            : " had ") +
+        scope.before.stats[0] +
+        " " +
+        during +
+        " " +
+        (length === "overtime" ? "across " : "of ") +
+        [sampleCount(n, scope.before.noun), scope.matchup, scope.when]
+          .filter(Boolean)
+          .join(" ") +
+        "."
+      : player +
+        " appeared " +
+        during +
+        " " +
+        (length === "overtime" ? "across " : "of ") +
+        sample +
+        "."
+    : rate && shot[q.metric]
+      ? player +
+        " shot " +
+        value +
+        " " +
+        shot[q.metric] +
+        " " +
+        during +
+        " across " +
+        sample +
+        "."
+      : rate
+        ? player +
+          " recorded a " +
+          length +
+          " " +
+          metric +
+          " of " +
+          value +
+          " across " +
+          sample +
+          "."
+        : player +
+          (q.calculation === "average" ? " averaged " : " totaled ") +
+          value +
+          " " +
+          length +
+          " " +
+          metric +
+          " in " +
+          sample +
+          ".";
+  const support =
+    rate && shot[q.metric] && s.numerator != null && s.denominator != null
+      ? amount(s.numerator) + " of " + amount(s.denominator)
+      : q.calculation === "average" && s.total != null
+        ? amount(s.total) + " " + metric + " in total"
+        : undefined;
+  const extra = describeScope(q, r.identities, true).replace(
+    /^(\d{4})-(\d{2})/,
+    "$1–$2",
+  );
+  const detail =
+    style === "Classic"
+      ? !simple && extra
+      : [plural(n, "game"), extra].join(" · ");
+  return (
+    <>
+      <SingleHero
+        who={who}
+        art={rowArt(row, q)}
+        tag={q.period === "OT" ? "Overtime · all OT periods per game" : when}
+        readings={[
+          {
+            value,
+            unit: count ? (n === 1 ? "game" : "games") : displayUnit(r),
+          },
+        ]}
+        basis={support}
+      />
+      {style === "Classic" && (
+        <p className="matchSummary">{keepUnits(sentence)}</p>
+      )}
+      {detail && <p className="note">{keepUnits(detail)}</p>}
+    </>
+  );
+}
