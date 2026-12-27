@@ -107,7 +107,7 @@ it("keeps the sample and eligibility in the full line without turning the headin
     rows: [row],
     request: {
       ...result.request,
-      rank: undefined,
+      rank: null,
       player_ids: [1],
       season: "1996-97",
       end_season: "2025-26",

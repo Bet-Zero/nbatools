@@ -42,7 +42,7 @@ export const shot: Record<string, string> = {
 };
 const list = new Intl.ListFormat("en");
 const start = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const boxAverages = new Set([
+export const boxAverages = new Set([
   "pts",
   "reb",
   "ast",
@@ -55,28 +55,24 @@ const boxAverages = new Set([
   "pf",
 ]);
 
-// Preserve the requested per-game unit on the card. In a sample of one
-// appearance the same box-score count can be spoken as a performance.
-function oneGame(c: Column, value?: number | null) {
+// A single appearance or an explicit total can be stated as box-score
+// counts. Preserve the requested basis and unit in the hero.
+export function boxCount(metric: string, value?: number | null) {
   if (value == null || value < 0 || !Number.isSafeInteger(value)) return;
-  const shot = shootingPhrase(c.metric, amount(value), "total");
+  const shot = shootingPhrase(metric, amount(value), "total");
   if (shot) return shot;
-  if (!boxAverages.has(c.metric)) return;
-  const label =
-    metricLabels[c.metric as keyof typeof metricLabels].toLowerCase();
+  if (!boxAverages.has(metric)) return;
+  const label = metricLabels[metric as keyof typeof metricLabels].toLowerCase();
   return {
     verb:
-      c.metric === "pts"
+      metric === "pts"
         ? " scored "
-        : c.metric === "blk"
+        : metric === "blk"
           ? " blocked "
-          : c.metric === "minutes"
+          : metric === "minutes"
             ? " played "
             : " had ",
-    figure: plural(
-      value,
-      c.metric === "blk" ? "shot" : label.replace(/s$/, ""),
-    ),
+    figure: plural(value, metric === "blk" ? "shot" : label.replace(/s$/, "")),
   };
 }
 
@@ -226,7 +222,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     !observed &&
     n === 1 &&
     (q.analysis ? c.key.startsWith("avg_") : q.calculation === "average")
-      ? oneGame(c, c.get(row))
+      ? boxCount(c.metric, c.get(row))
       : undefined;
   if (gameList || recentLine) {
     if (
@@ -314,7 +310,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
   } else if (
     shortAverages &&
     performance &&
-    columns.every((col) => oneGame(col, col.get(row)))
+    columns.every((col) => boxCount(col.metric, col.get(row)))
   ) {
     lead = subject + " had ";
     value = list.format(

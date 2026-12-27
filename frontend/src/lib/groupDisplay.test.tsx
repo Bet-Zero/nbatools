@@ -812,3 +812,152 @@ it("names the winning team sample and keeps it out of restricted or unverified a
     expect(container).not.toHaveTextContent(/NBA teams averaged/);
   }
 });
+
+function byMonth() {
+  const counts = [
+    [3, 1],
+    [2, 3],
+    [1, 3],
+    [0, 5],
+    [2, 2],
+  ];
+  const sample = {
+    ...controlled.qualified,
+    performances: 22,
+    games: 22,
+    team_games: 22,
+    teams: 1,
+    players: 0,
+    wins: 8,
+    losses: 14,
+  };
+  return {
+    ...controlled,
+    request: {
+      ...controlled.request,
+      subject: "team",
+      player_ids: undefined,
+      team_ids: [40],
+      calculation: "record",
+      group_by: ["team", "month"],
+      steps: [{ venue: "away" }],
+    },
+    qualified: sample,
+    matched: sample,
+    group_count: 5,
+    page_size: 5,
+    unit: "W–L",
+    rows: counts.map(([wins, losses], i) => ({
+      ...controlled.rows[0],
+      player_id: null,
+      player_name: null,
+      team_id: 40,
+      team_name: "South Stars",
+      team_abbrs: ["SST"],
+      group: {
+        team: 40,
+        month: i < 3 ? "2025-" + (10 + i) : "2026-0" + (i - 2),
+      },
+      sample: {
+        ...sample,
+        performances: wins + losses,
+        games: wins + losses,
+        team_games: wins + losses,
+        wins,
+        losses,
+      },
+      value: wins / (wins + losses),
+    })),
+  } as GameResult;
+}
+it("keeps the location and verified overall record with the ordered months, not just a count or the endpoints", () => {
+  const r = byMonth();
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /Road record by month.*Oct 2025.*3–1.*Feb 2026.*2–2.*First and last of 5 months/i,
+    );
+    expect(card).toHaveTextContent(
+      /The South Stars went 8–14 in 22 road games during the 2025–26 regular season/,
+    );
+    expect(card).not.toHaveTextContent(/· away|best month/i);
+  }
+  for (const style of ["Minimal", "Comparison", "Context"] as const) {
+    rerender(<GameHeadline result={r} style={style} />);
+    expect(container).toHaveTextContent(/Road record by month/i);
+  }
+  rerender(<GameHeadline result={{ ...r, complete: false }} />);
+  expect(container).not.toHaveTextContent("went 8–14");
+  rerender(
+    <GameHeadline
+      result={{ ...r, qualified: { ...r.qualified, losses: undefined } }}
+    />,
+  );
+  expect(container).not.toHaveTextContent("went 8–14");
+});
+it("takes a single player's season average from the qualified sample, keeping ordered restrictions separate", () => {
+  const r = byMonth();
+  r.request = {
+    ...controlled.request,
+    metric: "reb",
+    group_by: ["player", "month"],
+    steps: [{ wl: "W" }],
+  };
+  r.unit = "RPG";
+  r.rows = r.rows.map((row, i) => ({
+    ...row,
+    player_id: 10,
+    player_name: "First",
+    team_id: undefined,
+    team_name: undefined,
+    group: { player: 10, month: row.group!.month },
+    value: [1, 4, 4, 3, 2][i],
+  }));
+  r.matched = r.qualified = {
+    ...r.qualified,
+    wins: 22,
+    losses: 0,
+    players: 1,
+    total: 63,
+    totals: { reb: 63 },
+    average: 63 / 22,
+  };
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)])
+    expect(card).toHaveTextContent(
+      /First averaged 2.9 rebounds in 22 wins during the 2025–26 regular season/,
+    );
+  r.request.steps = [{ last: 25 }, { wl: "W" }];
+  rerender(<GameHeadline result={r} />);
+  expect(container).toHaveTextContent(/Last 25.*Wins/i);
+});
+
+it("uses pooled shooting across groups and declines to report a denominator-free rate", () => {
+  const r = byMonth();
+  r.request = { ...r.request, metric: "fg_pct", calculation: "rate" };
+  r.unit = "FG%";
+  r.rows.forEach((row, i) => {
+    const numerator = [5, 1, 3, 2, 3][i],
+      denominator = [10, 3, 7, 3, 8][i];
+    row.value = numerator / denominator;
+    Object.assign(row.sample, { numerator, denominator, average: row.value });
+  });
+  r.matched = r.qualified = {
+    ...r.qualified,
+    numerator: 14,
+    denominator: 31,
+    average: 14 / 31,
+  };
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)])
+    expect(card).toHaveTextContent(
+      /South Stars shot 45.2% from the field in 22 road games/,
+    );
+  for (const qualified of [
+    { ...r.qualified, denominator: 0 },
+    { ...r.qualified, games: 21, performances: 21 },
+  ]) {
+    rerender(<GameHeadline result={{ ...r, qualified }} />);
+    expect(container).not.toHaveTextContent("shot 45.2%");
+  }
+});

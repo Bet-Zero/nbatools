@@ -7,7 +7,7 @@ export function keepUnits(text: string) {
       "$1\u00a0",
     )
     .replace(
-      /\b(at least|at most|more than|less than|up to|Top|Minimum) (?=\d)/g,
+      /\b(exactly|at least|at most|more than|less than|up to|Top|Minimum) (?=\d)/g,
       (threshold) => threshold.replaceAll(" ", "\u00a0"),
     )
     .replace(

@@ -10,9 +10,10 @@ import { chronology, teammateSplit } from "../../lib/groupDisplay";
 import { exclusionNote, namedMark, sameGames } from "./singleSample";
 import { routineNote } from "./lineStory";
 import { groups, describeScope, namesFor } from "../../lib/search";
-import { displayUnit, placement } from "../../lib/resultDisplay";
+import { placement } from "../../lib/resultDisplay";
 import {
   gameDetails,
+  groupHeading,
   groupedFinding,
   incompleteRanking,
   confirmedFirst,
@@ -457,7 +458,7 @@ export function planGame(r: GameResult, performance?: Game) {
       kind: "calendar" as const,
       who,
       scope: scope("calendar"),
-      heading: displayUnit(r) + " by " + time.key,
+      heading: groupHeading(r, true),
       points,
       detail: [
         time.points.length > points.length &&

@@ -138,7 +138,18 @@ export function groupHeading(r: GameResult, identified = false) {
                 " · " +
                 displayUnit(r)
               : displayUnit(r);
-  return label + (dims ? " by " + dims : "");
+  const byline = dims ? " by " + dims : "";
+  const [step] = q.steps;
+  if (identified && dims && q.steps.length === 1 && "venue" in step) {
+    const venue =
+      step.venue === "away"
+        ? "Road"
+        : step.venue === "home"
+          ? "Home"
+          : "Neutral-site";
+    return venue + " " + (label === "Record" ? "record" : label) + byline;
+  }
+  return label + byline;
 }
 
 // Confidence in a particular rank, tie and membership is independent
