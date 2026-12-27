@@ -5,7 +5,9 @@ import { tiedGames, readTiedGames } from "../components/explore/tiedGames";
 import { loadGames } from "../components/explore/logs";
 import SupportingGames from "../components/results/patterns/SupportingGames";
 import GameScore from "../components/explore/GameScore";
-import { GameHeadline } from "../components/results/patterns/GameAnswer";
+import GameAnswer, {
+  GameHeadline,
+} from "../components/results/patterns/GameAnswer";
 import { evidence } from "../components/explore/evidence";
 import { copyCard } from "../components/explore/snapshot";
 
@@ -537,4 +539,33 @@ it("keeps the date and uncertainty of a verified game selected from an open tie"
     rerender(<GameHeadline result={{ ...r }} />);
     expect(container.querySelector(".singleHero")).toBeNull();
   }
+});
+
+it("shows ranking pagination only while the ranking itself is visible", () => {
+  const r = peak(4);
+  r.rows = r.rows.slice(0, 2);
+  r.page_size = 2;
+  r.has_more = true;
+  const page = vi.fn();
+  const view = (hidden: boolean) => (
+    <GameAnswer
+      result={r}
+      hideTable={hidden}
+      tools={() => null}
+      onPage={page}
+      onOpen={vi.fn()}
+    />
+  );
+  const { rerender } = render(view(true));
+  const pages = () =>
+    screen.queryByRole("navigation", { name: "Result pages" });
+  expect(pages()).toBeNull();
+  rerender(view(false));
+  expect(pages()).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(page).toHaveBeenCalledWith(expect.objectContaining({ offset: 2 }));
+  r.offset = 2;
+  r.has_more = false;
+  rerender(view(true));
+  expect(pages()).toBeNull();
 });

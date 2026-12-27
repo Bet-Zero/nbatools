@@ -132,3 +132,29 @@ it("groups only explicit starter and bench roles and preserves unverified credit
   );
   expect(screen.getByText("Inactive").parentElement).toHaveTextContent("Four");
 });
+
+it("remembers the columns for each team and box category separately", () => {
+  const a = { ...home },
+    b = { ...away };
+  const view = (side: Side, tab: "Traditional" | "Shooting" | "More") => (
+    <BoxRoster t={side} tab={tab} g={game} />
+  );
+  const { container, rerender } = render(view(a, "Traditional"));
+  const pane = () => container.querySelector<HTMLElement>(".pan")!;
+  const move = (left: number) => {
+    pane().scrollLeft = left;
+    fireEvent.scroll(pane());
+  };
+  move(225);
+  rerender(view(a, "Shooting"));
+  expect(pane().scrollLeft).toBe(0);
+  move(300);
+  rerender(view(a, "More"));
+  expect(pane().scrollLeft).toBe(0);
+  rerender(view(a, "Traditional"));
+  expect(pane().scrollLeft).toBe(225);
+  rerender(view(b, "Traditional"));
+  expect(pane().scrollLeft).toBe(0);
+  rerender(view(a, "Shooting"));
+  expect(pane().scrollLeft).toBe(300);
+});

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import useDetailHistory from "../../hooks/useDetailHistory";
 import { useAnswerPending } from "../../hooks/useSearch";
 import Icon from "./Icon";
@@ -84,20 +85,26 @@ export function BoxLink({
       >
         Box score
       </button>
-      {selected != null && (
-        <Box
-          games={games}
-          index={selected}
-          result={result}
-          pageOnly={pageOnly}
-          setIndex={(next) => {
-            lastGame.current = games[next].game_id;
-            moved.current = next;
-            open(next);
-          }}
-          close={close}
-        />
-      )}
+      {/* Table cells can impose nowrap, sticky headers and widths on the box.
+          Keep the same React owner and history entry outside the table. */}
+      {selected != null &&
+        createPortal(
+          <div className="explore">
+            <Box
+              games={games}
+              index={selected}
+              result={result}
+              pageOnly={pageOnly}
+              setIndex={(next) => {
+                lastGame.current = games[next].game_id;
+                moved.current = next;
+                open(next);
+              }}
+              close={close}
+            />
+          </div>,
+          document.body,
+        )}
     </span>
   );
 }

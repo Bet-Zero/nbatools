@@ -605,8 +605,8 @@ it("identifies both clubs for one combined score, with no implied winner", () =>
     );
     expect(card).not.toHaveTextContent(/Win|Loss|0022500001/);
   }
-  expect(exportEvidence(r).grid.rows[0].join(" ")).toContain(
-    "DET vs UTA · 2025-11-01",
+  expect(exportEvidence(r).grid.rows[0].join(" ")).toBe(
+    "1 DET vs UTA\n2025-11-01 287",
   );
 });
 it("keeps the role, sample and possible position with a known per-game value", () => {

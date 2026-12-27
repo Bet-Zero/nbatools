@@ -54,8 +54,9 @@ const listings = {
   not_with_team: "Not with team",
   did_not_play: "Did not play",
 };
+const boxRate = (k: string) => k.endsWith("_pct") || k === "fta_rate";
 const boxCell = (k: string, value: number | null | undefined) =>
-  value != null && (k.endsWith("_pct") || k === "fta_rate")
+  value != null && boxRate(k)
     ? basketballNumber(value, true)
     : formatted(value);
 const formatted = (n: number | null | undefined) =>
@@ -111,6 +112,7 @@ export function BoxRoster({
   tab: keyof typeof categories;
 }) {
   const fields = categories[tab];
+  const label = t.abbr + " " + tab + " box score";
   const played = t.players.filter((p) => p.participation !== "did_not_play");
   // Group only explicit starter and reserve classifications. A missing role
   // never implies a bench appearance.
@@ -124,13 +126,17 @@ export function BoxRoster({
       <h3>
         {t.abbr} · {t.venue}
       </h3>
-      <WideTable key={tab} owner={t} label={t.abbr + " box score"}>
-        <table aria-label={t.abbr + " " + tab + " box score"}>
+      <WideTable
+        key={g.game_id + ":" + t.id + ":" + tab}
+        owner={t}
+        label={label}
+      >
+        <table aria-label={label}>
           <thead>
             <tr>
               <th scope="col">{roles[0]?.label ?? "Players"}</th>
               {fields.map((k) => (
-                <th key={k} scope="col">
+                <th key={k} scope="col" data-rate={boxRate(k) || undefined}>
                   <button
                     type="button"
                     aria-description={definition(k, "game")}

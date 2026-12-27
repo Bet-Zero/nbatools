@@ -1162,7 +1162,7 @@ export default function GameAnswer({
             )}
           </>
         )}
-        {(offset > 0 || has_more) && (
+        {!hideTable && (offset > 0 || has_more) && (
           <nav className={styles.head} aria-label="Result pages">
             <Button
               disabled={offset === 0}

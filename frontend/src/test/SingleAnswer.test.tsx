@@ -1017,6 +1017,8 @@ it("restores the last inspected game inside a supporting record's box, even on F
   window.addEventListener("popstate", pop);
   try {
     fireEvent.click(screen.getByText("Box score"));
+    // Dialog content must not inherit the width and nowrap rules of a table cell.
+    expect(ui.container).not.toContainElement(screen.getByRole("dialog"));
     fireEvent.click(screen.getByRole("button", { name: "Next game" }));
     expect(screen.getByRole("dialog")).toHaveTextContent("2 of 6");
     fireEvent.click(screen.getByRole("button", { name: "Back to games" }));
@@ -1024,9 +1026,7 @@ it("restores the last inspected game inside a supporting record's box, even on F
     history.forward();
     expect(await screen.findByRole("dialog")).toHaveTextContent("2 of 6");
     fireEvent.click(screen.getByRole("button", { name: "Back to games" }));
-    await waitFor(() =>
-      expect(ui.container.querySelector("dialog")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(returned).toHaveBeenCalledTimes(2);
   } finally {
     window.removeEventListener("popstate", pop);

@@ -38,7 +38,9 @@ function featured(game: Game, metric?: string) {
     );
   return metric && gameValue(game, metric) != null ? (
     <>
-      {gameCell(game, metric)} {gameLabel(metric)}
+      {gameCell(game, metric)}
+      {"\u00a0"}
+      {gameLabel(metric)}
     </>
   ) : null;
 }
