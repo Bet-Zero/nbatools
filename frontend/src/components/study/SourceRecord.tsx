@@ -1,5 +1,6 @@
 import type { Game } from "../../api/search";
-import type { Action, Support } from "../../api/study";
+import { gameCell, gameLabel, finalScore } from "../explore/logs";
+import type { Action, Support, GameStage } from "../../api/study";
 import { gameStat } from "../../lib/resultDisplay";
 import { readable } from "../../lib/studies";
 import styles from "./Study.module.css";
@@ -152,22 +153,51 @@ export default function SourceRecord({
   record,
   game: g,
   compact = false,
+  stage,
 }: {
   record: Support;
   game: Game;
   compact?: boolean;
+  stage?: GameStage;
 }) {
   const { action, context } = record;
+  const conditions = new Set(
+    [...(stage?.steps ?? []), ...(stage?.window?.after ?? [])].flatMap((t) =>
+      "stat" in t &&
+      (!t.owner || t.owner === "subject") &&
+      !["pts", "reb", "ast"].includes(t.stat)
+        ? [t.stat]
+        : [],
+    ),
+  );
+  const more =
+    !compact &&
+    !action &&
+    stage?.window &&
+    context &&
+    Object.keys(context).every((k) => k === "ordinal" || k === "gap");
   return (
     <>
       {!compact && (
         <div>
           {g.team_abbr} vs {g.opponent_team_abbr} · {g.venue}
-          {!g.stats?.period && " · Final " + g.wl}
+          {!g.stats?.period &&
+            " · Final " +
+              g.wl +
+              (g.stats?.team_pts != null && g.stats.opp_pts != null
+                ? " " + finalScore(g)
+                : "")}
         </div>
       )}
       {action ? <EventLine action={action} game={g} /> : <BoxLine game={g} />}
-      {context && Object.keys(context).length > 0 && (
+      {!action && conditions.size > 0 && (
+        <div>
+          {[...conditions]
+            .map((k) => gameCell(g, k) + " " + gameLabel(k))
+            .join(" · ")}
+        </div>
+      )}
+      {!more && context && Object.keys(context).length > 0 && (
         <div>{fields(context)}</div>
       )}
       {!compact && (
@@ -175,6 +205,7 @@ export default function SourceRecord({
           <summary>
             {action ? "Action credits and IDs" : "More game details"}
           </summary>
+          {more && fields(context)}
           {fields({
             ...g.stats,
             game_id: g.game_id,

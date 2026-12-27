@@ -18,6 +18,8 @@ import {
 } from "./studyCard";
 import { sideLabel, subjectLabel, timing } from "./studyContext";
 import { type StudyStory } from "./studyStory";
+import { cardText } from "./cardText";
+import { shortDate } from "./gameScope";
 import StudyLine from "./StudyLine";
 import type { Subject } from "../../lib/artwork";
 import { HeroArt } from "./Art";
@@ -98,7 +100,9 @@ function Story({
             team={typeof team === "string" ? team : undefined}
           />
         )}
-        {heading && <h4>{heading}</h4>}
+        {heading && !(alternatives && story.possibleGames) && (
+          <h4>{cardText(heading)}</h4>
+        )}
         {who && <h2>{who}</h2>}
         {story.line ? (
           <div className="studyLine">
@@ -112,13 +116,17 @@ function Story({
           </div>
         ) : alternatives ? (
           <div className="histories">
-            <small>Partial coverage · Possible averages</small>
+            <small>
+              {story.possibleGames
+                ? heading
+                : "Partial coverage · Possible averages"}
+            </small>
             {alternatives.map(({ value, end }, i) => (
               <div key={i}>
                 <b>
                   {value} {unit}
                 </b>
-                <small>Through {end}</small>
+                <small>Through {cardText(shortDate(end))}</small>
               </div>
             ))}
           </div>
@@ -130,23 +138,43 @@ function Story({
         {sample && (
           <small className="storySample">
             {sample.split(" · ").map((part, i) => (
-              <span key={i}>{part}</span>
+              <span key={i}>{cardText(part)}</span>
             ))}
           </small>
         )}
       </div>
-      {story.sentence && <p className="storyAnswer">{story.sentence}</p>}
+      {story.sentence && (
+        <p className="storyAnswer">{cardText(story.sentence)}</p>
+      )}
+      {story.coverage && <p className="note">{cardText(story.coverage)}</p>}
       {style === "Context" && story.detail && (
         <p className="note">{story.detail}</p>
       )}
       {story.player && !who && <p className="note">{question}</p>}
-      {story.conditions && <p className="note">{story.conditions}</p>}
-      {warnings(r.notes).map((n) => (
-        <p className="note" key={n}>
-          {n}
-        </p>
-      ))}
-      <p className="note storyPeriod">{studyPeriod(r)}</p>
+      {story.conditions && <p className="note">{cardText(story.conditions)}</p>}
+      {warnings(r.notes)
+        .filter(
+          (n) =>
+            !story.coverage ||
+            (n !==
+              "Marked values can change when unresolved records are settled." &&
+              n !==
+                "Missing evidence is marked separately from zero or an undefined rate." &&
+              !(
+                story.possibleGames &&
+                /^The supporting sample omits \d+ rows? with unresolved appearances or conditions\.$/.test(
+                  n,
+                )
+              )),
+        )
+        .map((n) => (
+          <p className="note" key={n}>
+            {n}
+          </p>
+        ))}
+      <p className="note storyPeriod">
+        {cardText(studyPeriod(r).replace(/(\d{4})-(\d{2})/g, "$1–$2"))}
+      </p>
     </>
   );
 }

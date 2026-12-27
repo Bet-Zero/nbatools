@@ -7,6 +7,7 @@ export type ImageColumn = {
   rankBy?: boolean;
   metric?: string;
   date?: boolean;
+  paired?: boolean;
 };
 export type Grid = {
   columns: ImageColumn[];
@@ -86,6 +87,7 @@ export function panelSize(grid: Grid) {
     Record: 106,
   };
   const cells = grid.columns.map((c, i) => {
+    if (c.paired) return 194;
     if (c.date) return widths.Date;
     if (c.rankBy && grid.rows.some((r) => r[i]?.includes("\n"))) return 114;
     if (!c.fixed) {

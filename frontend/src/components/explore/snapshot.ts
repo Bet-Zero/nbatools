@@ -278,7 +278,11 @@ export async function snapshot(
         )
       )
         cell.style.textAlign = "left";
-      cell.style.whiteSpace = "normal";
+      cell.style.whiteSpace = grid.columns[
+        (cell as HTMLTableCellElement).cellIndex
+      ].paired
+        ? "pre-line"
+        : "normal";
       cell.style.overflowWrap = "anywhere";
       cell.style.fontSize = "14px";
       cell.style.lineHeight = "1.3";

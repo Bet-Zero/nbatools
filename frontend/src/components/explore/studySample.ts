@@ -3,6 +3,9 @@ import { amount, plural } from "../../lib/resultDisplay";
 import { describeStep } from "../../lib/search";
 import { aggregateThreshold, floorLabels } from "../../lib/statLines";
 import { modes } from "../../lib/studies";
+import { metricLabels, type Metric } from "../../api/search";
+import { clubName, sampleParts } from "./gameScope";
+import { windowScope } from "./studyWindow";
 import { frequencyStory } from "./studyFrequency";
 import { confirmedFirst } from "./groupFinding";
 import { labels } from "./split";
@@ -84,24 +87,19 @@ function selection(s: GameStage, pool?: string) {
         : w.clock === "team"
           ? "team game"
           : "game";
-    const filter = before[0];
-    if (
-      !pool &&
-      before.length === 1 &&
-      unit === "game" &&
-      ("wl" in filter || "venue" in filter)
-    ) {
-      steps.pop();
-      unit =
-        "wl" in filter
-          ? filter.wl === "W"
-            ? "win"
-            : "loss"
-          : (filter.venue === "away" ? "road" : filter.venue) + " game";
+    const location =
+      before.length > 0 && before.every((t) => "wl" in t || "venue" in t)
+        ? sampleParts(before, {})
+        : undefined;
+    if (!pool && unit === "game" && location) {
+      steps.length = 0;
+      unit = location.noun
+        .replace(/losses$/, "loss")
+        .replace(/(win|game)s$/, "$1");
     }
     const count =
-      unit === "loss" && w.size > 1
-        ? amount(w.size) + " losses"
+      unit.endsWith("loss") && w.size > 1
+        ? amount(w.size) + " " + unit + "es"
         : plural(w.size, unit);
     steps.push(
       modes[w.mode] + " " + count + (w.reset === "career" ? " of career" : ""),
@@ -111,7 +109,7 @@ function selection(s: GameStage, pool?: string) {
   return steps.join(" → ");
 }
 
-function restricted(s: GameStage) {
+export function restricted(s: GameStage) {
   return (
     s.rank ||
     s.having?.length ||
@@ -197,6 +195,21 @@ export function windowLeader(
   const unit = key.startsWith("avg_")
     ? (labels[key.slice(4)] ?? column.unit)
     : column.unit;
+  const whom = String(row.labels[subject]);
+  const name =
+    subject === "team" ? clubName(whom).replace(/^the /, "The ") : whom;
+  const label =
+    metricLabels[key.replace(/^(avg|total)_/, "") as Metric]?.toLowerCase();
+  const figure =
+    studyValue(r, row, key) +
+    " " +
+    (label ? label + (key.startsWith("avg_") ? " per game" : "") : unit);
+  const scope = windowScope({ stage: s, games, slots });
+  const finding =
+    rank.order === "desc"
+      ? name + " led with " + figure
+      : name + " ranked lowest with " + figure;
+  const single = r.notes.includes("Some results use a single game.");
   return {
     identity: row,
     heading:
@@ -211,13 +224,17 @@ export function windowLeader(
         ? "Through rank " + rank.top + " including ties"
         : plural(r.group_count, "qualifying " + subject),
       slots !== w.size && amount(slots) + " of " + w.size + " available",
-      r.notes.some((n) => n.startsWith("Windows shorter than ")) &&
-        "Shorter samples included",
+      single
+        ? "Single-game samples included"
+        : r.notes.some((n) => n.startsWith("Windows shorter than ")) &&
+          "Shorter samples included",
     ]
       .filter(Boolean)
       .join(" · "),
-    sentence: r.complete
-      ? ""
+    sentence:
+      finding + " in " + (scope ?? plural(games, "qualifying game")) + ".",
+    coverage: r.complete
+      ? undefined
       : "Partial coverage · First place confirmed · Other results may change",
     tableTitle: unit + " rankings",
   };

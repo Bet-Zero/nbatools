@@ -1,4 +1,5 @@
 import { gameLabel } from "./logs";
+import { shortDate } from "./gameScope";
 import { observedSample } from "./singleSample";
 import { periodBounds } from "./periodBounds";
 import { dimensionLabel, opponentTable, groupColumn } from "./groupFinding";
@@ -64,7 +65,47 @@ function position(r: StudyRow | ResultRow, game?: GameResult) {
 const membership = (row: StudyRow | ResultRow) =>
   row.evidence?.membership_complete === false ? " · Membership uncertain" : "";
 
-function studyGrid(data: StudyResult): Grid {
+function studyGrid(
+  data: StudyResult,
+  plan?: ReturnType<typeof planStudy>,
+): Grid {
+  const possible = plan?.story?.possibleGames;
+  // One original row, with each enumerated endpoint attached to its
+  // reading. These are alternatives, not independently selectable games.
+  if (
+    possible?.options &&
+    !data.support &&
+    data.rows.length === 1 &&
+    plan?.story?.identity === data.rows[0]
+  ) {
+    const [row] = data.rows;
+    const start = row.values.first_date;
+    return {
+      columns: [
+        { name: "Player", fixed: true },
+        { name: "GP", fixed: true },
+        {
+          name: "Possible " + plan.story.unit + " · last game",
+          paired: true,
+          featured: true,
+          fixed: true,
+        },
+        ...(typeof start === "string"
+          ? [{ name: "First game", date: true }]
+          : []),
+      ],
+      rows: [
+        [
+          name(row),
+          String(row.values.games),
+          possible.options
+            .map((o) => o.value + " · " + shortDate(o.end))
+            .join("\n"),
+          ...(typeof start === "string" ? [shortDate(start)] : []),
+        ],
+      ],
+    };
+  }
   const sorted = studyColumns(data);
   const shooting = shootingRank(data);
   const primary = featured(data)[0];
@@ -439,7 +480,7 @@ export function evidence(
       stage?.rank?.focus_id ||
       (stage?.kind === "ratings" && stage.player_ids);
     return {
-      grid: studyGrid(data),
+      grid: studyGrid(data, plan),
       wording:
         plan?.standalone ?? studyTitle(data.request, data.rows, playerName),
       label:

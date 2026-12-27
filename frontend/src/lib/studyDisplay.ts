@@ -72,13 +72,13 @@ export function inspectionValue(
 }
 
 /** Rounding cannot turn a non-zero uncertainty interval into an exact value. */
-export function bounds(
-  range: [string | number, string | number],
+function boundLabels(
+  range: (string | number)[],
   unit: string,
   precision: number,
 ) {
   let values = range.map((v) => inspectionValue(v, unit, precision));
-  if (range[0] !== range[1] && values[0] === values[1]) {
+  if (new Set(range).size !== new Set(values).size) {
     const isRate = unit === "fraction" || unit === "relative change";
     values = range.map((v) =>
       typeof v !== "number"
@@ -92,20 +92,31 @@ export function bounds(
           : String(v),
     );
   }
-  return values.join("–");
+  return values;
+}
+
+export function bounds(
+  range: [string | number, string | number],
+  unit: string,
+  precision: number,
+) {
+  return boundLabels(range, unit, precision).join("–");
 }
 
 // Keep ordinary display precision when it separates the possibilities.
 // A smaller interval must stay distinguishable, even on a compact card.
+export function outcomeLabels(range: number[], key: string, rate: boolean) {
+  if (!rate && !key.startsWith("avg_")) return boundLabels(range, "number", 2);
+  const labels = range.map((v) => basketballNumber(v, rate));
+  if (new Set(range).size === new Set(labels).size) return labels;
+  return boundLabels(range, rate ? "fraction" : "number", 2);
+}
 export function outcomeRange(
   range: [number, number],
   key: string,
   rate: boolean,
 ) {
-  if (!rate && !key.startsWith("avg_")) return bounds(range, "number", 2);
-  const labels = range.map((v) => basketballNumber(v, rate));
-  if (labels[0] !== labels[1]) return labels.join("–");
-  return bounds(range, rate ? "fraction" : "number", 2);
+  return outcomeLabels(range, key, rate).join("–");
 }
 
 // The engine supplies counts or weighted shooting totals. Format each

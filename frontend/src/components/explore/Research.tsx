@@ -618,6 +618,7 @@ export default function Research({
           {study ? (
             <StudyAnswer
               hideTable={!!games && !showStats}
+              possibleGames={plan?.story?.possibleGames}
               scrollOwner={result}
               result={r}
               allRecords={

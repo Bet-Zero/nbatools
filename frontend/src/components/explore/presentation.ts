@@ -693,6 +693,7 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
             timeframe,
             story.sentence,
             story.conditions,
+            story.coverage,
           ]
             .filter(Boolean)
             .join(" · ")

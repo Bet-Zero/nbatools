@@ -535,3 +535,17 @@
     font-size: 0.84rem;
   }
 }
+
+.compact .scroll .link .drill {
+  color: var(--accent);
+  line-height: 1.4;
+  margin-block: 4px;
+}
+.compact .scroll tbody td .warn {
+  max-width: min(13rem, 44vw);
+  white-space: normal;
+  text-wrap: pretty;
+}
+.compact .scroll thead .sort {
+  overflow-wrap: normal;
+}

@@ -1,47 +1,14 @@
 import type { Subject } from "../../lib/artwork";
 import type { StudyStory } from "./studyStory";
 import { metricLabels, type Metric } from "../../api/search";
-import { clubName, sampleParts, shootingPhrase } from "./gameScope";
+import { clubName, shootingPhrase } from "./gameScope";
 import { cardText } from "./cardText";
 import { sampleCount } from "./split";
 import { featured } from "./presentation";
 import SingleHero from "./SingleHero";
 
+import { windowScope } from "./studyWindow";
 type Sample = NonNullable<StudyStory["gameSample"]>;
-function windowScope({ stage: s, games, pool, slots }: Sample) {
-  const team = s.subject === "team",
-    w = s.window;
-  const before = sampleParts(s.steps ?? [], {});
-  const after = sampleParts(w?.after ?? [], {});
-  if (
-    !before ||
-    !after ||
-    w?.reset === "career" ||
-    w?.clock === "calendar" ||
-    w?.clock === "team"
-  )
-    return;
-  const common = [before.suffix, pool && "against the " + pool]
-    .filter(Boolean)
-    .join(" ");
-  if (!w)
-    return [sampleCount(games, before.noun), common].filter(Boolean).join(" ");
-  if (!w.size) return;
-  const full = slots === w.size || games === w.size;
-  if (!full) return;
-  const window = [
-    team ? "their" : "his",
-    w.mode,
-    sampleCount(w.size, before.noun),
-    common,
-  ]
-    .filter(Boolean)
-    .join(" ");
-  if (!w.after?.length) return games === w.size ? window : undefined;
-  return [sampleCount(games, after.noun), after.suffix, "among " + window]
-    .filter(Boolean)
-    .join(" ");
-}
 const shot: Record<string, string> = {
   "FG%": "from the field",
   "3P%": "from three",

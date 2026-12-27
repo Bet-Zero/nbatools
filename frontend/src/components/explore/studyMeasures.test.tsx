@@ -435,6 +435,9 @@ it("ranks a scoped average without treating cumulative cutoffs as co-headlines",
     expect(card).toHaveTextContent(
       "150+ total minutes · 84 qualifying players · Shorter samples included",
     );
+    expect(card).toHaveTextContent(
+      "Rae Hill led with 27.7 points per game in 7 wins among his first 10 games.",
+    );
     expect(card).not.toHaveTextContent(/206|Clock positions/);
   }
   stage.steps = [{ venue: "away" }];
@@ -443,7 +446,7 @@ it("ranks a scoped average without treating cumulative cutoffs as co-headlines",
   r.complete = false;
   expect(planStudy(r).story).toMatchObject({
     heading: "Lowest PPG · First 10 road games",
-    sentence: expect.stringContaining("First place confirmed"),
+    coverage: expect.stringContaining("First place confirmed"),
   });
   row.evidence.ties_complete = false;
   expect(planStudy(r).story).toBeUndefined();
@@ -488,3 +491,100 @@ it.each([
     }
   },
 );
+
+function uncertain() {
+  const { r, row, stage } = sample();
+  r.complete = false;
+  const trace = r.stages[0];
+  trace.complete = false;
+  trace.excluded = { unresolved: 3 };
+  stage.steps = [{ stat: "minutes", min_value: 28 }];
+  r.notes = [
+    "The supporting sample omits 3 rows with unresolved appearances or conditions.",
+    "Marked values can change when unresolved records are settled.",
+  ];
+  row.values.avg_pts = row.values.last_date = null;
+  row.context.window_size = "10 of 10";
+  row.evidence.uncertain_measures = ["avg_pts", "last_date"];
+  row.evidence.value_ranges = {
+    avg_pts: [23.1, 23.4],
+    last_date: ["2025-11-07", "2025-11-11"],
+  };
+  row.evidence.outcomes = [
+    { last_date: "2025-11-11", avg_pts: 23.1 },
+    { last_date: "2025-11-07", avg_pts: 23.4 },
+  ];
+  return { r, row, stage };
+}
+
+it.each(["Classic", "Context", "Comparison", "Minimal"])(
+  "keeps possible averages tied to their actual end dates on the %s card",
+  (style) => {
+    const { r } = uncertain();
+    const plan = planStudy(r);
+    const { container } = render(
+      <StudyHeadline result={r} plan={plan} style={style} wording="PPG" />,
+    );
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(
+        /Rae Hill.*23.1 PPG.*Nov 11, 2025.*23.4 PPG.*Nov 7, 2025/,
+      );
+      expect(card).toHaveTextContent(
+        /first 10 games with at least 28 minutes/i,
+      );
+      expect(card).toHaveTextContent(/3 games.*unresolved.*one possible/i);
+      expect(card).toHaveTextContent(/2025–26/);
+      expect(card).not.toHaveTextContent(
+        /qualifying stretches|positions|marked values|omits 3 rows/i,
+      );
+    }
+    expect(plan.story?.gameSample).toBeUndefined();
+    expect(evidence(r, undefined, plan).wording).toContain("one possible");
+  },
+);
+
+it("labels bounds as ranges and never pairs endpoints or asserts uncertain games", () => {
+  const { r, row, stage } = uncertain();
+  delete row.evidence.outcomes;
+  row.evidence.value_ranges.avg_pts = [23.01, 23.04];
+  const { container } = render(<StudyHeadline result={r} wording="PPG" />);
+  expect(container).toHaveTextContent(/23.01–23.04 PPG/);
+  expect(container).toHaveTextContent(/Possible range/i);
+  expect(container).toHaveTextContent(/Nov 7.*Nov 11/);
+  expect(planStudy(r).story?.gameSample).toBeUndefined();
+  stage.window!.after = [{ wl: "W" }];
+  expect(planStudy(r).story).toBeUndefined();
+  delete stage.window!.after;
+  row.evidence.membership_complete = false;
+  expect(planStudy(r).story).toBeUndefined();
+  row.evidence.membership_complete = true;
+  row.values.games = 7;
+  expect(planStudy(r).story).toBeUndefined();
+  row.values.games = 10;
+  row.evidence.value_ranges.avg_pts = [23, 12];
+  expect(planStudy(r).story).toBeUndefined();
+});
+
+it("exports each supported date with its own average without changing Share's row scope", () => {
+  const { r, row } = uncertain();
+  row.evidence.outcomes!.push({ last_date: "2025-11-07", avg_pts: 23.2 });
+  row.values.first_date = "2025-10-27";
+  const plan = planStudy(r);
+  const { grid } = evidence(r, undefined, plan);
+  expect(grid.rows).toEqual([
+    [
+      "Rae Hill",
+      "10",
+      "23.1 · Nov 11, 2025\n23.4 · Nov 7, 2025\n23.2 · Nov 7, 2025",
+      "Oct 27, 2025",
+    ],
+  ]);
+  expect(grid.columns[2]).toMatchObject({
+    name: "Possible PPG · last game",
+    fixed: true,
+  });
+  expect(plan.story?.alternatives).toBeUndefined();
+  expect(plan.story?.value).toBe("23.1–23.4");
+  row.evidence.outcomes![0].last_date = "2025-11-21";
+  expect(planStudy(r).story).toBeUndefined();
+});

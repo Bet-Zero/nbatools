@@ -10,6 +10,7 @@ import {
 import { evidenceGames } from "../../lib/studyGames";
 import WideTable from "../explore/WideTable";
 import { featured, studyColumns, studyHeader } from "../explore/studyCard";
+import { shortDate } from "../explore/gameScope";
 import { BoxLink } from "../explore/Games";
 import SourceRecord from "./SourceRecord";
 import type { SearchPage } from "../../api/search";
@@ -18,6 +19,8 @@ import {
   columnLabel,
   rateLabels,
   format,
+  inspectionValue,
+  outcomeRange,
   bounds,
   possibilities,
 } from "../../lib/studyDisplay";
@@ -36,6 +39,7 @@ import styles from "./Study.module.css";
 
 type Props = {
   hideTable?: boolean;
+  possibleGames?: import("../explore/studyStory").StudyStory["possibleGames"];
   allRecords?: Support[];
   scrollOwner?: object;
   tableTools?: ReactNode;
@@ -46,12 +50,39 @@ type Props = {
   onPage: (page: SearchPage) => void;
   onBack?(): void;
 };
-function Value({ r, k, row }: { r: StudyResult; k: string; row: StudyRow }) {
+function Value({
+  r,
+  k,
+  row,
+  summary,
+}: {
+  r: StudyResult;
+  k: string;
+  row: StudyRow;
+  summary?: Props["possibleGames"];
+}) {
   const c = r.columns[k];
   const display = (v: string | number | null) => format(v, c.unit, c.precision);
   const unsure = row.evidence.uncertain_measures.includes(k);
   const parts = rateLabels(row, k);
   const missing = row.missing.includes(k);
+  if (summary?.key === k && unsure) {
+    if (summary.options?.length === 2)
+      return (
+        <>
+          <small>Possible</small>
+          {summary.options.map((o) => o.value).join(" or ")}
+        </>
+      );
+    const range = row.evidence.value_ranges[k];
+    if (typeof range?.[0] === "number" && typeof range[1] === "number")
+      return (
+        <>
+          <small>Possible range</small>
+          {outcomeRange([range[0], range[1]], k, c.unit === "fraction")}
+        </>
+      );
+  }
   return (
     <>
       {unsure
@@ -144,11 +175,19 @@ function Evidence({
     >
       <strong>
         {g
-          ? g.game_date + " · " + (g.player_name ?? g.team_abbr)
+          ? shortDate(g.game_date) + " · " + (g.player_name ?? g.team_abbr)
           : readable(record.stage)}
-        {g && <small>{readable(record.stage)}</small>}
+        {g && result.stages.length > 1 && (
+          <small>{readable(record.stage)}</small>
+        )}
       </strong>
-      {g && <SourceRecord record={record} game={g} />}
+      {g && (
+        <SourceRecord
+          record={record}
+          game={g}
+          stage={stage?.kind === "games" ? stage : undefined}
+        />
+      )}
       {g && navigation && stage?.kind === "games" && (
         <BoxLink
           game={g}
@@ -183,6 +222,7 @@ function Evidence({
 export default function StudyAnswer({
   allRecords,
   hideTable,
+  possibleGames,
   result: r,
   scrollOwner,
   tableTools,
@@ -561,6 +601,11 @@ export default function StudyAnswer({
                             }
                           >
                             {rowName(row)}
+                            {possibleGames && (
+                              <small className={styles.drill}>
+                                View one possible game log →
+                              </small>
+                            )}
                           </button>
                         )}
                         {!!row.context.empty && (
@@ -618,7 +663,12 @@ export default function StudyAnswer({
                           key={k}
                           className={k === primary ? styles.feature : undefined}
                         >
-                          <Value r={r} row={row} k={k} />
+                          <Value
+                            r={r}
+                            row={row}
+                            k={k}
+                            summary={possibleGames}
+                          />
                         </td>
                       ))}
                     </tr>
@@ -628,27 +678,35 @@ export default function StudyAnswer({
             </table>
           </WideTable>
         )}
-        {!compact && r.rows.length === 1 && r.rows[0].evidence.outcomes && (
-          <details className={styles.section}>
-            <summary>Possible combinations</summary>
-            <ul>
-              {r.rows[0].evidence.outcomes.map((values, i) => (
-                <li key={i}>
-                  {Object.entries(values)
-                    .map(([k, v]) => {
-                      const c = r.columns[k];
-                      const value =
-                        v === null
-                          ? "undefined"
-                          : format(v, c.unit, c.precision);
-                      return columnLabel(r, k) + " " + value;
-                    })
-                    .join(" · ")}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
+        {(!compact || possibleGames) &&
+          r.rows.length === 1 &&
+          !!r.rows[0].evidence.outcomes?.length && (
+            <details className={styles.section}>
+              <summary>Possible combinations</summary>
+              <ul>
+                {r.rows[0].evidence.outcomes!.map((values, i) => (
+                  <li key={i}>
+                    {Object.entries(values)
+                      .map(([k, v]) => {
+                        const c = r.columns[k];
+                        const value =
+                          v === null
+                            ? "undefined"
+                            : typeof v === "string" && c?.unit === "date"
+                              ? shortDate(v)
+                              : c
+                                ? inspectionValue(v, c.unit, c.precision)
+                                : String(v);
+                        return (
+                          (c ? columnLabel(r, k) : readable(k)) + " " + value
+                        );
+                      })
+                      .join(" · ")}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         {r.support && (
           <>
             {!compact && r.support.scope && <p>{r.support.scope}</p>}
@@ -671,7 +729,10 @@ export default function StudyAnswer({
                 )}
               </details>
             )}
-            <h3>Supporting records · {r.support.count}</h3>
+            <h3>
+              {possibleGames ? "One possible game log" : "Supporting records"} ·{" "}
+              {r.support.count}
+            </h3>
             {tableTools}
             <div className={styles.records} ref={list}>
               {r.support.records.map((record, i) => (

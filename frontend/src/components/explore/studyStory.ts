@@ -1,5 +1,6 @@
 import type { GameFrequency } from "./studyFrequency";
-import { ratingOpponents, windowLeader } from "./studySample";
+import { ratingOpponents, restricted, windowLeader } from "./studySample";
+import { uncertainWindow } from "./studyWindow";
 import { crossingSample } from "./studyBoundary";
 import { individualStory } from "./individualStory";
 import { missedGames } from "../../lib/missedGames";
@@ -48,6 +49,8 @@ export type StudyStory = {
   tableTitle?: string;
   sentence: string;
   conditions?: string;
+  coverage?: string;
+  possibleGames?: { key: string; options?: { value: string; end: string }[] };
   alternatives?: { value: string; end: string }[];
 };
 
@@ -625,6 +628,10 @@ export function studyStory(r: StudyResult): StudyStory | undefined {
   if (stage.kind === "summary") {
     const summary = distinctPlayers(r) ?? seasons(r, stage);
     if (summary) return summary;
+  }
+  if (stage.kind === "games" && !restricted(stage)) {
+    const uncertain = uncertainWindow(r, stage);
+    if (uncertain) return uncertain;
   }
   if (r.drill != null || r.support) return;
   const individual = individualStory(r);
