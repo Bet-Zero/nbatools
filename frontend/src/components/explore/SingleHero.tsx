@@ -38,13 +38,7 @@ export default function SingleHero({
       <div className="cardSubject">
         <div className="matchIdentity">
           <h2>
-            {art.team && (
-              <Art
-                {...art}
-                label={art.team}
-                fallback={art.person ? undefined : null}
-              />
-            )}
+            {!!art.person && art.team && <Art {...art} label={art.team} />}
             {who}
           </h2>
         </div>

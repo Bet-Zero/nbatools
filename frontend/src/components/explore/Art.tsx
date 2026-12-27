@@ -43,7 +43,9 @@ export default function Art({
         "data-team": code,
         "data-alternate": alternate || undefined,
       }
-    : {};
+    : kind === "mark"
+      ? { "data-team": code }
+      : {};
   if (image)
     return (
       <img

@@ -518,6 +518,15 @@
     width: 21%;
     object-position: center;
   }
+  .answerCard .hero.singleHero > .teamWatermark {
+    display: none;
+  }
+  .answerCard .hero.singleHero > :is(.portrait, .uniform) {
+    height: 1.8rem;
+    width: 27%;
+    max-width: 27%;
+    border-radius: 30%;
+  }
   .answerCard .singleHero .matchIdentity {
     padding-right: 0;
     min-height: 0;
@@ -557,6 +566,18 @@
   display: inline-block;
   max-width: 100%;
   white-space: pre-wrap;
+}
+/* Let a full-width condition wrap independently of the season line. */
+@container (max-width: 27rem) {
+  .answerCard:has(.singleHero)
+    .matchScope:has(.scopePart + .scopePart)
+    .scopePart {
+    display: block;
+    white-space: normal;
+  }
+  .answerCard:has(.singleHero) .matchScope .scopePart i {
+    display: none;
+  }
 }
 
 /* A portrait in a comparison has its own reserved cell. It must not

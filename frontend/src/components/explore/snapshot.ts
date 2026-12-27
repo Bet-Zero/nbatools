@@ -1,6 +1,7 @@
 import { panelSize, type Grid, type ImageScope } from "./image";
 import { snapshotFonts } from "./snapshotFonts";
 import { exportArt, exportUniform } from "./artwork";
+import { normalizeTeamAbbreviation } from "../../lib/identity";
 import { prepareArtwork } from "../../lib/exportArtwork";
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -59,6 +60,7 @@ function paint(root: HTMLElement) {
       "align-items",
       "align-self",
       "justify-content",
+      "justify-items",
       "border-spacing",
       "border-collapse",
       "table-layout",
@@ -143,7 +145,17 @@ export function copyCard(card: HTMLElement) {
           data = exportUniform(src);
           img.className = "uniform";
         }
-        if (!data) return img.remove();
+        if (!data) {
+          // Only the primary mark gets a replacement. Never reintroduce
+          // a background watermark or duplicate the small name badge.
+          const code =
+            src.dataset.localArt &&
+            src.matches(".matchArt > .clubMark:not(.faceThumb)") &&
+            normalizeTeamAbbreviation(src.dataset.team);
+          if (code) img.replaceWith(node("span", code, "crest"));
+          else img.remove();
+          return;
+        }
         img.removeAttribute("data-local-art");
         img.removeAttribute("loading");
         img.removeAttribute("crossorigin");

@@ -181,3 +181,22 @@ it("allows whole words in long measure headers while bounding custom names", () 
   expect(cells[2]).toEqual(cells[1]);
   expect(cells[3]).toBeLessThanOrEqual(144);
 });
+
+it("substitutes an ordinary team badge only for restricted primary team marks", () => {
+  const card = document.createElement("article");
+  card.innerHTML = `<div class="hero">
+    <div class="matchArt singleClub"><img class="clubMark" data-team="NYK" data-local-art="unavailable"></div>
+    <div class="matchArt"><img class="clubMark" data-team="PHI" data-local-art="unavailable"></div>
+    <div class="matchArt"><img class="clubMark" data-team="invalid" data-local-art="unavailable"></div>
+    <img class="teamWatermark" data-team="NYK" data-local-art="unavailable">
+    <h2><img class="clubMark" data-team="NYK" data-local-art="unavailable">Team results</h2>
+  </div>`;
+  const exported = copyCard(card);
+  expect(
+    [...exported.querySelectorAll(".crest")].map((n) => n.textContent),
+  ).toEqual(["NYK", "PHI"]);
+  expect(exported.querySelector("h2")).toHaveTextContent(/^Team results$/);
+  expect(exported.querySelector("img")).toBeNull();
+  expect(exported.innerHTML).not.toContain("unavailable");
+  expect(card.querySelectorAll("img")).toHaveLength(5);
+});
