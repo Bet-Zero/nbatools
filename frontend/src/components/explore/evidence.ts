@@ -18,6 +18,7 @@ import { attendanceFor } from "../../lib/missedGames";
 import { studyEvidenceTitle } from "./studyStory";
 import { shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
+import { countSeason, nearTen } from "./studyRoster";
 import { studyPrecision } from "./studyPair";
 import { featured, studyColumns, studyLabel, studyHeader } from "./studyCard";
 import { timing } from "./studyContext";
@@ -127,6 +128,7 @@ function studyGrid(
   const stage = data.request.stages.find((x) => x.name === data.view);
   const ranked = !!stage?.rank && !milestone;
   const attendance = attendanceFor(data);
+  const season = countSeason(data);
   const heading = (key: string) => {
     if (shooting && key === shooting.key) return studyLabel(data, key);
     const { label, unit } = studyHeader(data, key);
@@ -201,16 +203,19 @@ function studyGrid(
     columns: [
       ...(ranked ? [{ name: "#", fixed: true }] : []),
       {
-        name: attendance
-          ? "Sample"
-          : playerRating
-            ? "Season · Player"
-            : milestone ||
-                data.stages.find((s) => s.name === data.view)?.keys?.join() ===
-                  "player" ||
-                (stage?.kind === "games" && stage.by?.join() === "player")
-              ? "Player"
-              : "Group",
+        name: season
+          ? "Season"
+          : attendance
+            ? "Sample"
+            : playerRating
+              ? "Season · Player"
+              : milestone ||
+                  data.stages
+                    .find((s) => s.name === data.view)
+                    ?.keys?.join() === "player" ||
+                  (stage?.kind === "games" && stage.by?.join() === "player")
+                ? "Player"
+                : "Group",
         fixed: true,
       },
       ...(playerRating ? [{ name: "GP", fixed: true }] : []),
@@ -225,7 +230,11 @@ function studyGrid(
     rows: data.rows.map((r) => [
       ...(ranked ? [position(r)] : []),
       [
-        attendance ? "Games" : milestone ? r.labels.player : name(r),
+        attendance
+          ? "Games"
+          : milestone
+            ? r.labels.player
+            : (season ?? name(r)),
         ...timing(data, r),
       ].join(" · ") +
         membership(r) +
@@ -240,7 +249,9 @@ function studyGrid(
             ? shortDate(v)
             : ((typeof v === "number" && precision?.key === k
                 ? precision.labels.get(v)
-                : undefined) ?? format(v, c.unit, c.precision));
+                : undefined) ??
+              (typeof v === "number" ? nearTen(data, k, v) : undefined) ??
+              format(v, c.unit, c.precision));
         const basis = rateLabels(r, k)
           ?.map((v) => v ?? "?")
           .join("/");

@@ -1,3 +1,4 @@
+import { doubleFigures } from "./studyRoster";
 import { comparisonBasis } from "./studyPair";
 import { contributingStages } from "../../lib/studies";
 import { attendanceFor } from "../../lib/missedGames";
@@ -181,6 +182,9 @@ export function studyHeader(r: StudyResult, k: string, compact = true) {
   const label = compact ? studyLabel(r, k) : columnLabel(r, k);
   const unit = r.columns[k].unit;
   if (!compact) return { label, unit };
+  const stage = r.request.stages.find((s) => s.name === r.view)!;
+  if (stage.rank?.column === k && doubleFigures(stage))
+    return { label: "Stats at 10+" };
   const caption = comparisonBasis(r)?.captions[k];
   if (caption) return { label: caption };
   if (attendanceFor(r) || k === "slots") return { label };

@@ -1,3 +1,4 @@
+import { qualifyingPlayers, playerSource } from "./studyRoster";
 import type { GameFrequency } from "./studyFrequency";
 import { ratingOpponents, restricted, windowLeader } from "./studySample";
 import { uncertainWindow } from "./studyWindow";
@@ -42,11 +43,13 @@ export type StudySide = {
   line?: { value: string; unit: string }[];
 };
 export type StudyStory = {
+  sourceView?: { name: string; label: string };
   sides?: [StudySide, StudySide];
   heading: string;
   gameSample?: {
     stage: GameStage;
     games: number;
+    qualifier?: boolean;
     attempts?: string;
     dates?: string;
     pool?: string;
@@ -564,6 +567,7 @@ function distinctPlayers(r: StudyResult): StudyStory | undefined {
     value: amount(best),
     unit: best === 1 ? "player" : "players",
     sample: when,
+    sourceView: count.monthly ? undefined : playerSource(r, best),
     sentence:
       plural(best, "player") +
       (count.averaged ? " averaged " : " had ") +
@@ -578,6 +582,8 @@ function distinctPlayers(r: StudyResult): StudyStory | undefined {
 
 export function studyStory(r: StudyResult): StudyStory | undefined {
   if (r.possible_entrants?.length || r.withheld?.length) return;
+  const roster = qualifyingPlayers(r);
+  if (roster) return roster;
   const mark = milestoneStep(r);
   if (mark)
     return r.drill != null || r.support ? supportingStory(r, mark) : mark;

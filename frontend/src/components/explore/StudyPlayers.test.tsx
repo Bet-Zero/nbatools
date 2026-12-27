@@ -5,6 +5,9 @@ import { expect, it } from "vitest";
 import type { GameStage, StudyResult, StudyRow } from "../../api/study";
 import { previousFocus, studyIdentities } from "../../lib/studies";
 import { orderedGroups } from "../../lib/groupDisplay";
+import { evidence } from "./evidence";
+import { studyColumns, studyHeader } from "./studyCard";
+import { studyLog } from "./studyGames";
 import { planStudy } from "./presentation";
 import { copyCard } from "./snapshot";
 import StudyHeadline from "./StudyHeadline";
@@ -378,4 +381,196 @@ it("shows the evidence for each rate before unrelated box statistics", () => {
       match,
     );
   }
+});
+
+function doubles(minimum = 2) {
+  const measures = ["avg_pts", "avg_reb", "avg_ast", "avg_stl", "avg_blk"];
+  return sample(
+    {
+      ...players,
+      by: ["player"],
+      measures,
+      minimums: [{ stat: "games", minimum: 21, by: ["player"] }],
+      compute: [
+        {
+          id: "wins",
+          op: "count_if",
+          tests: measures.map((column) => ({ column, op: "ge", value: 10 })),
+        },
+      ],
+      having: [{ column: "wins", op: "ge", value: minimum }],
+      rank: { column: "wins", order: "desc" },
+    },
+    [
+      {
+        games: 27,
+        avg_pts: 20.123,
+        avg_reb: 11.04,
+        avg_ast: 12.72,
+        avg_stl: 0,
+        avg_blk: 1,
+        wins: 3,
+      },
+      ...(minimum === 2
+        ? [
+            {
+              games: 25,
+              avg_pts: 8,
+              avg_reb: 10.33,
+              avg_ast: 11.72,
+              avg_stl: 1,
+              avg_blk: 1,
+              wins: 2,
+            },
+          ]
+        : []),
+    ],
+    { wins: "tests" },
+  );
+}
+function withCount(source: StudyResult, count: number) {
+  source.request.stages.push({
+    kind: "summary",
+    name: "total",
+    source: "sample",
+    by: [],
+    metrics: [{ op: "distinct", column: "player", id: "n" }],
+  });
+  source.stages.push({
+    ...source.stages[0],
+    kind: "summary",
+    name: "total",
+    groups: 1,
+    keys: [],
+    parents: ["sample"],
+  });
+  const other = sample(
+    { ...players, by: ["player"], measures: ["avg_pts"] },
+    [{ n: count }],
+    { n: "players" },
+  );
+  other.rows[0].keys = {};
+  other.rows[0].labels = {};
+  return {
+    ...other,
+    request: source.request,
+    stages: source.stages,
+    view: "total",
+  };
+}
+it("keeps a distinct count tied to the players behind it, without guessing the names", () => {
+  const source = doubles(),
+    count = withCount(source, 2);
+  for (const result of [source, count]) {
+    const story = planStudy(result).story;
+    expect(story?.sentence).toMatch(
+      /2 players averaged a double-double or better/,
+    );
+    expect(story?.conditions).toContain("Minimum 21 games");
+    expect(story?.identity).toBeUndefined();
+  }
+  expect(planStudy(count).story?.sourceView).toEqual({
+    name: "sample",
+    label: "View 2 players",
+  });
+  expect(studyHeader(source, "wins")).toEqual({ label: "Stats at 10+" });
+  const grid = evidence(count, undefined, planStudy(count)).grid;
+  expect(grid.columns[0].name).toBe("Season");
+  expect(grid.rows[0][0]).toBe("2025–26 Regular Season");
+  count.rows[0].values.n = 3;
+  expect(planStudy(count).story).toBeUndefined();
+});
+it.each(["Classic", "Context", "Comparison", "Minimal"])(
+  "features the actual stat line for a sole qualifying player in %s",
+  (style) => {
+    const result = doubles(3);
+    const plan = planStudy(result);
+    const { container } = render(
+      <StudyHeadline result={result} style={style} wording="private" />,
+    );
+    for (const el of [container, copyCard(container)]) {
+      expect(el).toHaveTextContent(/Ray Lake.*20.1.*PPG.*11.0.*RPG/);
+      expect(el).toHaveTextContent(/12.7.*APG/);
+      expect(el).toHaveTextContent(/only player to average a triple-double/);
+      expect(el).toHaveTextContent("27 games");
+      expect(el).toHaveTextContent("Minimum 21 games");
+      expect(el).not.toHaveTextContent(/tests|All groups|private/);
+    }
+    expect(studyLog(result, plan.story)).toMatchObject({ id: 1, total: 27 });
+  },
+);
+it("shows only double-figure averages, including a pair without points, on a selected player", () => {
+  const r = doubles();
+  r.drill = 1;
+  r.rows = r.rows.slice(1);
+  r.support = { records: [], count: 25, linked_groups: 0, links: [] };
+  expect(planStudy(r).story).toMatchObject({
+    line: [
+      { value: "10.3", unit: "RPG" },
+      { value: "11.7", unit: "APG" },
+    ],
+    sentence: expect.stringContaining("Bo Hill averaged a double-double"),
+  });
+});
+it("retains exact conditions when a threshold, sample or coverage changes", () => {
+  const cases: ((r: StudyResult, s: GameStage) => void)[] = [
+    (_, s) => {
+      s.compute![0].tests![0].value = 9;
+    },
+    (_, s) => {
+      s.rank!.top = 1;
+    },
+    (_, s) => {
+      s.steps = [{ stat: "ast", min_value: 3 }];
+    },
+    (r) => {
+      r.rows[0].values.avg_ast = 9.99;
+    },
+    (r) => {
+      r.stages[0].membership_complete = false;
+    },
+    (r) => {
+      r.possible_entrants.push(r.rows[0]);
+    },
+  ];
+  for (const mutate of cases) {
+    const r = doubles(3);
+    mutate(r, r.request.stages[0] as GameStage);
+    expect(planStudy(r).story).toBeUndefined();
+  }
+});
+it("opens the verified season player totals directly from a count and keeps the qualifying rule on the list", () => {
+  const source = sample(
+    {
+      ...players,
+      by: ["player"],
+      measures: ["total_stl"],
+      having: [{ column: "total_stl", op: "ge", value: 88 }],
+    },
+    [
+      { games: 68, total_stl: 96 },
+      { games: 82, total_stl: 95 },
+    ],
+    { total_stl: "STL" },
+  );
+  const count = withCount(source, 2);
+  expect(planStudy(count).story?.sourceView).toEqual({
+    name: "sample",
+    label: "View 2 players",
+  });
+  expect(planStudy(source).story?.sentence).toContain(
+    "2 players had 88+ total steals",
+  );
+  count.stages[0].additional_possible_groups = 1;
+  expect(planStudy(count).story?.sourceView).toBeUndefined();
+});
+
+it("does not round a nonqualifying category up to a double-figure average", () => {
+  const result = doubles();
+  result.rows[1].values.avg_pts = 9.986;
+  const table = evidence(result, undefined, planStudy(result)).grid;
+  const column = 2 + studyColumns(result).indexOf("avg_pts");
+  expect(table.rows[1][column]).toBe("9.99");
+  result.rows[1].values.avg_pts = 10;
+  expect(planStudy(result).story).toBeUndefined();
 });

@@ -213,3 +213,14 @@ it("keeps the league sample and appearance heading intact in a phone graphic", (
   expect(cells[0]).toBeGreaterThanOrEqual(100);
   expect(cells[1]).toBeGreaterThanOrEqual(104);
 });
+
+it("keeps the season and competition together in a player-count graphic", () => {
+  const { cells } = panelSize({
+    columns: [
+      { name: "Season", fixed: true },
+      { name: "Players", featured: true },
+    ],
+    rows: [["2025–26 Regular Season", "17"]],
+  });
+  expect(cells[0]).toBeGreaterThanOrEqual(185);
+});

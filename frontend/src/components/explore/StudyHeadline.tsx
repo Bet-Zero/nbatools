@@ -65,7 +65,7 @@ function Story({
       "season" in stage ? [artSeason(stage)] : [],
     ),
   );
-  if (who && story.gameSample) {
+  if (who && story.gameSample && !story.gameSample.qualifier) {
     return (
       <>
         <StudyLine

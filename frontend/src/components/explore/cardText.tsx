@@ -3,7 +3,7 @@
 export function keepUnits(text: string) {
   return text
     .replace(
-      /(\d\+?) (?=(?:confirmed )?(?:[QH][1-4] |OT |home |road |regular-season |playoff |total |free throw |three-point |field goal |bench )?(?:appearances?|games?|wins?|loss(?:es)?|assists?|points?|minutes?|rebounds?|steals?|blocks?|turnovers?|attempts?|shots?|threes?|[A-Z]{2,5})\b)/g,
+      /(\d\+?) (?=(?:confirmed )?(?:[QH][1-4] |OT |home |road |regular-season |playoff |total |free throw |three-point |field goal |bench )?(?:appearances?|games?|wins?|players?|loss(?:es)?|assists?|points?|minutes?|rebounds?|steals?|blocks?|turnovers?|attempts?|shots?|threes?|[A-Z]{2,5})\b)/g,
       "$1\u00a0",
     )
     .replace(
@@ -22,7 +22,9 @@ export function keepUnits(text: string) {
 // Preserve the actual characters for assistive technology, copy and Share.
 export function cardText(value: string) {
   const label = keepUnits(value);
-  const parts = label.split(/(\b\d[\d,]*(?:\.\d+)?%?–\d[\d,]*(?:\.\d+)?\b%?)/);
+  const parts = label.split(
+    /(\b(?:triple|double)-doubles?\b|\b\d[\d,]*(?:\.\d+)?%?–\d[\d,]*(?:\.\d+)?\b%?)/,
+  );
   return parts.length === 1
     ? label
     : parts.map((part, i) =>

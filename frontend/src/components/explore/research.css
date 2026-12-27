@@ -295,6 +295,15 @@
 .researchEvidence .studyHeading {
   column-gap: 16px;
 }
+.researchEvidence .studyHeading .sourceView {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-size: 1rem;
+  font-weight: 600;
+  white-space: normal;
+}
 .researchEvidence button.findGroup {
   display: inline-flex;
   align-items: center;

@@ -15,6 +15,7 @@ import {
   comparisonEvidence,
   studyPrecision,
 } from "../explore/studyPair";
+import { countSeason, nearTen } from "../explore/studyRoster";
 import { featured, studyColumns, studyHeader } from "../explore/studyCard";
 import { shortDate } from "../explore/gameScope";
 import { BoxLink } from "../explore/Games";
@@ -74,8 +75,9 @@ function Value({
   const display = (v: string | number | null) =>
     c.unit === "date" && typeof v === "string"
       ? shortDate(v)
-      : ((typeof v === "number" ? labels?.get(v) : undefined) ??
-        format(v, c.unit, c.precision));
+      : ((typeof v === "number"
+          ? (labels?.get(v) ?? nearTen(r, k, v))
+          : undefined) ?? format(v, c.unit, c.precision));
   const unsure = row.evidence.uncertain_measures.includes(k);
   const parts = rateLabels(row, k);
   const missing = row.missing.includes(k);
@@ -292,8 +294,13 @@ export default function StudyAnswer({
         ? (nouns[note.keys[0]] ?? "group")
         : "group";
   const attendance = attendanceFor(r);
+  const season = compact ? countSeason(r) : undefined;
   const rowName = (row: StudyRow) =>
-    attendance ? "Games" : milestone ? row.labels.player : name(row);
+    attendance
+      ? "Games"
+      : milestone
+        ? row.labels.player
+        : (season ?? name(row));
   const primary = compact ? featured(r)[0] : undefined;
   const comparison = compact ? comparisonEvidence(r) : undefined;
   const precision = compact ? studyPrecision(r) : undefined;
@@ -561,7 +568,8 @@ export default function StudyAnswer({
                           ? readable(k).replace(/^./, (c) => c.toUpperCase())
                           : readable(k),
                       )
-                      .join(" · ") || (attendance ? "Sample" : "Group")}
+                      .join(" · ") ||
+                      (season ? "Season" : attendance ? "Sample" : "Group")}
                   </th>
                   {columns.map((k) => {
                     const header = studyHeader(r, k, compact);

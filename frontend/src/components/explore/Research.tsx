@@ -155,6 +155,7 @@ export default function Research({
         p ? [{ keys: { player: p.id }, labels: { player: p.name } }] : [],
       ) ?? (study ? studyIdentities(r, label) : undefined);
   const plan = "view" in answer ? planStudy(answer, overview) : undefined;
+  const sourceView = plan?.story?.sourceView;
   const games = "view" in answer ? studyLog(answer, plan?.story) : undefined;
   const confirmed = "view" in answer ? undefined : observedSample(answer);
   const ties = inlineTie && !("view" in answer) ? tiedGames(answer) : undefined;
@@ -651,8 +652,27 @@ export default function Research({
             (!games || showStats) &&
             (r.group_count > 0 || r.stages.length > 1 || !plan?.story) && (
               <div className="explore studyHeading" style={colors}>
-                <h3>{plan?.story?.tableTitle ?? studyEvidenceTitle(r)}</h3>
-                {table.headerTools}
+                {sourceView ? (
+                  <button
+                    className="sourceView"
+                    type="button"
+                    onClick={() =>
+                      onOpen({
+                        request: r.request,
+                        generation: r.generation,
+                        view: sourceView.name,
+                        page_size: r.page_size,
+                      })
+                    }
+                  >
+                    {sourceView.label} <Icon name="forward" size={16} />
+                  </button>
+                ) : (
+                  <>
+                    <h3>{plan?.story?.tableTitle ?? studyEvidenceTitle(r)}</h3>
+                    {table.headerTools}
+                  </>
+                )}
                 {r.stages.length > 1 && (
                   <button
                     type="button"
@@ -706,7 +726,9 @@ export default function Research({
           )}
           {study ? (
             <StudyAnswer
-              hideTable={!!games && !showStats}
+              hideTable={
+                (!!games && !showStats) || (!!sourceView && panel !== "steps")
+              }
               milestone={plan?.story?.milestone}
               possibleGames={plan?.story?.possibleGames}
               scrollOwner={result}

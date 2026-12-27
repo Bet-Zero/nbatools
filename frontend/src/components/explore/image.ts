@@ -74,6 +74,7 @@ export function panelSize(grid: Grid) {
     Player: 142,
     Team: 122,
     Group: 120,
+    Season: 200,
     Streak: 202,
     Window: 202,
     Sample: 66,
