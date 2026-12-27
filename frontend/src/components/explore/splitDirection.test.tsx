@@ -425,7 +425,7 @@ it("labels advanced percentage-point changes exactly once and uses lower for sco
     <SplitHeadline plan={scopedSplit(score)!.plan} card="Classic" />,
   );
   expect(view.container).toHaveTextContent(
-    "Average Game Score higher without Blue",
+    "Jones’s average game score was 1.00 higher without Lee Blue.",
   );
   usage.rows[0].sample.denominator = 0;
   expect(scopedSplit(usage)?.plan.gap).toBeUndefined();

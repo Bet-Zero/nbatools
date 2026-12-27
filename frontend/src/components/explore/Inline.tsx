@@ -22,6 +22,7 @@ import Share from "./Share";
 import { GameLog } from "./Games";
 import useGameLogs from "./useGameLogs";
 import { logMetric } from "./logs";
+import { keepUnits, routineNote } from "./lineStory";
 import { planSplit } from "./presentation";
 import { SplitBasis } from "./SplitMeasures";
 import FormatMenu from "./FormatMenu";
@@ -123,7 +124,7 @@ export default function Inline({
                 {rows[0].label.startsWith("With ") ? "without" : "with"} {name}.
               </p>
             )}
-          {constraints && <p className="note">{constraints}</p>}
+          {constraints && <p className="note">{keepUnits(constraints)}</p>}
           {plan.notes.map((note) => (
             <p className="note" key={note}>
               {note}
@@ -380,6 +381,11 @@ export default function Inline({
               )}
               <details>
                 <summary>Calculation details</summary>
+                {[...new Set(rows.flatMap((x) => x.result.notes))]
+                  .filter(routineNote)
+                  .map((n) => (
+                    <p key={n}>{n}</p>
+                  ))}
                 <p>{describeScope(q, result.identities)}</p>
                 {rows.map(({ label, row }) => (
                   <p key={label}>

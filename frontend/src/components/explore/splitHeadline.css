@@ -33,23 +33,6 @@
 .splitCard .heroValue > strong {
   margin-right: 2px;
 }
-/* Keep a short box line together next to either a portrait or a jersey.
-   Wider values and descriptive units keep the flexible multi-row layout. */
-.splitCard .hero .measureList[data-compact] {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.15rem), 1fr));
-  gap: 6px;
-}
-.splitCard .hero .measureList[data-compact][data-count="2"] {
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(100%, max(4.1rem, 45%)), 1fr)
-  );
-}
-.splitCard .hero .measureList[data-compact] strong {
-  font-size: clamp(1.125rem, 11cqi, 1.75rem);
-  letter-spacing: -0.06em;
-  margin-bottom: 2px;
-}
 .splitCard.Minimal .hero .measureList[data-compact] strong {
   font-size: clamp(1.125rem, 10cqi, 1.375rem);
 }
@@ -318,9 +301,6 @@
 .splitCard .hero .measureList strong {
   letter-spacing: -0.045em;
 }
-.splitCard .hero .measureList[data-compact] strong {
-  white-space: nowrap;
-}
 .splitCard .contextCount:empty {
   display: none;
 }
@@ -343,4 +323,88 @@
 }
 .splitCard .splitSupport .contextCount {
   overflow-wrap: anywhere;
+}
+
+/* Position each label with its own numbers. Keep room for long surnames,
+   an honest sample size and the second operand at enlarged text sizes. */
+.splitCard .hero[data-side="single"] h4 {
+  margin: 10px 0 6px;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.splitCard .direction {
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.splitCard .hero .measureList[data-compact] {
+  margin: 6px 0 1px;
+  gap: 6px 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3rem), max-content));
+}
+.splitCard .hero .measureList[data-compact][data-count="2"] {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(4rem, 43%)), 1fr)
+  );
+}
+.splitCard:not(.Minimal) .hero .measureList[data-compact] strong {
+  font-size: clamp(1.25rem, 14cqi, 1.85rem);
+}
+.splitCard:not(.Minimal)
+  .hero[data-side="single"]
+  .measureList[data-compact][data-count="2"]
+  strong {
+  font-size: clamp(1.375rem, 18cqi, 2.375rem);
+}
+.splitCard .hero .measureList[data-compact] strong {
+  margin-bottom: 2px;
+  letter-spacing: -0.06em;
+  overflow-wrap: anywhere;
+}
+.splitCard .hero .measureList[data-compact] span {
+  letter-spacing: 0;
+  font-weight: 600;
+  font-size: 0.6875rem;
+}
+.splitCard .hero h2,
+.splitCard .hero .contextCount {
+  overflow-wrap: anywhere;
+}
+.splitCard p:not(.note) {
+  text-wrap: pretty;
+}
+.splitCard.Classic .compareExplanation {
+  border: none;
+}
+.splitCard.Classic .splitSupport {
+  padding-bottom: 0;
+}
+.splitCard .hero:has(> .singleClub) {
+  padding-right: 33%;
+}
+.splitCard .hero:has(> .portrait) {
+  padding-right: 40%;
+}
+
+@container (max-width: 16rem) {
+  .answerCard.splitCard .hero:has(> .portrait, > .uniform, > .singleClub) {
+    padding-inline: 12px;
+  }
+  .answerCard.splitCard .hero:has(> .portrait, > .uniform, > .singleClub) h2 {
+    padding-right: 25%;
+    min-height: 19cqi;
+    font-size: 1.07rem;
+  }
+  .answerCard.splitCard
+    .hero:has(> .portrait, > .uniform, > .singleClub)
+    > :is(.portrait, .uniform, .singleClub) {
+    top: 6px;
+    right: 0;
+    width: 26%;
+    height: auto;
+    bottom: auto;
+  }
+  .answerCard.splitCard .hero .measureList[data-compact] {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.9rem), 1fr));
+  }
 }

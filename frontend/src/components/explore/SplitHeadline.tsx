@@ -1,3 +1,5 @@
+import { keepUnits, shot } from "./lineStory";
+import { clubName, dateSpan } from "./gameScope";
 import { artSeason } from "../../lib/artwork";
 import type { Metric, ResultRow } from "../../api/search";
 import { metricLabel } from "../../lib/search";
@@ -69,49 +71,95 @@ function metricName(c: Column) {
   );
 }
 
+function subject(plan: SplitPlan, short = false) {
+  const name =
+    plan.player ??
+    (plan.request.subject === "team" ? "The team" : "The player");
+  return plan.request.subject === "team"
+    ? clubName(name).replace(/^the /, "The ")
+    : short
+      ? surname(name)
+      : name;
+}
+
+const circumstance: Record<string, string> = {
+  W: "in wins",
+  L: "in losses",
+  home: "at home",
+  away: "on the road",
+  neutral: "at neutral sites",
+  starter: "as a starter",
+  bench: "off the bench",
+};
+
+// Describe the measured gap only. If there is none, the two labelled
+// lines can still supply a sentence about who played in which games.
 function Explanation({ plan, column }: { plan: SplitPlan; column: Column }) {
-  const { gap, outcome, player, name, request: q } = plan;
-  if (!gap) return null;
-  const who = q.subject === "team" ? player : surname(player);
+  const { gap, outcome, name, request: q, purpose, primary, dimension } = plan;
+  const who = subject(plan, true);
+  const directed = purpose === "difference";
+  if (!gap) {
+    const counts = primary.map(({ row, label }) => {
+      const n = row.sample.performances;
+      if (!dimension)
+        return sampleCount(n, outcome) + " " + row.group?.presence + " " + name;
+      if (dimension === "outcome") return sampleCount(n, label.toLowerCase());
+      const setting = circumstance[String(row.group?.[dimension])];
+      return sampleCount(n, outcome) + " " + (setting ?? label);
+    });
+    const both = primary.length === 2 && !dimension;
+    const [a, b] = primary;
+    if (directed)
+      return (
+        <p>
+          There isn’t a verified difference for {who} {plan.first} {name}.
+        </p>
+      );
+    if (both && q.calculation === "record")
+      return (
+        <p>
+          {who} went <b>{column.show(a.row)}</b> with {name} and{" "}
+          <b>{column.show(b.row)}</b> without him.
+        </p>
+      );
+    if (both) counts[1] = b.row.sample.performances + " without him";
+    return (
+      <p>
+        {who} played in {keepUnits(new Intl.ListFormat("en").format(counts))}.
+      </p>
+    );
+  }
   const metric = metricName(column).toLowerCase();
   const amount = (gap.small ? "less than " : "") + gap.value;
-  const higher = plan.primary[gap.delta < 0 ? 1 : 0];
-  const dimension = plan.dimension;
+  const fewer = directed && gap.delta < 0;
+  const higher = primary[gap.delta < 0 ? 1 : 0];
   const ending = dimension
-    ? (
-        {
-          W: "in wins",
-          L: "in losses",
-          home: "at home",
-          away: "on the road",
-          neutral: "at neutral sites",
-          starter: "as a starter",
-          bench: "off the bench",
-        } as Record<string, string>
-      )[String(higher.row.group?.[dimension])]
-    : (gap.delta < 0 ? "without " : "with ") + name;
+    ? circumstance[String(higher.row.group?.[dimension])]
+    : (directed ? plan.first : gap.delta < 0 ? "without" : "with") + " " + name;
   const scope = outcome === "games" ? "" : "In " + outcome + ", ";
+  const label =
+    scope && q.subject === "team" ? who?.replace(/^The /, "the ") : who;
   return (
     <p className="compareExplanation">
       {scope}
       {gap.delta === 0 ? (
         <>
-          {who} had <b>the same {metric}</b> in both samples.
+          {label} had <b>the same {metric}</b> in both samples.
         </>
       ) : gap.rate || isScore(column) ? (
         <>
-          {who}’s {metric} was{" "}
+          {label}’s {metric} was{" "}
           <b>
             {amount}
-            {gap.rate ? " percentage points" : ""} higher
+            {gap.rate ? " percentage points" : ""} {fewer ? "lower" : "higher"}
           </b>{" "}
           {ending}.
         </>
       ) : (
         <>
-          {who} {q.calculation === "total" ? "recorded" : "averaged"}{" "}
+          {label} {column.title.startsWith("Total ") ? "recorded" : "averaged"}{" "}
           <b>
-            {amount} more {metric.replace(/^total /, "")}
+            {amount} {fewer ? "fewer" : "more"} {metric.replace(/^total /, "")}
           </b>{" "}
           {ending}.
         </>
@@ -179,42 +227,54 @@ function Bars({
 }
 
 function Sentence({ plan }: { plan: SplitPlan }) {
-  const { player, name, outcome, selected, requested, request: q } = plan;
+  const {
+    name,
+    outcome,
+    selected,
+    requested: [c],
+  } = plan;
   const { row } = plan.primary[0];
-  const [c] = requested;
-  const describe = requested.length === 1 && Number.isFinite(c.get(row));
-  const verb =
-    q.calculation === "record"
-      ? "went"
-      : q.calculation === "total"
+  const describe = plan.requested.length === 1 && Number.isFinite(c.get(row));
+  const shotType = c.fraction && shot[c.metric];
+  const record = c.title === "W–L";
+  const total = c.title.startsWith("Total ");
+  const verb = record
+    ? "went"
+    : shotType
+      ? "shot"
+      : total
         ? "totaled"
-        : q.calculation === "rate"
+        : c.fraction || c.percent
           ? "posted"
           : "averaged";
+  const unit =
+    record || shotType
+      ? ""
+      : " " +
+        (c.fraction || c.percent || isScore(c)
+          ? c.title
+          : metricName(c)
+              .replace(/^Total /, "")
+              .replace(/ per game$/, "")
+              .toLowerCase());
   return (
     <p>
-      {player}{" "}
+      {subject(plan)}{" "}
       {describe ? (
         <>
-          {verb}{" "}
-          <b>
-            {c.show(row)}
-            {q.calculation !== "record" &&
-              " " +
-                (c.title === "PPG" ? "points" : c.title.replace(/^Total /, ""))}
-          </b>{" "}
-          in
+          {verb} <b>{keepUnits(c.show(row) + unit)}</b>
+          {shotType && " " + shotType} in
         </>
       ) : (
-        "·"
+        "played in"
       )}{" "}
-      {sampleCount(row.sample.performances, outcome)} {selected} {name} during
-      the {plan.competition}.
+      {keepUnits(sampleCount(row.sample.performances, outcome))} {selected}{" "}
+      {name} during the {plan.competition}.
     </p>
   );
 }
 
-function Difference({ plan }: { plan: SplitPlan }) {
+function Difference({ plan, classic }: { plan: SplitPlan; classic: boolean }) {
   const {
     gap,
     first,
@@ -225,9 +285,10 @@ function Difference({ plan }: { plan: SplitPlan }) {
   const fewer = gap && gap.delta < 0;
   return (
     <>
-      <div className="contextCondition">
-        {first === "with" ? "With" : "Without"} {name} vs. {other}
-      </div>
+      <h4 className="direction">
+        {first === "with" ? "With" : "Without"} {classic ? plan.last : name} vs.{" "}
+        {other}
+      </h4>
       <div className="heroValue">
         {gap ? (
           <>
@@ -237,27 +298,29 @@ function Difference({ plan }: { plan: SplitPlan }) {
           <b>Difference unavailable</b>
         )}
       </div>
-      <div className="contextCount">
-        {!gap
-          ? "Two verified samples and a measured difference are required."
-          : !gap.delta
-            ? "Equal " + metricName(c).toLowerCase()
-            : gap.rate || isScore(c)
-              ? (isScore(c) ? metricName(c) : c.title) +
-                (fewer ? " lower" : " higher") +
-                " " +
-                first +
-                " " +
-                plan.last
-              : (fewer ? "Fewer " : "More ") +
-                metricName(c)
-                  .toLowerCase()
-                  .replace(/^total /, "") +
-                " " +
-                first +
-                " " +
-                plan.last}
-      </div>
+      {!classic && (
+        <div className="contextCount">
+          {!gap
+            ? "Two verified samples and a measured difference are required."
+            : !gap.delta
+              ? "Equal " + metricName(c).toLowerCase()
+              : gap.rate || isScore(c)
+                ? (isScore(c) ? metricName(c) : c.title) +
+                  (fewer ? " lower" : " higher") +
+                  " " +
+                  first +
+                  " " +
+                  plan.last
+                : (fewer ? "Fewer " : "More ") +
+                  metricName(c)
+                    .toLowerCase()
+                    .replace(/^total /, "") +
+                  " " +
+                  first +
+                  " " +
+                  plan.last}
+        </div>
+      )}
     </>
   );
 }
@@ -272,32 +335,48 @@ export default function SplitHeadline({
   const { player, primary, request: q, purpose, outcome } = plan;
   const one = purpose === "single";
   const delta = purpose === "difference";
-  const bars = card === "Comparison" && !one && primary.length > 1;
+  const observed = primary[0].result.complete === false;
+  const bars = card === "Comparison" && !one && primary.length > 1 && !observed;
   const minimal = card === "Minimal";
+  const classic = card === "Classic";
   const columns = featured(plan.requested, !one, minimal);
   const team = sampleTeam(primary);
   const season = artSeason(q);
   const samples = primary.map((s) => {
     const { row, label } = s;
     const count = sampleCount(row.sample.performances, outcome);
-    const range =
-      row.sample.start_date && row.sample.end_date
-        ? [row.sample.start_date, row.sample.end_date]
-            .filter((d, i, a) => a.indexOf(d) === i)
-            .join(" – ")
-        : "";
+    const range = dateSpan(row.sample.start_date, row.sample.end_date);
+    const [c] = columns;
+    const attempts = row.rate_inputs?.[
+      c.key as keyof typeof row.rate_inputs
+    ] ?? [row.sample.numerator, row.sample.denominator];
+    const shooting =
+      one &&
+      columns.length === 1 &&
+      c.fraction &&
+      shot[c.metric] &&
+      attempts[0] != null &&
+      attempts[1] != null;
     return (
       <div key={label} className={minimal ? "minimalSample" : "headlineSample"}>
-        <div className="contextCondition">
-          {minimal || !one ? label : condition(label, plan)}
-          {(!one || card !== "Classic") && (
-            <>
-              {" "}
-              · <span className="sampleSize">{count}</span>
-            </>
-          )}
-        </div>
+        {one && classic ? (
+          <h4>
+            {[label, outcome !== "games" && outcome]
+              .filter(Boolean)
+              .join(" · ")}
+          </h4>
+        ) : (
+          <div className="contextCondition">
+            {minimal || !one ? label : condition(label, plan)} ·{" "}
+            <span className="sampleSize">{count}</span>
+          </div>
+        )}
         <Values row={row} columns={columns} />
+        {shooting && !minimal && (
+          <span className="contextCount">
+            {attempts[0]} of {attempts[1]}
+          </span>
+        )}
         {card === "Context" && (
           <div className="contextCount">
             {q.calculation === "record"
@@ -310,7 +389,12 @@ export default function SplitHeadline({
   });
   return (
     <>
-      <div className="hero">
+      <div className="hero" data-side={purpose}>
+        {q.subject === "team" && team && (
+          <div className="matchArt singleClub" aria-hidden="true">
+            <Art team={team} season={season} />
+          </div>
+        )}
         <HeroArt
           name={player}
           person={primary[0].row.player_id}
@@ -318,13 +402,12 @@ export default function SplitHeadline({
           season={season}
         />
         <h2>
-          {(card === "Classic" || card === "Context") && (
-            <Art team={team} season={season} />
-          )}
+          {team && <Art team={team} season={season} label={team} />}
           {player}
         </h2>
+        {observed && <h4>Verified games only</h4>}
         {delta ? (
-          <Difference plan={plan} />
+          <Difference plan={plan} classic={classic} />
         ) : bars ? (
           <div className="compareMetricName">
             {columns.length === 1
@@ -354,9 +437,10 @@ export default function SplitHeadline({
         )
       )}
       {one && card === "Classic" && <Sentence plan={plan} />}
-      {purpose === "compare" && !minimal && (
-        <Explanation plan={plan} column={columns[0]} />
-      )}
+      {!one &&
+        (classic || (purpose === "compare" && !minimal && !!plan.gap)) && (
+          <Explanation plan={plan} column={columns[0]} />
+        )}
     </>
   );
 }

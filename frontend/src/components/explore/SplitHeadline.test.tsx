@@ -3,7 +3,7 @@ import { it, expect } from "vitest";
 import type { GameResult, GameRequest } from "../../api/search";
 import { newRequest } from "../../lib/search";
 import { withMeasures, competition, inline, splitExport } from "./split";
-import { planSplit } from "./presentation";
+import { observedSplit, planSplit, scopedSplit } from "./presentation";
 import SplitHeadline from "./SplitHeadline";
 import { copyCard } from "./snapshot";
 
@@ -128,7 +128,11 @@ it.each(cards)("retains the requested sign and support in %s", (card) => {
   const source = fixture(directed, [15, 18]);
   const cardCopy = copyCard(show(card, source));
   expect(cardCopy.querySelector(".hero")).toHaveTextContent("−3.0 PPG");
-  expect(cardCopy).toHaveTextContent("Fewer points per game with Blue");
+  expect(cardCopy).toHaveTextContent(
+    card === "Classic"
+      ? "Chase averaged 3.0 fewer points per game with Jay Blue."
+      : "Fewer points per game with Blue",
+  );
   expect(cardCopy).toHaveTextContent(/15\.0.*18\.0/);
   source.request = { ...directed, split_difference: "without_minus_with" };
   expect(show(card, source).querySelector(".hero")).toHaveTextContent(
@@ -171,7 +175,9 @@ it("exports common scales across zero and scales each measure independently", ()
 it("distinguishes ties, sub-display differences, percentage points and unknowns", () => {
   const tie = show("Classic", fixture(directed, [0, 0]));
   expect(tie.querySelector(".heroValue")).toHaveTextContent(/^Tie$/);
-  expect(tie).toHaveTextContent("Equal points per game");
+  expect(tie).toHaveTextContent(
+    "Chase had the same points per game in both samples.",
+  );
   expect(show("Comparison", fixture(both, [0, 0]))).toHaveTextContent(
     "same points per game",
   );
@@ -361,6 +367,60 @@ it("requires two different verified sides and a measured delta", () => {
 });
 it("keeps a tie distinct from a signed difference for rebounds", () => {
   const tie = show("Classic", fixture({ ...directed, metric: "reb" }, [7, 7]));
-  expect(tie).toHaveTextContent("Equal rebounds per game");
+  expect(tie).toHaveTextContent(
+    "Chase had the same rebounds per game in both samples.",
+  );
   expect(tie).not.toHaveTextContent("Tie RPG");
+});
+
+it("says what happened in a shooting split and preserves both raw shooting inputs", () => {
+  const r = fixture({ ...q, calculation: "rate", metric: "fg_pct" }, [
+    3 / 7,
+    0.6,
+  ]);
+  for (const copy of [show("Classic", r), copyCard(show("Classic", r))]) {
+    expect(copy).toHaveTextContent("3 of 7");
+    expect(copy).toHaveTextContent(
+      "Lee Chase shot 42.9% from the field in 1 win without Jay Blue",
+    );
+  }
+});
+it("speaks about both samples without fabricating a gap for a coordinated line", () => {
+  const r = fixture(withMeasures(both, ["avg_pts", "avg_reb"]));
+  r.notes = [
+    "Regular season by default.",
+    "Average interpreted as points per game.",
+    "One condition needs review.",
+  ];
+  expect(planSplit(r).notes).toEqual(["One condition needs review."]);
+  const card = show("Classic", r);
+  expect(card.querySelector("p")).toHaveTextContent(
+    "Chase played in 1 win with Jay Blue and 5 without him.",
+  );
+  expect(card.querySelector("p")).not.toHaveTextContent(/more|fewer|points/);
+});
+it("can show the two available samples with exclusions but never treat them as complete", () => {
+  const r = fixture(both, [26, 24]);
+  r.complete = false;
+  r.excluded = 1;
+  r.notes = ["Excluded 1 row with unresolved appearances or conditions."];
+  for (const x of r.rows) delete x.line;
+  expect(scopedSplit(r)).toBeUndefined();
+  const plan = observedSplit(r)?.plan;
+  expect(plan?.gap).toBeUndefined();
+  const card = show("Classic", r);
+  expect(card).toHaveTextContent("Verified games only");
+  expect(card).toHaveTextContent(/26.0.*24.0/);
+  expect(card).not.toHaveTextContent(/more points|fewer points/);
+  for (const patch of [
+    { request: directed },
+    { excluded: 2 },
+    { rows: [r.rows[0], r.rows[0]] },
+    { offset: 1 },
+    { membership_complete: false },
+    { additional_possible_groups: 1 },
+    { notes: ["Incomplete."] },
+  ]) {
+    expect(observedSplit({ ...r, ...patch })).toBeUndefined();
+  }
 });

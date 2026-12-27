@@ -763,10 +763,11 @@ export default function Board({
                 )}
               <details>
                 <summary>Calculation details</summary>
-                {(ranked || single) &&
-                  data.notes
-                    .filter((n) => n !== "Regular season by default.")
-                    .map((note) => <p key={note}>{note}</p>)}
+                {data.notes
+                  .filter((n) => n !== "Regular season by default.")
+                  .map((note) => (
+                    <p key={note}>{note}</p>
+                  ))}
                 {canCompare && !q.analysis && q.calculation === "average" && (
                   <ul>
                     {pool.map(

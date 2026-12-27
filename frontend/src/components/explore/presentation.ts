@@ -9,6 +9,7 @@ import {
   combinedClubs,
   teammateSplit,
 } from "../../lib/groupDisplay";
+import { routineNote } from "./lineStory";
 import { groups, describeScope, namesFor } from "../../lib/search";
 import { displayUnit, placement } from "../../lib/resultDisplay";
 import {
@@ -98,12 +99,16 @@ export function planSplit(
     ...new Set(
       primary
         .flatMap((x) => x.result.notes)
-        .filter((n) => n !== "Regular season by default."),
+        .filter((n) => !routineNote(n) || n.startsWith("NBA TeamGameLogs")),
     ),
   ];
   const contextNotes = context.flatMap((item) =>
     item.result.notes
-      .filter((n) => !notes.includes(n) && n !== "Regular season by default.")
+      .filter(
+        (n) =>
+          !notes.includes(n) &&
+          (!routineNote(n) || n.startsWith("NBA TeamGameLogs")),
+      )
       .map((n) => label(item) + " · " + n),
   );
   const constraints = splitConstraints(result);
@@ -142,13 +147,61 @@ export type SplitPlan = ReturnType<typeof planSplit>;
 /** Complex filters keep the original Research table, qualification and drills.
  * Only the headline is shared. Never build a pair out of a page or a drill. */
 export function scopedSplit(r: GameResult) {
+  if (
+    !r.complete ||
+    r.display_complete === false ||
+    r.membership_complete === false ||
+    r.rows.some((x) => !x.line)
+  )
+    return;
+  return splitCard(r);
+}
+
+// An exclusion can leave two observed averages but no defensible gap.
+// Share only the identity and labelled values. This is not a complete
+// split for comparison, table expansion or calculation purposes.
+export function observedSplit(r: GameResult) {
+  const q = r.request;
+  const note =
+    "Excluded " +
+    r.excluded +
+    (r.excluded === 1 ? " row" : " rows") +
+    " with unresolved appearances or conditions.";
+  if (
+    r.complete !== false ||
+    !r.excluded ||
+    r.display_complete === true ||
+    r.membership_complete === false ||
+    r.additional_possible_groups ||
+    r.possible_entrants?.length ||
+    q.analysis ||
+    q.split_difference ||
+    q.calculation !== "average" ||
+    q.rank ||
+    q.minimum > 1 ||
+    q.min_attempts ||
+    r.rows.length !== 2 ||
+    !r.notes.includes(note) ||
+    r.rows.some(
+      (x) =>
+        typeof x.value !== "number" ||
+        !Number.isFinite(x.value) ||
+        x.sample.performances < 1 ||
+        x.evidence?.eligibility_complete === false ||
+        x.evidence?.membership_complete === false,
+    )
+  )
+    return;
+  const split = splitCard(r);
+  if (split) split.plan.notes = split.plan.notes.filter((n) => n !== note);
+  return split;
+}
+
+function splitCard(r: GameResult) {
   const q = r.request;
   if (
     !teammateSplit(q) ||
     !isComplete(r) ||
-    !r.complete ||
-    r.display_complete === false ||
-    r.membership_complete === false ||
     r.context_only ||
     r.drill != null ||
     q.rank ||
@@ -167,7 +220,6 @@ export function scopedSplit(r: GameResult) {
         (q.subject === "team"
           ? x.team_id !== q.team_ids?.[0]
           : x.player_id !== q.player_ids?.[0]) ||
-        !x.line ||
         x.evidence?.sample_complete === false ||
         !!x.evidence?.uncertain_measures.length ||
         (x.group?.presence !== "with" && x.group?.presence !== "without"),

@@ -116,7 +116,7 @@ export function splitOutcome(q: GameRequest) {
   const wl = resultFilter(q),
     venue = venueFilter(q);
   return (
-    (venue ? venue + " " : "") +
+    (venue ? (venue === "away" ? "road" : venue) + " " : "") +
     (wl === "W" ? "wins" : wl === "L" ? "losses" : "games")
   );
 }

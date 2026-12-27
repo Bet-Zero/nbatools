@@ -11,13 +11,17 @@ import { singleSample } from "./singleSample";
 export function routineNote(n: string) {
   return (
     n === "Regular season by default." ||
+    n === "Average interpreted as points per game." ||
+    n === "Team minutes use five times the verified game duration." ||
+    n ===
+      "Historical player minutes use reported box precision unless a more precise clock is verified. Unverified rounded zeros cannot supply playing time." ||
     /^Default season: \d{4}-\d{2}\.$/.test(n) ||
     n === "Counting statistics per game and combined shooting percentages." ||
     n === "NBA TeamGameLogs totals include team-only turnovers."
   );
 }
 
-const shot: Record<string, string> = {
+export const shot: Record<string, string> = {
   fg_pct: "from the field",
   fg3_pct: "from three",
   ft_pct: "from the line",

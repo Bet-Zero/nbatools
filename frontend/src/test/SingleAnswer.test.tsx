@@ -159,7 +159,12 @@ it.each(["games", "average", "count", "rate"] as const)(
   "keeps an identified player's %s answer and the actual contributing games together",
   async (mode) => {
     const { ui, sent, logIds } = open(answer(mode));
-    await screen.findByRole("button", { name: "Save query" });
+    // The first render also loads the lazily bundled answer components.
+    await screen.findByRole(
+      "button",
+      { name: "Save query" },
+      { timeout: 4000 },
+    );
     const card = ui.container.querySelector(".answerCard")!;
     expect(card).toHaveTextContent("Sam Wing");
     expect(card.querySelector("img[data-team=ATL]")).toBeInTheDocument();

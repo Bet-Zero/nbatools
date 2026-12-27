@@ -414,9 +414,7 @@ export function BoardHeadline({
               shooting?.absence &&
               n ===
                 "No attempt minimum was requested. Small samples can lead the ranking."
-            ) &&
-            (!n.startsWith("Team minutes use") ||
-              requested.some((c) => c.metric === "minutes")),
+            ),
         )
         .map((n) => (
           <p className="note" key={n}>

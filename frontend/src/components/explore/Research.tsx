@@ -12,7 +12,13 @@ import { Sheet } from "./Controls";
 import usePresentation from "../../hooks/usePresentation";
 import useGroupTable from "./useGroupTable";
 import { Settings } from "../../hooks/preferences";
-import { planGame, planStudy, scopedSplit } from "./presentation";
+import { keepUnits } from "./lineStory";
+import {
+  planGame,
+  planStudy,
+  scopedSplit,
+  observedSplit,
+} from "./presentation";
 import SplitHeadline from "./SplitHeadline";
 import { studyEvidenceTitle } from "./studyStory";
 import { rankAnswer } from "./rankAnswer";
@@ -115,7 +121,10 @@ export default function Research({
   const evidence = useLogPages(result, readAppearances, games);
   const club = games ? studyClub(evidence.logs[games.label]?.games) : undefined;
   const [showStats, toggleStats] = usePresentation(result, "studyLine", false);
-  const split = "view" in answer ? undefined : scopedSplit(answer);
+  const split =
+    "view" in answer
+      ? undefined
+      : (scopedSplit(answer) ?? observedSplit(answer));
   const summary =
     study && !english
       ? plan?.standalone && !lookup
@@ -300,7 +309,9 @@ export default function Research({
             ) : split ? (
               <>
                 <SplitHeadline plan={split.plan} card={card} />
-                <p className="note">{split.scope}</p>
+                <p className="note">
+                  {keepUnits(split.scope.replace(/^(\d{4})-(\d{2})/, "$1–$2"))}
+                </p>
                 {split.plan.notes.map((n) => (
                   <p className="note" key={n}>
                     {n}
@@ -308,7 +319,13 @@ export default function Research({
                 ))}
                 {!!answer.excluded && (
                   <p className="note">
-                    {answer.excluded} excluded. Verified games shown.
+                    {answer.complete
+                      ? answer.excluded + " excluded. Verified games shown."
+                      : "Partial coverage · " +
+                        answer.excluded +
+                        " " +
+                        (answer.excluded === 1 ? "game has" : "games have") +
+                        " unresolved conditions. The averages could change."}
                   </p>
                 )}
               </>
