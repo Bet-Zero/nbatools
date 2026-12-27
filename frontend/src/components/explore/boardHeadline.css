@@ -312,6 +312,9 @@
 
 .boardHero.paired .singleStats {
   display: grid;
+  /* Leave room for font rounding when exporting a grid to a graphic. */
+  grid-template-columns: minmax(0, 1fr);
+  align-self: stretch;
   gap: 4px;
   align-items: baseline;
 }
