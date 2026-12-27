@@ -14,6 +14,7 @@ import { focusGame } from "../../lib/gameFocus";
 import { teamName, matchupStat as measure } from "../../lib/search";
 import ResultActions from "../ResultActions";
 import RetryButton from "../RetryButton";
+import useDetailHistory from "../../hooks/useDetailHistory";
 import { useAnswerPending } from "../../hooks/useSearch";
 import { Box } from "./Games";
 
@@ -207,6 +208,19 @@ export default function Details({
       }
     }
   }
+  const remember = useDetailHistory("nbaBox", (originalGame: string) => {
+    if (
+      loading ||
+      pendingAnswer ||
+      last.current == null ||
+      original.current == null ||
+      games?.[original.current]?.game_id !== originalGame ||
+      !games[last.current]
+    )
+      return false;
+    select(last.current);
+    return true;
+  });
   async function nextPage() {
     if (!games) return;
     if (offset + pageSize < games.length || (await more())) {
@@ -254,7 +268,7 @@ export default function Details({
                 aria-current={selected === offset + i}
                 disabled={pendingAnswer || loading}
                 onClick={() => {
-                  history.pushState({ ...history.state, nbaBox: true }, "");
+                  remember(g.game_id);
                   original.current = last.current = offset + i;
                   select(offset + i);
                 }}

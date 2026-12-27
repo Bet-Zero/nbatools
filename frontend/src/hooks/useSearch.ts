@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { restoreDetail } from "./useDetailHistory";
 import { displayPage, localStudyPage } from "../lib/collection";
 import { cachedAnswer } from "../api/answerCache";
 import type { FreshnessResponse } from "../api/types";
@@ -472,7 +473,10 @@ export default function useSearch({
     const snapshot = trail.current.get(window.history.state?.nbaView);
     if (snapshot) {
       // Closing a detail within a shared link keeps the same URL and answer.
-      if (view?.key === snapshot.key) return;
+      if (view?.key === snapshot.key) {
+        restoreDetail();
+        return;
+      }
       stop();
       restore(snapshot.source);
       displaySnapshot(snapshot);

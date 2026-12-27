@@ -1,3 +1,4 @@
+import useDetailHistory from "../../hooks/useDetailHistory";
 import { useAnswerPending } from "../../hooks/useSearch";
 import Icon from "./Icon";
 import { logColumns } from "./logColumns";
@@ -55,6 +56,11 @@ export function BoxLink({
       onReturn?.(moved.current);
     moved.current = undefined;
   }, [onReturn, at]);
+  const remember = useDetailHistory("nbaBox", (id: string) => {
+    if (pending || at < 0 || id !== game.game_id) return false;
+    open(at);
+    return true;
+  });
   if (at < 0 || !/^00[24]\d{7}$/.test(game.game_id)) return null;
   return (
     <span className="explore">
@@ -65,7 +71,7 @@ export function BoxLink({
         data-box-entry={at}
         aria-label={"Full box score for " + game.game_id + " " + game.game_date}
         onClick={() => {
-          history.pushState({ ...history.state, nbaBox: true }, "");
+          remember(game.game_id);
           open(at);
         }}
       >
@@ -194,7 +200,7 @@ export function Box({
   }
   const boundary = index + 1 === games.length && continuation;
   async function advance() {
-    if (boundary && !(await boundary.load())) return;
+    if (boundary && !(await boundary.load(false, true))) return;
     if (ref.current?.open) change(index + 1);
   }
   return (
@@ -346,8 +352,7 @@ export function GameLog({
   const root = useRef<HTMLElement>(null);
   const opened = useRef("");
   const viewed = useRef("");
-  const reordering = continuation?.reordering;
-  const locked = useAnswerPending() || reordering;
+  const locked = useAnswerPending() || continuation?.moving;
   const change = async (next: Partial<LogView>) => {
     // Sorting a prefix could make an older performance look like a leader.
     // Apply the requested ordering only after every game is verified.
@@ -405,12 +410,21 @@ export function GameLog({
     start,
     start + (overview ? 3 : all ? logPageSize : 5),
   );
-  function open(i: number) {
-    if (locked || !list[i]) return;
-    history.pushState({ ...history.state, nbaBox: true }, "");
+  function enterBox(i: number) {
     opened.current = list[i].game_id;
     setIndex(i);
     mark(list[i].game_id);
+  }
+  const remember = useDetailHistory("nbaBox", (id: string) => {
+    const at = visible.findIndex((g) => g.game_id === (viewed.current || id));
+    if (locked || at < 0 || details) return false;
+    enterBox(start + at);
+    return true;
+  });
+  function open(i: number) {
+    if (locked || !list[i]) return;
+    remember(list[i].game_id);
+    enterBox(i);
   }
   const close = useCallback(() => {
     mark(viewed.current);
@@ -473,7 +487,7 @@ export function GameLog({
         {paged && (
           <div className="spread logPages">
             <button
-              disabled={!start}
+              disabled={!start || continuation?.moving}
               onClick={() => update({ offset: start - logPageSize })}
             >
               Previous games

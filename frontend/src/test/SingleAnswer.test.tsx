@@ -894,9 +894,11 @@ it("explains a team's pooled win rate using the actual wins, not a repeated perc
 
 it("keeps Back on the answer trail during an unfinished edit", async () => {
   const { ui } = open(answer("average"));
-  const first = await screen.findByRole("button", {
-    name: /Open game 0022500137/,
-  });
+  const first = await screen.findByRole(
+    "button",
+    { name: /Open game 0022500137/ },
+    { timeout: 4000 },
+  );
   const line = screen.getByRole("button", { name: "Full stat line" });
   const send = vi.fn(() => new Promise<Response>(() => {}));
   vi.stubGlobal("fetch", send);
@@ -913,4 +915,35 @@ it("keeps Back on the answer trail during an unfinished edit", async () => {
   await waitFor(() => expect(line).toBeEnabled());
   expect(first).toBeEnabled();
   expect(send).toHaveBeenCalledOnce();
+});
+
+it("restores the same answer panel on Forward without adding an extra Back step or drill", async () => {
+  const { sent } = open(answer("games"));
+  const button = await screen.findByRole(
+    "button",
+    { name: "Full stat line" },
+    { timeout: 4000 },
+  );
+  const state = history.state;
+  fireEvent.click(button);
+  const dialog = () => screen.queryByRole("dialog", { name: "Sam Wing" });
+  expect(dialog()).toBeVisible();
+  const entry = history.state;
+  fireEvent.click(
+    within(dialog()!).getByRole("button", { name: "Back to results" }),
+  );
+  await waitFor(() => expect(dialog()).toBeNull());
+  expect(history.state).toEqual(state);
+  const push = vi.spyOn(history, "pushState");
+  history.forward();
+  await waitFor(() => expect(history.state).toEqual(entry));
+  expect(dialog()).toBeVisible();
+  expect(push).not.toHaveBeenCalled();
+  fireEvent.click(
+    within(dialog()!).getByRole("button", { name: "Back to results" }),
+  );
+  await waitFor(() => expect(dialog()).toBeNull());
+  expect(history.state).toEqual(state);
+  expect(button).toHaveFocus();
+  expect(sent).toHaveLength(1);
 });

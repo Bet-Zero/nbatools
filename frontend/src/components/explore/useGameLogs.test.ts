@@ -303,3 +303,30 @@ it("stops a withdrawn collection at its verified prefix without losing the displ
     0, 50, 50, 100,
   ]);
 });
+
+it("keeps the current page and its box links stable until the chosen games arrive", async () => {
+  const { item, batch } = historyOf(182);
+  let finish!: (answer: GameResult) => void;
+  next.mockResolvedValueOnce(batch(0)).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const owner = { ...data };
+  const { result } = renderHook(() => useGameLogs(owner));
+  act(() => result.current.expand(item));
+  await waitFor(() =>
+    expect(result.current.logs.Subject.partial).toHaveLength(50),
+  );
+  let moving!: Promise<boolean>;
+  act(() => {
+    moving = result.current.continuation(item)!.load();
+  });
+  expect(result.current.continuation(item)?.moving).toBe(true);
+  await act(async () => {
+    finish(batch(50));
+    expect(await moving).toBe(true);
+  });
+  expect(result.current.logs.Subject.partial).toHaveLength(100);
+  expect(result.current.continuation(item)?.moving).toBe(false);
+});

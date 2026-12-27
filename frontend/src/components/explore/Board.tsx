@@ -1,6 +1,7 @@
 import { singleSample } from "./singleSample";
 import SingleLog from "./SingleLog";
 import { shootingRank } from "../../lib/shooting";
+import useDetailHistory from "../../hooks/useDetailHistory";
 import { useAnswerPending, type SearchStep } from "../../hooks/useSearch";
 import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
@@ -185,6 +186,21 @@ export default function Board({
         : cols.map((c) => c.metric),
     single ? pool[0] : undefined,
   );
+  const rememberPanel = useDetailHistory(
+    "nbaPerson",
+    (prior: SampleRow & { openGames?: boolean }) => {
+      if (selected) return true;
+      const item = pool[prior.drill];
+      if (
+        pendingAnswer ||
+        !trigger.current?.isConnected ||
+        item?.row !== prior.row
+      )
+        return false;
+      inspect({ ...item, openGames: prior.openGames });
+      return true;
+    },
+  );
   function show(
     item: SampleRow,
     button?: HTMLButtonElement,
@@ -192,8 +208,9 @@ export default function Board({
   ) {
     if (pendingAnswer) return;
     if (button) trigger.current = button;
-    history.pushState({ ...history.state, nbaPerson: true }, "");
-    inspect(openGames ? { ...item, openGames } : item);
+    const detail = openGames ? { ...item, openGames } : item;
+    rememberPanel(detail);
+    inspect(detail);
     if (!single) gameSource.preview(item);
   }
   const total =

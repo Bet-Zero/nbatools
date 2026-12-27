@@ -73,7 +73,7 @@ export default function Person({
   const { row, result, label } = item;
   const logKey = item.key ?? label;
   const q = result.request;
-  const [full, expand] = useState(false),
+  const [full, expand] = useState(() => !!history.state?.full),
     [view, change] = useState(
       startStats ? "Stats" : startGames ? "Game log" : "Overview",
     );

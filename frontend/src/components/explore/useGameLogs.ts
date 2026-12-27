@@ -27,8 +27,8 @@ type PendingLog = {
 export type Continuation = {
   total: number;
   loading: boolean;
-  reordering?: boolean;
-  load: (complete?: boolean) => Promise<boolean>;
+  moving?: boolean;
+  load: (complete?: boolean, fromBox?: boolean) => Promise<boolean>;
   error?: string;
   retryAt?: number;
   changed?: boolean;
@@ -238,16 +238,18 @@ export function useLogPages<I extends LogTarget, T>(
     return {
       total: total(item),
       loading: pending.includes(key),
-      reordering: ordering.includes(key),
+      moving: ordering.includes(key),
       error: log.error,
       retryAt: log.retryAt,
-      load: async (complete = false) => {
-        if (!complete) return load(item, count + logPageSize);
-        // Venue and sort changes affect every view of the same sample.
-        // A panel may close while the inline log is still waiting for it.
+      load: async (complete = false, fromBox = false) => {
+        const target = complete ? Infinity : count + logPageSize;
+        // Paging, venue and sort affect every view of this sample. Keep
+        // its cursor stable while the destination is loading. A box can
+        // close before its own next game arrives and must restore focus.
+        if (fromBox) return load(item, target);
         lock((old) => [...old, key]);
         try {
-          return await load(item, Infinity);
+          return await load(item, target);
         } finally {
           lock((old) => old.filter((other) => other !== key));
         }
