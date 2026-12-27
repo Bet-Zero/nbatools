@@ -3,9 +3,10 @@
 import re
 from dataclasses import dataclass
 
-from nbatools.interpretation.language import Clarification, unique
+from nbatools.interpretation.language import Clarification, Resolver, unique
 from nbatools.interpretation.logic import compile_conditions
 from nbatools.interpretation.measures import COMPARISON, NUMBER, STAT, extract_conditions
+from nbatools.interpretation.subjects import window_subject
 
 _RUN = r"(?:streaks?|runs?)"
 _ROLLING = r"(?:rolling|stretches|stretch|windows?|spans?)"
@@ -76,8 +77,10 @@ def extract_sequence(text: str, notes: list[str]):
     return text, dict(sequence=sequence), unique(lengths, "Choose one minimum streak length.")
 
 
+_WITHIN = r"in|over|during|of|from|within|among"
+_NAMED = re.compile(rf"\b({_WITHIN}) (?=\S)")
 _RECENT = re.compile(
-    r"\b(?:(?P<within>in|over|during|of|from|within|among) (?:(?:his|their|the) )?)?"
+    rf"\b(?:(?P<within>{_WITHIN}) (?:(?:his|their|the) )?)?"
     r"(?P<order>first|last|most recent|past) (?:(?P<count>\d+) )?"
     r"(?:(?P<qualifier>such|qualifying|matching|original) )?"
     r"(?:(?P<venue>home|road|away|neutral) )?"
@@ -117,7 +120,7 @@ class Window:
         return [*outer_words, *inner_words], [*outer, *inner], steps
 
 
-def extract_window(text: str, notes: list[str]):
+def extract_window(text: str, notes: list[str], resolver: Resolver | None = None):
     # A trailing number after "in his last" denotes games, not calendar days.
     text = re.sub(r"\b((?:first|last|past) \d+)(?=$| in\b)", r"\1 games", text.strip())
     matches = list(_RECENT.finditer(text))
@@ -137,12 +140,20 @@ def extract_window(text: str, notes: list[str]):
             raise Clarification("Identify the threshold for those recent games.")
         steps.extend(filters)
     before = text[: m.start()].rstrip()
+    within = m["within"]
+    if not within and resolver:
+        # "Wins in Lee’s last five games" uses the same original five
+        # as "wins in his last five games". Keep the subject in place for
+        # normal identity resolution. "Lee in wins last five" is different.
+        links = list(_NAMED.finditer(before))
+        if links and window_subject(before[links[-1].end() :], resolver):
+            within = links[-1][1]
     tail = text[m.end() :].strip()
     clause = _CLAUSE.search(tail)
     explicit = m["qualifier"] == "original" or (
-        not clause and not m["qualifier"] and m["within"] in {"within", "among", "of"}
+        not clause and not m["qualifier"] and within in {"within", "among", "of"}
     )
-    original = explicit or bool(clause) or bool(m["within"])
+    original = explicit or bool(clause) or bool(within)
     split = clause.start() if clause else len(tail)
     if explicit:
         split = 0

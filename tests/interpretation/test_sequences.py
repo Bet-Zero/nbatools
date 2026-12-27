@@ -206,3 +206,29 @@ def test_one_named_extreme_stretch_does_not_limit_lists_or_leaderboards():
     assert ask("Who had the most assists in a 3-game span?").limit is None
     assert ask("Rank Luka by highest points over a rolling five-game window").limit is None
     assert ask("Luka top 3 five-game stretches by total assists").limit == 3
+
+
+@pytest.mark.parametrize("name", ["Ari West’s", "West's", "the Knicks’", "New York Knicks'"])
+def test_outer_filters_stay_outside_a_named_window(name):
+    resolve = {"ari west": 7, "west": 7}.get
+
+    def scoped(text):
+        request = translate(f"{text} in 2025-26", resolver=resolve)
+        return [s.model_dump(exclude_defaults=True) for s in request.steps]
+
+    road_win = [{"venue": "away"}, {"wl": "W"}]
+    window = {"last": 5}
+    assert scoped(f"{name} last 5 road wins") == [*road_win, window]
+    assert scoped(f"road wins in {name} last five games") == [window, *road_win]
+    assert scoped(f"wins among {name} last 5 road games") == [road_win[0], window, road_win[1]]
+
+
+def test_a_named_window_preserves_its_qualifiers_and_does_not_move_unrelated_filters():
+    ast = {"stat": "ast", "min_value": 5}
+    win = {"wl": "W"}
+    assert steps("wins in Luka's last 5 games with 5+ assists") == [ast, {"last": 5}, win]
+    opening = ask("PPG in wins in Luka's first 5 games with 5+ assists").stages[0]
+    assert [s.model_dump(exclude_defaults=True) for s in opening.steps] == [ast]
+    assert [s.model_dump(exclude_defaults=True) for s in opening.window.after] == [win]
+    assert steps("Luka PPG in wins last 5 games") == [win, {"last": 5}]
+    assert steps("Luka last 5 games with 5+ assists") == [ast, {"last": 5}]

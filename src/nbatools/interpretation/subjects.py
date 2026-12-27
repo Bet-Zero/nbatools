@@ -126,6 +126,20 @@ def full_names(text: str, resolver: Resolver):
     return " ".join(words)
 
 
+def window_subject(text: str, resolver: Resolver) -> bool:
+    """Recognize only a whole identity between a preposition and a game window."""
+    if re.fullmatch(r"@p\d+", text) or _TEAM.fullmatch(text.removeprefix("the ")):
+        return True
+    # Full names are already protected. Leave an ambiguous surname to the
+    # normal season and teammate checks instead of choosing an identity here.
+    if " " in text or not text.isalpha() or text in _RESERVED:
+        return False
+    try:
+        return resolver(text) is not None
+    except Clarification:
+        return True
+
+
 def direct_ids(text: str):
     """Recognize labelled IDs before extracting years or other numbers."""
     text = re.sub(r"\bplayer (?:id |#)([1-9][0-9]{0,8})\b", r"@p\1", text)

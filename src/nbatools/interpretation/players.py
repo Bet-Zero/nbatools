@@ -678,7 +678,7 @@ def _measure(text, resolver, qualifications):
     text = re.sub(r"\bsingle game\b", "game", text)
     text = re.sub(r"\b(high|low)s?\b", lambda m: "highest" if m[1] == "high" else "lowest", text)
     count_unit = view.count
-    text, window = extract_window(text, slots.notes)
+    text, window = extract_window(text, slots.notes, resolver)
     if (sequence and not rolling) or re.search(r"\b(?:when|where|with|record)\b", text):
         text = re.sub(r"(?<!\d )(?<!\+ )(double_double|triple_double)\b", r"1+ \1", text)
     remaining, conditions = extract_conditions(
