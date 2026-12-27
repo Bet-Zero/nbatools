@@ -200,7 +200,7 @@ export function Box({
   }
   const boundary = index + 1 === games.length && continuation;
   async function advance() {
-    if (boundary && !(await boundary.load(false, true))) return;
+    if (boundary && !(await boundary.load())) return;
     if (ref.current?.open) change(index + 1);
   }
   return (
@@ -319,6 +319,7 @@ export function GameLog({
   result,
   hide,
   action,
+  progress,
   details,
   overview,
   continuation,
@@ -332,6 +333,7 @@ export function GameLog({
   result: GameOrigin;
   hide?: () => void;
   action?: React.ReactNode;
+  progress?: React.ReactNode;
   details?: React.ReactNode;
   overview?: () => void;
   continuation?: Continuation;
@@ -353,14 +355,11 @@ export function GameLog({
   const opened = useRef("");
   const viewed = useRef("");
   const locked = useAnswerPending() || continuation?.moving;
-  const change = async (next: Partial<LogView>) => {
-    // Sorting a prefix could make an older performance look like a leader.
-    // Apply the requested ordering only after every game is verified.
-    if (continuation) {
-      if (!(await continuation.load(true))) return;
-    }
-    update({ offset: 0, ...next });
-  };
+  async function change(next: Partial<LogView>, complete = true) {
+    const patch = { offset: 0, ...next };
+    if (continuation?.move) return continuation.move(patch, complete);
+    if (!continuation || (await continuation.load(complete))) update(patch);
+  }
   const [showLine, setLine] = usePresentation(owner, "logColumns", false);
   const study = "caption" in result;
   const period = !study && result.request.period;
@@ -449,14 +448,11 @@ export function GameLog({
   }, [index, selected, list]);
   const shownTotal = details ? (continuation?.total ?? games.length) : total;
   const paged = !overview && all && total > logPageSize;
-  async function advance() {
+  function advance() {
     const next = start + logPageSize;
-    if (
-      !continuation ||
-      next + logPageSize <= list.length ||
-      (await continuation.load())
-    )
-      update({ offset: next });
+    if (continuation && next + logPageSize > list.length)
+      void change({ offset: next }, false);
+    else update({ offset: next });
   }
   function rows() {
     return (
@@ -651,15 +647,10 @@ export function GameLog({
             {total > 5 && (
               <button
                 disabled={continuation?.loading}
-                onClick={async () => {
-                  if (
-                    !all &&
-                    continuation &&
-                    list.length < logPageSize &&
-                    !(await continuation.load())
-                  )
-                    return;
-                  update({ offset: 0, expanded: !all });
+                onClick={() => {
+                  if (!all && continuation && list.length < logPageSize)
+                    void change({ expanded: true }, false);
+                  else update({ offset: 0, expanded: !all });
                 }}
               >
                 {all ? "Show fewer" : "Show all " + total + " games"}
@@ -707,6 +698,7 @@ export function GameLog({
             {hide ? <button onClick={hide}>Hide games</button> : action}
           </div>
         )}
+        {progress}
         {details ?? rows()}
       </section>
       {index != null && (

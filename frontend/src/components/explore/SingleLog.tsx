@@ -30,10 +30,17 @@ export default function SingleLog({
       Full stat line <Icon name="forward" size={14} />
     </button>
   );
+  const progress =
+    source.stale || log?.error || busy ? (
+      <LogProgress item={item} source={source} refresh={refresh} />
+    ) : (
+      !games && <p role="status">Loading games…</p>
+    );
   return (
     <div className="singleLog">
       {games ? (
         <GameLog
+          progress={progress}
           action={action}
           columns={source.columns}
           games={games}
@@ -49,11 +56,7 @@ export default function SingleLog({
           {action}
         </div>
       )}
-      {source.stale || log?.error || busy ? (
-        <LogProgress item={item} source={source} refresh={refresh} />
-      ) : (
-        !games && <p role="status">Loading games…</p>
-      )}
+      {!games && progress}
     </div>
   );
 }

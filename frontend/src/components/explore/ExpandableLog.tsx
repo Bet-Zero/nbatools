@@ -20,10 +20,15 @@ export default function ExpandableLog({
   const key = item.key ?? item.label;
   const log = source.logs[key];
   const games = log?.games ?? log?.partial;
+  const progress = !log?.games &&
+    (!games || log?.error || source.pending.includes(key)) && (
+      <LogProgress source={source} item={item} refresh={refresh} />
+    );
   return (
     <>
       {games && (
         <GameLog
+          progress={progress}
           columns={source.columns}
           view={log?.view}
           onView={(v) => source.view(key, v)}
@@ -37,10 +42,7 @@ export default function ExpandableLog({
           }}
         />
       )}
-      {!log?.games &&
-        (!games || log?.error || source.pending.includes(key)) && (
-          <LogProgress source={source} item={item} refresh={refresh} />
-        )}
+      {!games && progress}
     </>
   );
 }

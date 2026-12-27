@@ -155,10 +155,17 @@ function SampleLog<I extends LogTarget>({
       <></>
     )
   ) : undefined;
+  const progress =
+    source.stale || log?.error || busy || (!games && log?.partial) ? (
+      <LogProgress source={source} item={item} refresh={refresh} />
+    ) : (
+      !games && <p role="status">Loading games…</p>
+    );
   return (
     <div className="singleLog">
       {games ? (
         <GameLog
+          progress={progress}
           action={button}
           matching={matching}
           details={details}
@@ -179,11 +186,7 @@ function SampleLog<I extends LogTarget>({
           {details}
         </>
       )}
-      {source.stale || log?.error || busy || (!games && log?.partial) ? (
-        <LogProgress source={source} item={item} refresh={refresh} />
-      ) : (
-        !games && <p role="status">Loading games…</p>
-      )}
+      {!games && progress}
     </div>
   );
 }

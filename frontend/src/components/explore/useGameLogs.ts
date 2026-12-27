@@ -28,7 +28,8 @@ export type Continuation = {
   total: number;
   loading: boolean;
   moving?: boolean;
-  load: (complete?: boolean, fromBox?: boolean) => Promise<boolean>;
+  load: (complete?: boolean) => Promise<boolean>;
+  move?: (patch: Partial<LogView>, complete: boolean) => Promise<boolean>;
   error?: string;
   retryAt?: number;
   changed?: boolean;
@@ -37,6 +38,7 @@ export type Continuation = {
 type Log<T = Game> = {
   open?: boolean;
   view?: LogView;
+  interrupted?: { patch: Partial<LogView>; complete: boolean };
   games?: T[];
   partial?: T[];
   error?: string;
@@ -230,6 +232,36 @@ export function useLogPages<I extends LogTarget, T>(
     const timer = setTimeout(showFirst, 0);
     return () => clearTimeout(timer);
   }, [key, result]);
+  // The same sample can be mounted both inline and in the stat panel.
+  function view(key: string, patch: Partial<LogView>) {
+    set((old) => ({
+      ...old,
+      [key]: {
+        ...old[key],
+        interrupted: undefined,
+        view: { ...(old[key]?.view ?? defaultLog), ...patch },
+      },
+    }));
+  }
+  async function move(item: I, patch: Partial<LogView>, complete: boolean) {
+    const key = item.key ?? item.label;
+    const count = logs[key]?.partial?.length ?? 0;
+    // Freeze the cursor across both views until the requested page or the
+    // entire population (for a sort or venue change) has been verified.
+    lock((old) => [...old, key]);
+    try {
+      const ok = await load(item, complete ? Infinity : count + logPageSize);
+      if (ok) view(key, patch);
+      else update(key, { interrupted: { patch, complete } });
+      return ok;
+    } finally {
+      lock((old) => old.filter((other) => other !== key));
+    }
+  }
+  function resume(item: I) {
+    const plan = logs[item.key ?? item.label]?.interrupted;
+    return plan ? move(item, plan.patch, plan.complete) : load(item, Infinity);
+  }
   function continuation(item: I): Continuation | undefined {
     const key = item.key ?? item.label;
     const log = logs[key];
@@ -241,19 +273,11 @@ export function useLogPages<I extends LogTarget, T>(
       moving: ordering.includes(key),
       error: log.error,
       retryAt: log.retryAt,
-      load: async (complete = false, fromBox = false) => {
-        const target = complete ? Infinity : count + logPageSize;
-        // Paging, venue and sort affect every view of this sample. Keep
-        // its cursor stable while the destination is loading. A box can
-        // close before its own next game arrives and must restore focus.
-        if (fromBox) return load(item, target);
-        lock((old) => [...old, key]);
-        try {
-          return await load(item, target);
-        } finally {
-          lock((old) => old.filter((other) => other !== key));
-        }
-      },
+      // A box can close before its next game arrives. It decides whether to
+      // advance only after checking that its dialog is still open.
+      load: (complete = false) =>
+        load(item, complete ? Infinity : count + logPageSize),
+      move: (patch, complete) => move(item, patch, complete),
     };
   }
   function cancel(key: string, quiet = false) {
@@ -275,16 +299,8 @@ export function useLogPages<I extends LogTarget, T>(
     continuation,
     preview: (item: I) => void load(item, logPageSize),
     stale,
-    // Keep a single page cursor with its order, including while the same
-    // sample is mounted in the inline log and the stat panel.
-    view: (key: string, patch: Partial<LogView>) =>
-      set((old) => ({
-        ...old,
-        [key]: {
-          ...old[key],
-          view: { ...(old[key]?.view ?? defaultLog), ...patch },
-        },
-      })),
+    view,
+    resume,
   };
 }
 

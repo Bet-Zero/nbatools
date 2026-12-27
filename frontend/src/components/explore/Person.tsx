@@ -187,6 +187,15 @@ export default function Person({
     };
     leave(() => openSearch(request));
   }
+  const progress = !games && (!partial || logError || loading) && (
+    <LogProgress
+      item={item}
+      source={source}
+      refresh={() => leave(refresh)}
+      resume={sharing ? () => start(source, item) : undefined}
+      stop={sharing ? stopShare : undefined}
+    />
+  );
   const context = view === "Overview" || view === "Game log";
   function tab(k: string) {
     change(k);
@@ -384,6 +393,7 @@ export default function Person({
                 )}
                 <div hidden={hidden}>
                   <GameLog
+                    progress={progress}
                     columns={source.columns}
                     key={preview ? "matches" : "original"}
                     games={shown}
@@ -458,15 +468,7 @@ export default function Person({
                 )}
               </>
             )}
-            {!games && (!partial || logError || loading) && (
-              <LogProgress
-                item={item}
-                source={source}
-                refresh={() => leave(refresh)}
-                resume={sharing ? () => start(source, item) : undefined}
-                stop={sharing ? stopShare : undefined}
-              />
-            )}
+            {(!shown || hidden) && progress}
           </div>
         </div>
       </div>

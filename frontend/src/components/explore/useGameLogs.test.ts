@@ -320,7 +320,7 @@ it("keeps the current page and its box links stable until the chosen games arriv
   );
   let moving!: Promise<boolean>;
   act(() => {
-    moving = result.current.continuation(item)!.load();
+    moving = result.current.continuation(item)!.move!({ offset: 50 }, false);
   });
   expect(result.current.continuation(item)?.moving).toBe(true);
   await act(async () => {
@@ -330,3 +330,45 @@ it("keeps the current page and its box links stable until the chosen games arriv
   expect(result.current.logs.Subject.partial).toHaveLength(100);
   expect(result.current.continuation(item)?.moving).toBe(false);
 });
+
+it.each([false, true])(
+  "retries the actual interrupted log action without silently changing its scope (full sort %s)",
+  async (sort) => {
+    const { item, batch } = historyOf(117);
+    next.mockClear();
+    next
+      .mockResolvedValueOnce(batch(0))
+      .mockRejectedValueOnce(
+        new ApiRequestError("Paused for search limit.", "rate_limited"),
+      )
+      .mockResolvedValueOnce(batch(50))
+      .mockResolvedValueOnce(batch(100));
+    const owner = { ...data };
+    const { result } = renderHook(() => useGameLogs(owner));
+    act(() => result.current.expand(item));
+    await waitFor(() =>
+      expect(result.current.logs.Subject.partial).toHaveLength(50),
+    );
+    const wanted = sort ? { sort: "pts", offset: 0 } : { offset: 50 };
+    act(() => result.current.view("Subject", { expanded: true }));
+    await act(async () => {
+      await result.current.continuation(item)!.move!(wanted, sort);
+    });
+    expect(result.current.logs.Subject.error).toMatch(/Paused/);
+    expect(result.current.logs.Subject.view?.offset).toBeUndefined();
+    await act(async () => {
+      await result.current.resume(item);
+    });
+    const log = result.current.logs.Subject;
+    expect(log.error).toBeUndefined();
+    expect(log.view).toMatchObject({ ...wanted, expanded: true });
+    expect(next.mock.calls.map(([p]) => "offset" in p && p.offset)).toEqual(
+      sort ? [0, 50, 50, 100] : [0, 50, 50],
+    );
+    if (sort) expect(log.games).toHaveLength(117);
+    else {
+      expect(log.partial).toHaveLength(100);
+      next.mockReset();
+    }
+  },
+);

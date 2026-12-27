@@ -36,7 +36,7 @@ export default function LogProgress<I extends LogTarget>({
         <RetryButton
           label={progress ? "Resume" : "Retry"}
           until={log?.retryAt}
-          onClick={resume ?? (() => source.expand(item, false, true))}
+          onClick={resume ?? (() => void source.resume(item))}
         />
       </p>
     );

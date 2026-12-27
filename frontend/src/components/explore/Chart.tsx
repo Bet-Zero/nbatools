@@ -338,7 +338,12 @@ export default function Chart({
             </label>
           )}
           {!log?.games ? (
-            <LogProgress item={item} source={source} refresh={refresh} />
+            <LogProgress
+              item={item}
+              source={source}
+              refresh={refresh}
+              resume={() => load(item)}
+            />
           ) : (
             <>
               <small>
