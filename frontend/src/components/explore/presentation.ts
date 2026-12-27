@@ -3,13 +3,13 @@ import { studyScope } from "../../lib/studies";
 import { studyMeasures, studyLabel, studyPeriod } from "./studyCard";
 import { linkedPeriod, studyEvidenceTitle, studyStory } from "./studyStory";
 import { poolLabel } from "./studyContext";
-import type { GameResult, ResultRow } from "../../api/search";
+import type { Game, GameResult, ResultRow } from "../../api/search";
 import {
   chronology,
   combinedClubs,
   teammateSplit,
 } from "../../lib/groupDisplay";
-import { exclusionNote } from "./singleSample";
+import { exclusionNote, namedGames } from "./singleSample";
 import { routineNote } from "./lineStory";
 import { groups, describeScope, namesFor } from "../../lib/search";
 import { displayUnit, placement } from "../../lib/resultDisplay";
@@ -348,7 +348,7 @@ export function planBoard(data: GameResult, total: number) {
 
 /** Keep ordinary questions recognizable when their evidence needs Research.
  * Specialized incomplete/uncertain cases retain the detailed evidence view. */
-export function planGame(r: GameResult) {
+export function planGame(r: GameResult, performance?: Game) {
   const q = r.request,
     row = r.rows[0],
     by = groups(q);
@@ -454,15 +454,30 @@ export function planGame(r: GameResult) {
       (r.drill != null && Array.isArray(row.value) && row.value.length === 1))
   ) {
     const ties = placement(r, row).tied;
+    const named = namedGames(r);
     return {
       kind: "game" as const,
       who,
       scope: scope("game"),
       heading:
-        (q.rank === "asc" ? "Lowest" : "Highest") +
-        " single game" +
+        (named && ties > 1
+          ? q.rank === "asc"
+            ? "Low"
+            : "High"
+          : (q.rank === "asc" ? "Lowest" : "Highest") + " single game") +
         (ties > 1 ? " · " + ties + " tied" : ""),
-      games: leaders.slice(0, 3).map((x) => gameDetails(r, x)),
+      named,
+      games: leaders
+        .slice(0, 3)
+        .map((x) =>
+          gameDetails(
+            r,
+            x,
+            named && ties === 1 && performance?.game_id === x.group?.game
+              ? performance
+              : undefined,
+          ),
+        ),
       detail:
         ties > leaders.length && !q.include_ties
           ? "Only the selected game is shown."

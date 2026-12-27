@@ -1,4 +1,9 @@
-import type { GameResult, ResultRow, RowEvidence } from "../../api/search";
+import type {
+  Game,
+  GameResult,
+  ResultRow,
+  RowEvidence,
+} from "../../api/search";
 import catalog from "../../api/statLines.json";
 import { isComplete } from "../../lib/collection";
 import { bounds } from "../../lib/studyDisplay";
@@ -58,12 +63,12 @@ export function groupColumn(q: GameResult["request"], opponents: boolean) {
   return "Group";
 }
 
-export function gameDetails(r: GameResult, row: ResultRow) {
+export function gameDetails(r: GameResult, row: ResultRow, performance?: Game) {
   const q = r.request;
   const game =
     Array.isArray(row.value) && row.value.length === 1
       ? row.value[0]
-      : undefined;
+      : performance;
   const id =
     game?.opponent_team_id ??
     row.group?.opponent ??
@@ -341,4 +346,31 @@ export function groupedFinding(r: GameResult, identified: boolean) {
         : "Sample of results"
       : "",
   };
+}
+
+// A game is the row identity here. "GP 1" and a second copy of the
+// score add no evidence. Combined points represent both clubs, never two games.
+export function gameRows(r: GameResult) {
+  const q = r.request;
+  if (
+    !r.complete ||
+    r.drill != null ||
+    !q.rank ||
+    q.analysis ||
+    q.period ||
+    q.sequence ||
+    !r.rows.length ||
+    !groups(q).some((k) => k === "game")
+  )
+    return false;
+  return r.rows.every(
+    (row) =>
+      row.group?.game &&
+      row.sample.games === 1 &&
+      row.sample.start_date &&
+      row.sample.start_date === row.sample.end_date &&
+      row.evidence?.sample_complete !== false &&
+      !row.evidence?.uncertain_measures.length &&
+      (row.sample.performances === 1 || !!combinedClubs(row, r)),
+  );
 }

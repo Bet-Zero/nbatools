@@ -2,6 +2,7 @@ import catalog from "../../api/statLines.json";
 import {
   singleSample,
   streakSample,
+  gameSample,
   observedSample,
   sameSample,
   sameGames,
@@ -103,6 +104,7 @@ export async function loadGames(
   const single =
     singleSample(result, true) ||
     !!streakSample(result) ||
+    !!gameSample(result) ||
     !!observedSample(result);
   if (prior && (!single || sameGames(result, row, row.game_ids, prior)))
     return prior;

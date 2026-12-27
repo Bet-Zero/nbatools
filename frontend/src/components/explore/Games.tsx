@@ -412,6 +412,14 @@ export function GameLog({
     [filters, includeAll, matching, games, options, grid],
   );
   const total = continuation?.total ?? list.length;
+  // A single-game ranking has no second venue to filter. A log
+  // narrowed to one row still needs its control to restore all games.
+  const oneGame =
+    !study &&
+    !!result.rows?.[0]?.group?.game &&
+    !venue &&
+    games.length === 1 &&
+    total === 1;
   const start = all && !overview && offset < list.length ? offset : 0;
   const visible = list.slice(
     start,
@@ -645,22 +653,24 @@ export function GameLog({
             </tbody>
           </table>
         </WideTable>
-        {!overview && (
+        {!overview && (!oneGame || compact) && (
           <div className="spread logFoot">
-            <label className="venueChoice">
-              {venue ? (venue === "home" ? "Home" : "Away") : "Venue"}{" "}
-              <Icon name="down" size={13} />
-              <select
-                aria-label="Filter log by venue"
-                value={venue}
-                disabled={continuation?.loading}
-                onChange={(e) => change({ venue: e.target.value })}
-              >
-                <option value="">All venues</option>
-                <option value="home">Home</option>
-                <option value="away">Away</option>
-              </select>
-            </label>
+            {!oneGame && (
+              <label className="venueChoice">
+                {venue ? (venue === "home" ? "Home" : "Away") : "Venue"}{" "}
+                <Icon name="down" size={13} />
+                <select
+                  aria-label="Filter log by venue"
+                  value={venue}
+                  disabled={continuation?.loading}
+                  onChange={(e) => change({ venue: e.target.value })}
+                >
+                  <option value="">All venues</option>
+                  <option value="home">Home</option>
+                  <option value="away">Away</option>
+                </select>
+              </label>
+            )}
             {total > 5 && (
               <button
                 disabled={continuation?.loading}
@@ -709,7 +719,7 @@ export function GameLog({
             </strong>
             <small aria-live="polite">
               {!details && paged && start + 1 + "–"}
-              {!details && start + visible.length + " of "}
+              {!details && !oneGame && start + visible.length + " of "}
               {shownTotal} {shownTotal === 1 ? "game" : "games"}
             </small>
             {hide ? <button onClick={hide}>Hide games</button> : action}

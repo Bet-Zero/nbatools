@@ -11,6 +11,7 @@ import {
   clubName,
   conditionStat,
   shortDate,
+  shootingPhrase,
   thresholdAction,
 } from "./gameScope";
 import type { planGame } from "./presentation";
@@ -25,7 +26,7 @@ function performance(r: GameResult, plan: Extract<Finding, { kind: "game" }>) {
   const { row, subject, opponent, result } = plan.games[0];
   const value = valueText(r, row);
   const ties = placement(r, row).tied;
-  if (ties > 1)
+  if (ties > 1 && !plan.named)
     return (
       plural(ties, "performance") +
       " tied for " +
@@ -52,12 +53,20 @@ function performance(r: GameResult, plan: Extract<Finding, { kind: "game" }>) {
     );
   const who = named(subject, q.subject === "team");
   const end =
-    (result ? " in a " + (result === "W" ? "win" : "loss") : "") +
-    (opponent ? " against " + opponent : "") +
-    date;
+    ties > 1
+      ? " in each of " + plural(ties, "game") + "."
+      : (result ? " in a " + (result === "W" ? "win" : "loss") : "") +
+        (opponent ? " against " + opponent : "") +
+        date;
   const stat = metricLabels[q.metric].toLowerCase();
   if (shot[q.metric])
     return who + " shot " + value + " " + shot[q.metric] + end;
+  const shooting = shootingPhrase(
+    q.metric,
+    value,
+    q.calculation === "rate" ? "rate" : "total",
+  );
+  if (shooting) return who + shooting.verb + shooting.figure + end;
   if (q.metric === "pts")
     return (
       who + " scored " + value + (value === "1" ? " point" : " points") + end

@@ -5,7 +5,12 @@ import StudyLog, { SubjectLog } from "./StudyLog";
 import { periodBounds } from "./periodBounds";
 import { BoardHeadline } from "./BoardHeadline";
 import { requestedColumns } from "./boardColumns";
-import { observedSample, periodSample, streakSample } from "./singleSample";
+import {
+  observedSample,
+  periodSample,
+  streakSample,
+  gameSample,
+} from "./singleSample";
 import { shortDate } from "./gameScope";
 import { shootingRank } from "../../lib/shooting";
 import type { SearchStep } from "../../hooks/useSearch";
@@ -127,9 +132,11 @@ export default function Research({
   const plan = "view" in answer ? planStudy(answer, overview) : undefined;
   const games = "view" in answer ? studyLog(answer, plan?.story) : undefined;
   const confirmed = "view" in answer ? undefined : observedSample(answer);
+  const performance = "view" in answer ? undefined : gameSample(answer);
   const direct =
     !("view" in answer) &&
-    (confirmed ?? periodSample(answer) ?? streakSample(answer));
+    (confirmed ?? performance ?? periodSample(answer) ?? streakSample(answer));
+  const shareable = confirmed ?? performance;
   const subjectLogs = useGameLogs(result, undefined, direct || undefined);
   const list =
     confirmed && confirmed.result.request.calculation === "games"
@@ -408,7 +415,13 @@ export default function Research({
                 </section>
               </>
             ) : (
-              <GameHeadline result={answer} style={card} />
+              <GameHeadline
+                result={answer}
+                style={card}
+                performance={
+                  performance && subjectLogs.logs[performance.label]?.games?.[0]
+                }
+              />
             )}
             {card === "Context" &&
               !study &&
@@ -478,9 +491,9 @@ export default function Research({
                   result={table.selection}
                   originalPage={r}
                   logs={
-                    confirmed
+                    shareable
                       ? {
-                          samples: [confirmed],
+                          samples: [shareable],
                           source: subjectLogs,
                           refresh: refresh ?? (() => apply(r.request)),
                         }

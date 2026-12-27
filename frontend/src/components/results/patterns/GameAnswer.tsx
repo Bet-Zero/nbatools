@@ -8,6 +8,7 @@ import { shootingRank } from "../../../lib/shooting";
 import { HeroArt } from "../../explore/Art";
 import {
   groupHeading,
+  gameRows,
   groupColumn,
   dimensionLabel,
   opponentTable,
@@ -18,6 +19,7 @@ import PeriodHeadline from "../../explore/PeriodHeadline";
 import { periodBounds, creditWarning } from "../../explore/periodBounds";
 import {
   observedSample,
+  namedGames,
   periodSample,
   streakSample,
 } from "../../explore/singleSample";
@@ -31,6 +33,7 @@ import {
   metricLabels,
   sequences,
   type GameResult,
+  type Game,
   type ResultRow,
   type Sample,
   type SearchPage,
@@ -606,6 +609,7 @@ export default function GameAnswer({
   const bounded = tools && periodBounds(result);
   const observed = tools && observedSample(result);
   const group = groupColumn(request, !!opponents);
+  const singleGames = !!tools && gameRows(result);
   function rowLabel(row: ResultRow) {
     if (
       opponents ||
@@ -632,7 +636,22 @@ export default function GameAnswer({
     ) {
       return (
         <>
-          {label.slice(0, -date.length - 3)} <time>{date}</time>
+          {label.slice(0, -date.length - 3)}{" "}
+          <time dateTime={date}>{singleGames ? shortDate(date) : date}</time>
+          {singleGames && row.sample.performances === 1 && (
+            <small className={styles.teams}>
+              {[
+                row.player_id && row.team_abbrs?.join(" · "),
+                row.sample.wins === 1
+                  ? "Win"
+                  : row.sample.losses === 1
+                    ? "Loss"
+                    : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          )}
         </>
       );
     }
@@ -687,7 +706,8 @@ export default function GameAnswer({
               View {plural(row.sample.performances, "game")}
             </small>
           )}
-          {(!opponents || (row.team_abbrs?.length ?? 0) > 1) &&
+          {!singleGames &&
+            (!opponents || (row.team_abbrs?.length ?? 0) > 1) &&
             playerTeams(row)}
           {membershipNote(result, row)}
           {request.sequence && (
@@ -725,7 +745,12 @@ export default function GameAnswer({
         numeric: true,
         render: (row) => amount(row.sample.totals?.minutes),
       });
-    if (!lineup && calculation !== "count" && calculation !== "games")
+    if (
+      !singleGames &&
+      !lineup &&
+      calculation !== "count" &&
+      calculation !== "games"
+    )
       columns.push({
         key: "performances",
         header: request.period
@@ -741,6 +766,7 @@ export default function GameAnswer({
       });
     if (
       calculation !== "total" &&
+      !(singleGames && rows.every((row) => row.sample.total === row.value)) &&
       !independent.has(calculation) &&
       !percentages.has(metric) &&
       !rating
@@ -759,7 +785,10 @@ export default function GameAnswer({
     )
       columns.push({
         key: "basis",
-        header: "Basis",
+        header:
+          singleGames && ["fg_pct", "fg3_pct", "ft_pct"].includes(metric)
+            ? "Made / Att"
+            : "Basis",
         minWidth: "0",
         numeric: true,
         render: (row) => (
@@ -1042,17 +1071,19 @@ export default function GameAnswer({
                     ? tools && ranked && request.analysis.rank_by
                       ? catalog[request.analysis.rank_by].label + " rankings"
                       : "Stat lines"
-                    : ranked
-                      ? (calculation === "drought"
-                          ? calculationLabels.drought
-                          : rating
-                            ? metricLabels[metric]
-                            : unit.replaceAll("_", " ")) + " rankings"
-                      : opponents
-                        ? "Opponents"
-                        : request.sequence === "runs"
-                          ? "Streaks"
-                          : group + " results"}
+                    : singleGames && rows.length > 1 && namedGames(result)
+                      ? "Tied games"
+                      : ranked
+                        ? (calculation === "drought"
+                            ? calculationLabels.drought
+                            : rating
+                              ? metricLabels[metric]
+                              : unit.replaceAll("_", " ")) + " rankings"
+                        : opponents
+                          ? "Opponents"
+                          : request.sequence === "runs"
+                            ? "Streaks"
+                            : group + " results"}
               </h2>
               {headerTools}
               {(!tools || countData(result).total > 1) && (
@@ -1310,14 +1341,16 @@ function GameFinding({
 export function GameHeadline({
   result: r,
   style = "Classic",
+  performance,
 }: {
   result: GameResult;
+  performance?: Game;
   style?: string;
 }) {
   const q = r.request,
     first = r.rows[0];
   const partial = (r.display_complete ?? r.complete) === false;
-  const finding = planGame(r);
+  const finding = planGame(r, performance);
   const narrative =
     finding && (style === "Classic" || finding.kind === "streak")
       ? findingStory(r, finding)
@@ -1406,8 +1439,22 @@ export function GameHeadline({
   const game =
     !partial &&
     finding?.kind === "game" &&
-    placement(r, first).tied === 1 &&
+    (placement(r, first).tied === 1 || finding.named) &&
     finding.games[0];
+  const tied = game && placement(r, first).tied > 1;
+  const shootingLine =
+    game &&
+    !tied &&
+    q.calculation === "rate" &&
+    ["fg_pct", "fg3_pct", "ft_pct"].includes(q.metric) &&
+    game.row.sample.numerator != null &&
+    game.row.sample.denominator &&
+    game.row.sample.denominator > 0
+      ? amount(game.row.sample.numerator) +
+        " of " +
+        amount(game.row.sample.denominator) +
+        " attempts"
+      : "";
   const scopeNote = story ? (
     <>
       <p className="matchSummary">{cardText(story.sentence)}</p>
@@ -1438,16 +1485,37 @@ export function GameHeadline({
     ) : game && game.subject && finding?.kind === "game" ? (
       <SingleHero
         who={game.subject}
-        art={rowArt(game.row, q)}
+        art={
+          tied
+            ? {
+                ...rowArt(game.row, q),
+                team: sampleTeam(r.rows.map((row) => ({ row }))),
+                teamId: undefined,
+              }
+            : rowArt(game.row, q)
+        }
         tag={finding.heading}
         readings={[{ value: valueText(r, game.row), unit: displayUnit(r) }]}
         basis={
-          story
-            ? undefined
+          tied
+            ? finding.games
+                .map((x) => shortDate(dateRange(x.row.sample)))
+                .concat(finding.detail)
+                .filter(Boolean)
+                .join(" · ")
             : [
-                shortDate(dateRange(game.row.sample)),
-                game.opponent && "vs " + game.opponent,
-                game.result === "W" ? "Win" : game.result === "L" ? "Loss" : "",
+                shootingLine,
+                ...(story
+                  ? []
+                  : [
+                      shortDate(dateRange(game.row.sample)),
+                      game.opponent && "vs " + game.opponent,
+                      game.result === "W"
+                        ? "Win"
+                        : game.result === "L"
+                          ? "Loss"
+                          : "",
+                    ]),
               ]
                 .filter(Boolean)
                 .join(" · ")

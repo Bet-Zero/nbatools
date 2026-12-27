@@ -140,7 +140,9 @@ function SampleLog<I extends LogTarget>({
               ? origin.request.period + " totals"
               : origin.request.sequence
                 ? "Streak totals"
-                : "Totals for confirmed games")}
+                : origin.rows[0].group?.game
+                  ? "Game totals"
+                  : "Totals for confirmed games")}
         </h3>
         <div className="profileNumbers">
           {totals.map(([k, v]) => (

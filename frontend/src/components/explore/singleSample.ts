@@ -184,6 +184,12 @@ export function sameGames(
       const { season: start, end_season: end } = result.request;
       return (
         game.game_id === ids[i] &&
+        (!row.group?.game ||
+          (game.game_id === row.group.game &&
+            (!row.sample.wins || game.wl === "W") &&
+            (!row.sample.losses || game.wl === "L") &&
+            (!result.request.opponent_ids?.length ||
+              result.request.opponent_ids.includes(game.opponent_team_id)))) &&
         (game.stats?.period ?? null) === (result.request.period ?? null) &&
         (!row.game_ids[index] || row.game_ids[index] === game.game_id) &&
         (!row.team_abbrs?.length || row.team_abbrs.includes(game.team_abbr)) &&
@@ -224,6 +230,16 @@ export function sameSample(parent: GameResult, page: GameResult) {
       (a.group?.run &&
         a.group.run === b.group?.run &&
         a.answer_value === b.answer_value)) &&
+    (!a.group?.game ||
+      (a.group.game === b.group?.game &&
+        a.group[parent.request.subject ?? "player"] ===
+          b.group?.[parent.request.subject ?? "player"] &&
+        a.rank === b.rank &&
+        a.tied === b.tied &&
+        a.answer_value === b.answer_value &&
+        page.rank_complete === parent.rank_complete &&
+        page.excluded === parent.excluded &&
+        JSON.stringify(a.evidence) === JSON.stringify(b.evidence))) &&
     a.player_name === b.player_name &&
     a.team_name === b.team_name &&
     JSON.stringify(a.team_abbrs) === JSON.stringify(b.team_abbrs) &&
@@ -300,4 +316,84 @@ export function streakSample(r: GameResult) {
   )
     return;
   return { result: r, row, drill: row.drill_index ?? 0, label: "Streak" };
+}
+
+// A high or low for one named player or team can be a tie. Keep the
+// complete tie visible and never open whichever row happened to come first.
+export function namedGames(r: GameResult) {
+  const {
+    request: q,
+    rows,
+    rows: [first],
+  } = r;
+  const team = q.subject === "team",
+    subject = team ? "team" : "player";
+  const ids = team ? q.team_ids : q.player_ids;
+  if (
+    !first ||
+    !q.rank ||
+    q.limit !== 1 ||
+    !q.include_ties ||
+    ids?.length !== 1 ||
+    !Array.isArray(q.group_by) ||
+    q.group_by.join() !== subject + ",game" ||
+    q.period ||
+    q.sequence ||
+    q.analysis ||
+    q.matchup ||
+    q.split_by_player ||
+    q.court_minutes ||
+    (q.basis && q.basis !== "game") ||
+    !["total", "rate"].includes(q.calculation) ||
+    !verifiedSample(r) ||
+    !r.complete ||
+    r.excluded ||
+    r.context_only ||
+    r.rank_complete === false ||
+    r.possible_entrants?.length ||
+    r.additional_possible_groups ||
+    r.group_count !== rows.length ||
+    new Set(rows.map((x) => x.group?.game)).size !== rows.length
+  )
+    return false;
+  return rows.every((x) => {
+    const { sample: s, evidence: e, group } = x;
+    return !!(
+      group?.game &&
+      group[subject] === ids[0] &&
+      (team ? x.team_id : x.player_id) === ids[0] &&
+      (team ? x.team_name : x.player_name) &&
+      x.player_name === first.player_name &&
+      x.team_name === first.team_name &&
+      x.game_ids.length === 1 &&
+      group.game === x.game_ids[0] &&
+      s.start_date &&
+      s.start_date === s.end_date &&
+      s.games === 1 &&
+      s.performances === 1 &&
+      (q.calculation !== "rate" ||
+        (s.denominator != null && s.denominator > 0)) &&
+      x.rank === 1 &&
+      x.tied === rows.length &&
+      x.value === first.value &&
+      Number.isFinite(x.value) &&
+      x.answer_value === x.value &&
+      (!e ||
+        (e.verified_rank === 1 &&
+          e.verified_tied === rows.length &&
+          e.eligibility_complete &&
+          e.membership_complete &&
+          e.sample_complete &&
+          e.position_complete &&
+          e.ties_complete &&
+          !e.missing?.length &&
+          !e.uncertain_measures.length))
+    );
+  });
+}
+
+export function gameSample(r: GameResult) {
+  if (r.rows.length !== 1 || !namedGames(r)) return;
+  const row = r.rows[0];
+  return { result: r, row, drill: row.drill_index ?? 0, label: "Game" };
 }

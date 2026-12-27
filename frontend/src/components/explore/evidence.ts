@@ -2,7 +2,12 @@ import { gameLabel } from "./logs";
 import { dateSpan, shortDate } from "./gameScope";
 import { observedSample } from "./singleSample";
 import { periodBounds } from "./periodBounds";
-import { dimensionLabel, opponentTable, groupColumn } from "./groupFinding";
+import {
+  dimensionLabel,
+  opponentTable,
+  groupColumn,
+  gameRows,
+} from "./groupFinding";
 import type { planStudy } from "./presentation";
 import {
   groupIdentity as identity,
@@ -375,6 +380,7 @@ function gameGrid(data: GameResult): Grid {
         (r.answer_value === undefined ? r.value : r.answer_value) ===
           r.sample.performances,
     );
+  const showSample = !countsSample && !gameRows(data);
   const sample =
     split || games
       ? "GP"
@@ -392,7 +398,7 @@ function gameGrid(data: GameResult): Grid {
     columns: [
       ...(q.rank ? [{ name: "#", fixed: true }] : []),
       { name: group, fixed: true },
-      ...(countsSample
+      ...(!showSample
         ? []
         : [{ name: observed ? "Confirmed GP" : sample, fixed: true }]),
       ...(measures
@@ -423,7 +429,7 @@ function gameGrid(data: GameResult): Grid {
           ? "\n" + dateSpan(r.sample.start_date, r.sample.end_date)
           : "") +
         membership(r),
-      ...(countsSample
+      ...(!showSample
         ? []
         : [
             String(r.sample.performances) +
