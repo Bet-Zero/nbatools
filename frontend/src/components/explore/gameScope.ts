@@ -305,12 +305,15 @@ export function gameScope(r: GameResult) {
   const opponent = q.opponent_ids?.length
     ? namesFor(q.opponent_ids, "teams", identities)
     : "";
+  const teamRecord = team && q.calculation === "record";
   const against =
-    opponent && (!team || limit) ? "against " + clubName(opponent) : "";
+    opponent && (!team || limit || teamRecord)
+      ? "against " + clubName(opponent)
+      : "";
   const matchup = [clubs, against].filter(Boolean).join(" ");
   let tag =
     opponent && !(team && limit)
-      ? team
+      ? team && !teamRecord
         ? "Against " + opponent
         : "vs " +
           (identities?.teams.find(
@@ -320,7 +323,7 @@ export function gameScope(r: GameResult) {
         ? "Last " + sampleCount(limit, before.noun)
         : before.tag;
   const filtered = window >= 0 && window < q.steps.length - 1;
-  let contextGames;
+  let contextGames, leadIn, focus;
   let games = [sampleCount(count, before.noun), matchup, before.suffix]
     .filter(Boolean)
     .join(" ");
@@ -346,11 +349,17 @@ export function gameScope(r: GameResult) {
       contextGames = [sampleCount(count, after.noun), after.suffix]
         .filter(Boolean)
         .join(" ");
-      games = after.suffix
-        ? contextGames
-        : "the " +
-          (count === 1 ? contextGames.replace(/^1 /, "only ") : contextGames) +
-          " from that stretch";
+      if (full) {
+        games = [contextGames, "among " + possessive + " last " + cap, origin]
+          .filter(Boolean)
+          .join(" ");
+      } else {
+        // Carry both operations into the spoken sentence. Keep the window
+        // in the heading for styles that omit the sentence instead.
+        leadIn = tag + ", ";
+        games = contextGames;
+      }
+      focus = after.tag;
     } else {
       const from = [
         full
@@ -377,15 +386,14 @@ export function gameScope(r: GameResult) {
     ? "in the " + q.season_type.toLowerCase()
     : multi
       ? "from " + season + " (" + q.season_type.toLowerCase() + ")"
-      : ((limit && !filtered && count === limit) ||
-        (contextGames && !after?.suffix)
-          ? "of the "
-          : "during the ") + competition(q);
+      : (limit && count === limit ? "of the " : "during the ") + competition(q);
   const queryDates = dateSpan(q.start_date, q.end_date);
   return {
     who,
     games,
     contextGames,
+    leadIn,
+    focus,
     tag,
     when,
     career,

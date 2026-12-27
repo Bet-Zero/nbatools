@@ -782,9 +782,8 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
     );
     const { container, rerender } = render(view());
     for (const el of [container, copyCard(container)]) {
-      expect(el.querySelector(".hero")).toHaveTextContent(
-        /looking back up to 9 games/i,
-      );
+      expect(el).toHaveTextContent(/looking back up to 9 games/i);
+      expect(el).not.toHaveTextContent(/that stretch/);
       expect(el).toHaveTextContent(/4.6\s*APG/);
       expect(el).toHaveTextContent(/5 wins/i);
       expect(el).not.toHaveTextContent(/last 9 wins/);
@@ -970,11 +969,9 @@ it("does not suggest a qualifying floor for unfiltered cumulative standings", ()
     />
   );
   const { container, rerender } = render(display(1));
-  expect(container).toHaveTextContent(
-    "Near had the most steals among all players.",
-  );
+  expect(container).toHaveTextContent("Near led the NBA with 113 steals.");
   rerender(display(20));
-  expect(container).not.toHaveTextContent("among all players");
+  expect(container).not.toHaveTextContent(/among all players|led the NBA/);
 });
 
 it.each(["Classic", "Context", "Comparison", "Minimal"])(
@@ -1037,3 +1034,98 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
     expect(container).not.toHaveTextContent("last 100 requested");
   },
 );
+
+it("distinguishes the recorded sample from a career in the graphic and on the card", () => {
+  const r = scoring([21.2]);
+  Object.assign(r.request, {
+    season: "1999-00",
+    end_season: "2023-24",
+    opponent_ids: [7],
+  });
+  r.identities = {
+    teams: [{ id: 7, name: "South Stars", abbr: "STR" }],
+    players: [],
+  };
+  r.notes = ["Career and all-time coverage begins in 1999-00."];
+  Object.assign(r.rows[0].sample, {
+    start_date: "2000-02-03",
+    end_date: "2001-04-15",
+  });
+  const { container } = headline(r);
+  for (const el of [container, copyCard(container)]) {
+    expect(el.querySelector(".hero")).toHaveTextContent(/since 1999–00/i);
+    expect(el.querySelector(".hero")).not.toHaveTextContent(/career/i);
+    expect(el).toHaveTextContent(/Earlier games excluded/);
+    expect(el).toHaveTextContent(/70 games against the South Stars/);
+  }
+});
+it("leads a game list filtered by outcome with scoring instead of a tautological record", () => {
+  const r = scoring([0]);
+  r.request.calculation = "games";
+  r.request.steps = [{ last: 6 }, { venue: "away" }, { wl: "W" }];
+  Object.assign(r.rows[0].sample, {
+    performances: 1,
+    wins: 1,
+    losses: 0,
+    totals: { pts: 27, ast: 6, reb: 4 },
+  });
+  const { container } = headline(r);
+  for (const el of [container, copyCard(container)]) {
+    expect(el).toHaveTextContent(
+      /Looking back up to 6 games, Tyrese Maxey scored 27 points in 1 road win/i,
+    );
+    expect(el).not.toHaveTextContent(/1–0/);
+  }
+});
+it("expresses the actual filter after a full window rather than substituting the last wins", () => {
+  const r = scoring([21.2]);
+  r.request.steps = [{ last: 8 }, { wl: "W" }];
+  r.rows[0].sample.performances = 8;
+  const { container } = headline(r);
+  expect(container.querySelector(".matchSummary")).toHaveTextContent(
+    /8 wins among his last 8 games/,
+  );
+  expect(container).not.toHaveTextContent(/from that stretch|last 8 wins/);
+});
+it("keeps a short requested line together in a single basketball sentence", () => {
+  const r = scoring([12.3]);
+  r.request.steps = [{ venue: "away" }];
+  r.request.analysis = {
+    ...data.request.analysis!,
+    measures: ["avg_pts", "avg_reb", "avg_ast"],
+  };
+  r.rows[0].values = { avg_pts: 12.3, avg_ast: 6.15, avg_reb: 8 };
+  const { container } = headline(r);
+  expect(container.querySelector(".matchSummary")).toHaveTextContent(
+    /averaged 12.3 points, 8.0 rebounds, and 6.2 assists in 70 road games/,
+  );
+});
+it("names the opponent in a team record, even away from its header", () => {
+  const r = scoring([0.75]);
+  Object.assign(r.request, {
+    subject: "team",
+    group_by: "team",
+    team_ids: [9],
+    opponent_ids: [10],
+    player_ids: [],
+    calculation: "record",
+  });
+  r.identities = {
+    players: [],
+    teams: [
+      { id: 9, name: "North Clubs" },
+      { id: 10, name: "South Stars" },
+    ],
+  };
+  Object.assign(r.rows[0], {
+    player_id: null,
+    player_name: null,
+    team_id: 9,
+    team_name: "North Clubs",
+  });
+  Object.assign(r.rows[0].sample, { performances: 4, wins: 3, losses: 1 });
+  const { container } = headline(r);
+  expect(container.querySelector(".matchSummary")).toHaveTextContent(
+    /The North Clubs went 3–1 in 4 games against the South Stars/,
+  );
+});

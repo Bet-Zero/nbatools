@@ -180,7 +180,7 @@ export function BoardHeadline({
         <SingleHero
           who={name(lead)}
           art={rowArt(lead, q)}
-          tag={solo.condition}
+          tag={(tell && tell.focus) || solo.condition}
           readings={columns.map((c) => ({
             frequency: !!solo.frequency,
             unit:
@@ -535,7 +535,12 @@ export function BoardHeadline({
           <p className="note" key={n}>
             {solo?.career && n.startsWith("Career and all-time coverage begins")
               ? cardText(
-                  [solo.clubs, "NBA data since " + q.season.replace("-", "–")]
+                  [
+                    solo.clubs,
+                    solo.boundary
+                      ? "Earlier games excluded"
+                      : "NBA data since " + q.season.replace("-", "–"),
+                  ]
                     .filter(Boolean)
                     .join(" · "),
                 )

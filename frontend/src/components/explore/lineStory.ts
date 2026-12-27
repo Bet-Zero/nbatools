@@ -36,6 +36,18 @@ export const shot: Record<string, string> = {
 };
 const list = new Intl.ListFormat("en");
 const start = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const boxAverages = new Set([
+  "pts",
+  "reb",
+  "ast",
+  "stl",
+  "blk",
+  "tov",
+  "oreb",
+  "dreb",
+  "minutes",
+  "pf",
+]);
 
 // The same scope travels with the hero, even when a style shortens the prose.
 // The visible log is deliberately not an input to the answer.
@@ -105,8 +117,16 @@ export function lineStory(result: GameResult, columns: Column[]) {
   const period = scope?.when ?? "";
   const time = period ? " " + period + "." : ".";
   const within = " in " + games + time;
-  let facet = scope?.career
-    ? ["Career", scope.tag].filter(Boolean).join(" · ")
+  // Be especially clear when the sample reaches the database boundary.
+  // Do not imply the first recorded box is the start of a playing career.
+  const boundary =
+    scope?.career &&
+    (!s.start_date ||
+      s.start_date < `${Number(q.season.slice(0, 4)) + 1}-07-01`);
+  let facet = boundary
+    ? ["Data since " + q.season.replace("-", "–"), scope.tag]
+        .filter(Boolean)
+        .join(" · ")
     : scope?.tag;
   const years = dateSpan(s.start_date, s.end_date);
   const teams = row.team_abbrs ?? [];
@@ -149,8 +169,30 @@ export function lineStory(result: GameResult, columns: Column[]) {
     !q.analysis?.measures.some(
       (k) => k === "wins" || k === "losses" || k === "win_pct",
     );
+  const outcome = q.steps.some((step) => "wl" in step);
+  const shortAverages =
+    !gameList &&
+    multi &&
+    columns.length <= 3 &&
+    columns.every(
+      (col) =>
+        col.key.startsWith("avg_") &&
+        boxAverages.has(col.metric) &&
+        Number.isFinite(col.get(row)),
+    );
   if (gameList || recentLine) {
-    if (record) {
+    if (
+      gameList &&
+      outcome &&
+      c.key === "avg_pts" &&
+      Number.isFinite(c.get(row))
+    ) {
+      // A 5–0 record tells a fan nothing about the last five wins.
+      const scored = n === 1 && Number.isInteger(c.get(row));
+      lead = subject + (scored ? " scored " : " averaged ");
+      value = scored ? plural(c.get(row)!, "point") : number + " points";
+      end = within;
+    } else if (record && !outcome) {
       const club =
         !team &&
         teams.length === 1 &&
@@ -196,19 +238,19 @@ export function lineStory(result: GameResult, columns: Column[]) {
     if (
       simple &&
       stat &&
-      simple.stats.length === 1 &&
+      simple.stats.length >= 1 &&
       !simple.details.length &&
       !scope.limit &&
-      !stat.owner
+      q.steps.every((t) => !("stat" in t) || !t.owner || t.owner === "subject")
     ) {
       lead =
         subject +
-        (stat.stat === "pts"
+        (simple.stats.length === 1 && stat.stat === "pts"
           ? " scored "
-          : stat.stat === "minutes"
+          : simple.stats.length === 1 && stat.stat === "minutes"
             ? " played "
             : " had ") +
-        simple.stats[0] +
+        list.format(simple.stats) +
         " in ";
       value =
         amount(n) +
@@ -226,6 +268,44 @@ export function lineStory(result: GameResult, columns: Column[]) {
     lead = (team ? subject : playerTeam) + " went ";
     value = number;
     end = within;
+  } else if (shortAverages) {
+    lead = subject + " averaged ";
+    value = list.format(
+      columns.map(
+        (col) =>
+          cardValue(row, col) +
+          " " +
+          metricLabels[col.metric as keyof typeof metricLabels].toLowerCase(),
+      ),
+    );
+    end = within;
+  } else if (
+    multi &&
+    !observed &&
+    c.key === "avg_pts" &&
+    Number.isFinite(c.get(row))
+  ) {
+    // Give a broad line a basketball sentence without repeating the line.
+    lead = subject + " averaged ";
+    value = number + " points";
+    end =
+      scope?.career && scope.opponent && !q.steps.length && !q.team_ids?.length
+        ? " in " +
+          plural(
+            n,
+            q.season_type === "Playoffs"
+              ? "playoff game"
+              : "regular-season game",
+          ) +
+          " " +
+          scope.matchup +
+          "."
+        : " in " +
+          games +
+          (!team && !scope?.career && !q.team_ids?.length && !scope?.matchup
+            ? recorded
+            : "") +
+          time;
   } else if (multi) {
     if (
       !!q.end_season &&
@@ -313,7 +393,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     frequency != null
       ? amount(frequency) + " of " + selection.replace(/^Last /, "the last ")
       : selection !== facet && selection,
-    gameList && record && record + " record",
+    gameList && !outcome && record && record + " record",
     scope && span,
     !scope?.career && recorded.trim(),
   ]
@@ -323,11 +403,13 @@ export function lineStory(result: GameResult, columns: Column[]) {
     ? describeScope(q, result.identities, true, false)
     : "";
   return {
-    lead,
+    lead: scope?.leadIn ? scope.leadIn + lead.replace(/^The /, "the ") : lead,
     observed,
     value,
     end,
     condition: facet,
+    focus: scope?.career || event ? undefined : scope?.focus,
+    boundary,
     frequency: frequency == null ? undefined : won ? "win rate" : "of games",
     shots,
     record,

@@ -403,7 +403,25 @@ export function boardLeader(
   const average =
     column.key.startsWith("avg_") ||
     (!q.analysis && q.calculation === "average");
-  if (metric && total)
+  if (metric && total) {
+    const league =
+      result.complete === true &&
+      q.group_by === (q.subject ?? "player") &&
+      !q.steps.length &&
+      !q.player_ids?.length &&
+      !q.team_ids?.length &&
+      !q.opponent_ids?.length &&
+      !q.game_ids?.length &&
+      !q.min_attempts &&
+      !q.matchup &&
+      !q.period &&
+      !q.sequence &&
+      !q.court_minutes &&
+      q.minimum === 1 &&
+      !q.analysis?.having.length &&
+      !q.analysis?.minimums.length;
+    if (league && high && column.metric !== "plus_minus")
+      return who + " led the NBA with " + score + " " + metric + ".";
     return (
       who +
       " " +
@@ -413,24 +431,10 @@ export function boardLeader(
       " " +
       metric +
       " among " +
-      (result.complete === true &&
-      q.group_by === (q.subject ?? "player") &&
-      !q.steps.length &&
-      !q.player_ids?.length &&
-      !q.team_ids?.length &&
-      !q.opponent_ids?.length &&
-      !q.min_attempts &&
-      !q.matchup &&
-      !q.period &&
-      !q.sequence &&
-      !q.court_minutes &&
-      q.minimum === 1 &&
-      !q.analysis?.having.length &&
-      !q.analysis?.minimums.length
-        ? "all " + group + "s"
-        : field) +
+      (league ? "all " + group + "s" : field) +
       "."
     );
+  }
   if (
     metric &&
     average &&
