@@ -116,7 +116,10 @@ export function observedSample(r: GameResult) {
   } else if (
     !Number.isFinite(row.value) ||
     row.value !== row.answer_value ||
-    row.game_ids.length !== row.sample.performances
+    // The answer contract identifies the first 100 games. Every later
+    // page is checked against this same row and its uncertainty below.
+    !Number.isSafeInteger(row.sample.performances) ||
+    row.game_ids.length !== Math.min(100, row.sample.performances)
   )
     return;
 

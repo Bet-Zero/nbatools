@@ -197,3 +197,71 @@ it("does not promote an uncertain rank, missing measure, conflicting denominator
   shooting.rows[0].sample.denominator = 0;
   expect(observedSample(shooting)).toBeUndefined();
 });
+
+it("recognizes the exact bounded parent prefix and verifies every page of a longer confirmed sample", async () => {
+  const r = partial();
+  const row = r.rows[0];
+  const records = Array.from({ length: 106 }, (_, i) => ({
+    ...games[0],
+    pts: 23,
+    game_id: "00225" + String(180 - i).padStart(5, "0"),
+    game_date: new Date(Date.UTC(2026, 2, 31 - i)).toISOString().slice(0, 10),
+  }));
+  Object.assign(row.sample, {
+    performances: 106,
+    games: 106,
+    wins: 106,
+    start_date: records.at(-1)!.game_date,
+    end_date: records[0].game_date,
+    total: 2438,
+  });
+  row.game_ids = records.slice(0, 100).map((g) => g.game_id);
+  expect(singleSample(r)).toBe(false);
+  expect(observedSample(r)?.row).toBe(row);
+  expect(
+    observedSample({
+      ...r,
+      rows: [{ ...row, game_ids: row.game_ids.slice(1) }],
+    }),
+  ).toBeUndefined();
+  let bad = false;
+  const fetcher = vi.fn(async (_: string, init: RequestInit) => {
+    const { offset } = JSON.parse(String(init.body));
+    const batch = records
+      .slice(offset, offset + 50)
+      .map((g, i) =>
+        bad && offset === 100 && i === 0 ? { ...g, player_id: 109 } : g,
+      );
+    return Response.json({
+      ok: true,
+      result: {
+        ...r,
+        drill: 0,
+        offset,
+        page_size: 50,
+        has_more: offset + batch.length < records.length,
+        rows: [{ ...row, game_ids: batch.map((g) => g.game_id), value: batch }],
+      },
+    });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const read = (saved: typeof games = [], limit = 50) =>
+    loadGames(
+      observedSample(r)!,
+      new AbortController().signal,
+      saved,
+      undefined,
+      undefined,
+      () => limit,
+    );
+  const latest = await read();
+  expect(latest).toHaveLength(50);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  const second = await read(latest, 100);
+  expect(second).toHaveLength(100);
+  expect(await read(second, 150)).toEqual(records);
+  bad = true;
+  await expect(read(second, 150)).rejects.toMatchObject({
+    code: "generation_changed",
+  });
+});
