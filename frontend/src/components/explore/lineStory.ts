@@ -55,6 +55,31 @@ const boxAverages = new Set([
   "pf",
 ]);
 
+// Preserve the requested per-game unit on the card. In a sample of one
+// appearance the same box-score count can be spoken as a performance.
+function oneGame(c: Column, value?: number | null) {
+  if (value == null || value < 0 || !Number.isSafeInteger(value)) return;
+  const shot = shootingPhrase(c.metric, amount(value), "total");
+  if (shot) return shot;
+  if (!boxAverages.has(c.metric)) return;
+  const label =
+    metricLabels[c.metric as keyof typeof metricLabels].toLowerCase();
+  return {
+    verb:
+      c.metric === "pts"
+        ? " scored "
+        : c.metric === "blk"
+          ? " blocked "
+          : c.metric === "minutes"
+            ? " played "
+            : " had ",
+    figure: plural(
+      value,
+      c.metric === "blk" ? "shot" : label.replace(/s$/, ""),
+    ),
+  };
+}
+
 // The same scope travels with the hero, even when a style shortens the prose.
 // The visible log is deliberately not an input to the answer.
 export function lineStory(result: GameResult, columns: Column[]) {
@@ -197,6 +222,12 @@ export function lineStory(result: GameResult, columns: Column[]) {
         boxAverages.has(col.metric) &&
         Number.isFinite(col.get(row)),
     );
+  const performance =
+    !observed &&
+    n === 1 &&
+    (q.analysis ? c.key.startsWith("avg_") : q.calculation === "average")
+      ? oneGame(c, c.get(row))
+      : undefined;
   if (gameList || recentLine) {
     if (
       gameList &&
@@ -275,6 +306,27 @@ export function lineStory(result: GameResult, columns: Column[]) {
   } else if (q.calculation === "record" && !q.analysis) {
     lead = (team ? subject : playerTeam) + " went ";
     value = number;
+    end = within;
+  } else if (performance && !shortAverages) {
+    lead = subject + performance.verb;
+    value = performance.figure;
+    end = within;
+  } else if (
+    shortAverages &&
+    performance &&
+    columns.every((col) => oneGame(col, col.get(row)))
+  ) {
+    lead = subject + " had ";
+    value = list.format(
+      columns.map((col) =>
+        plural(
+          col.get(row)!,
+          metricLabels[col.metric as keyof typeof metricLabels]
+            .toLowerCase()
+            .replace(/s$/, ""),
+        ),
+      ),
+    );
     end = within;
   } else if (shortAverages) {
     lead = subject + " averaged ";
@@ -391,7 +443,12 @@ export function lineStory(result: GameResult, columns: Column[]) {
     ? describeScope(q, result.identities, true, false)
     : "";
   return {
-    lead: scope?.leadIn ? scope.leadIn + lead.replace(/^The /, "the ") : lead,
+    lead: scope?.leadIn
+      ? scope.leadIn +
+        (team
+          ? lead.replace(/^The /, "the ")
+          : lead.replace(subject, () => subject.replaceAll(" ", "\u00a0")))
+      : lead,
     observed,
     value,
     end,

@@ -1083,3 +1083,27 @@ it("labels the overtime denominator in a graphic and does not count the same gam
   c.rows[0] = { ...c.rows[0], value: 2 };
   expect(evidence(c).grid.columns.length).toBe(3);
 });
+
+it("labels neutral games explicitly and excludes them from a road filter without a new search", async () => {
+  const rows = games.map((g, i) => (i === 2 ? { ...g, venue: "neutral" } : g));
+  const { logIds, sent, ui } = open(answer("average"), undefined, rows);
+  await waitFor(() => expect(logIds()).toHaveLength(5), { timeout: 4000 });
+  const row = ui.container.querySelector(
+    'tr[data-game="' + games[2].game_id + '"]',
+  )!;
+  expect(row).toHaveTextContent("Neutral");
+  const filter = screen.getByRole("combobox", { name: "Filter log by venue" });
+  fireEvent.change(filter, { target: { value: "away" } });
+  await waitFor(() =>
+    expect(logIds()).toEqual(
+      rows.filter((g) => g.venue === "away").map((g) => g.game_id),
+    ),
+  );
+  fireEvent.change(filter, { target: { value: "neutral" } });
+  await waitFor(() => expect(logIds()).toEqual([games[2].game_id]));
+  fireEvent.change(filter, { target: { value: "" } });
+  await waitFor(() =>
+    expect(logIds()).toEqual(rows.slice(0, 5).map((g) => g.game_id)),
+  );
+  expect(sent).toHaveLength(2);
+});

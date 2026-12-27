@@ -1274,3 +1274,62 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
     }
   },
 );
+
+it("describes an observed performance, not an average across games, without changing a per-game request", () => {
+  const r = scoring([33]);
+  r.rows[0].sample.performances = 1;
+  r.request.steps = [{ venue: "away" }];
+  r.request.opponent_ids = [10];
+  r.identities = {
+    players: [],
+    teams: [{ id: 10, abbr: "SST", name: "South Stars" }],
+  };
+  r.request.analysis = {
+    version: "1",
+    measures: ["avg_pts", "avg_ast", "avg_reb", "avg_stl"],
+    within: [],
+    having: [],
+    minimums: [],
+  };
+  r.rows[0].values = { avg_pts: 33, avg_ast: 8, avg_reb: 3, avg_stl: 1 };
+  const { container } = headline(r);
+  for (const el of [container, copyCard(container)]) {
+    expect(el.querySelector(".hero")).toHaveTextContent(/road.*vs SST/i);
+    expect(el.querySelector(".hero")).toHaveTextContent(/33.0.*PPG/);
+    expect(el).toHaveTextContent(
+      /Maxey scored 33 points in 1 road game against the South Stars/,
+    );
+    expect(el).not.toHaveTextContent("averaged 33.0");
+  }
+});
+it.each([
+  ["ast", "had 1 assist"],
+  ["blk", "blocked 1 shot"],
+  ["fg3m", "made 1 three"],
+] as const)(
+  "uses a singular %s performance when there is one game",
+  (metric, action) => {
+    const r = scoring([1]);
+    r.request.metric = metric;
+    r.rows[0].sample.performances = 1;
+    const { container } = headline(r);
+    expect(container).toHaveTextContent("Maxey " + action + " in 1 game");
+  },
+);
+
+it("calls the player's blocks blocks when listing a one-game line", () => {
+  const r = scoring([8]);
+  r.rows[0].sample.performances = 1;
+  r.request.analysis = {
+    version: "1",
+    measures: ["avg_pts", "avg_blk", "avg_reb"],
+    within: [],
+    having: [],
+    minimums: [],
+  };
+  r.rows[0].values = { avg_pts: 8, avg_blk: 1, avg_reb: 3 };
+  const { container } = headline(r);
+  expect(container).toHaveTextContent(
+    /Maxey had 8 points, 1 block, and 3 rebounds in 1 game/,
+  );
+});

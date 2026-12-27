@@ -344,6 +344,8 @@ export function gameScope(r: GameResult) {
       : limit
         ? "Last " + sampleCount(limit, before.noun)
         : before.tag;
+  if (opponent && window < 0 && q.steps.length === 1 && "venue" in q.steps[0])
+    tag = before.tag + " · " + tag;
   const filtered = window >= 0 && window < q.steps.length - 1;
   let contextGames, leadIn, focus;
   const population = (size: number) =>

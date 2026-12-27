@@ -609,11 +609,16 @@ export function GameLog({
                       disabled={locked}
                       aria-label={"Open game " + g.game_id + " " + g.game_date}
                       aria-description={
-                        filters && includeAll
-                          ? matching.has(g)
-                            ? "Met the condition"
-                            : "Did not meet the condition"
-                          : undefined
+                        [
+                          g.venue === "neutral" && "Neutral site",
+                          filters &&
+                            includeAll &&
+                            (matching.has(g)
+                              ? "Met the condition"
+                              : "Did not meet the condition"),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || undefined
                       }
                       onClick={(e) => {
                         e.stopPropagation();
@@ -633,7 +638,11 @@ export function GameLog({
                     </button>
                   </td>
                   <td>
-                    {g.venue === "away" ? "@" : g.venue === "home" ? "vs" : "·"}{" "}
+                    {g.venue === "away"
+                      ? "@ "
+                      : g.venue === "home"
+                        ? "vs "
+                        : null}
                     <Art
                       compact
                       team={g.opponent_team_abbr}
@@ -641,6 +650,9 @@ export function GameLog({
                       season={artSeason(result.request, g.stats?.season)}
                     />{" "}
                     {g.opponent_team_abbr}
+                    {g.venue === "neutral" && (
+                      <span className="neutralSite">Neutral</span>
+                    )}
                   </td>
                   {(!overview || sort === "Result") && (
                     <td>
@@ -664,7 +676,9 @@ export function GameLog({
           <div className="spread logFoot">
             {!oneGame && (
               <label className="venueChoice">
-                {venue ? (venue === "home" ? "Home" : "Away") : "Venue"}{" "}
+                {venue
+                  ? venue.charAt(0).toUpperCase() + venue.slice(1)
+                  : "Venue"}{" "}
                 <Icon name="down" size={13} />
                 <select
                   aria-label="Filter log by venue"
@@ -675,6 +689,10 @@ export function GameLog({
                   <option value="">All venues</option>
                   <option value="home">Home</option>
                   <option value="away">Away</option>
+                  {(venue === "neutral" ||
+                    games.some((g) => g.venue === "neutral")) && (
+                    <option value="neutral">Neutral</option>
+                  )}
                 </select>
               </label>
             )}

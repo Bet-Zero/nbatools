@@ -92,10 +92,9 @@
 }
 .explore .log .logFoot {
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(
-      min-content,
-      auto
-    ) minmax(min-content, 1fr);
+  grid-template-columns:
+    minmax(max-content, 1fr) minmax(min-content, auto)
+    minmax(min-content, 1fr);
   gap: 0 4px;
 }
 .explore .logFoot button {
@@ -289,6 +288,7 @@
   letter-spacing: -0.025em;
   font-size: 1rem;
 }
+.explore .log .neutralSite,
 .explore .log .gameYear {
   display: block;
   color: var(--text-secondary);
