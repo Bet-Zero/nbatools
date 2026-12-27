@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, render } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { answer, games, open } from "./singleFixture";
+import { tiedGames, readTiedGames } from "../components/explore/tiedGames";
 import { loadGames } from "../components/explore/logs";
 import { GameHeadline } from "../components/results/patterns/GameAnswer";
 import { evidence } from "../components/explore/evidence";
@@ -89,11 +90,11 @@ it("leaves a real tie in the table and names the player just once in the header"
   expect(card).toHaveTextContent(
     /Sam Wing scored 14 points in each of 2 games/,
   );
-  expect(ui.container).toHaveTextContent(/Nov 27, 2025.*Nov 26, 2025/);
   // If the lookup has the wrong number of games the original ranking remains available.
   await waitFor(() => expect(sent).toHaveLength(2));
   expect(logIds()).toEqual([]);
   expect(await screen.findByText("Tied games")).toBeVisible();
+  expect(ui.container).toHaveTextContent(/Nov 27, 2025.*Nov 26, 2025/);
   const grid = evidence(r).grid;
   expect(grid.columns.map((c) => c.name)).not.toContain("GP");
   expect(grid.rows).toHaveLength(2);
@@ -398,3 +399,112 @@ it.each([
     );
   },
 );
+
+it("pages long ties by newest verified IDs, validating the continuation against the original ranking", async () => {
+  const r = peak();
+  const sample = r.rows[0];
+  r.group_count = 51;
+  const entries = Array.from({ length: 51 }, (_, i) => ({
+    ...games[0],
+    game_id: String(22500137 - i).padStart(10, "0"),
+    game_date: new Date(Date.UTC(2025, 11, 24 - i)).toISOString().slice(0, 10),
+  }));
+  r.rows = entries
+    .map((g) => ({
+      ...sample,
+      tied: 51,
+      game_ids: [g.game_id],
+      group: { player: 42, game: g.game_id },
+      sample: {
+        ...sample.sample,
+        start_date: g.game_date,
+        end_date: g.game_date,
+      },
+    }))
+    .reverse();
+  const target = tiedGames(r);
+  expect(target?.total).toBe(51);
+  const requests: string[][] = [];
+  let wrong = false;
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const page = JSON.parse(String(init.body)),
+      ids = page.request.game_ids;
+    requests.push(ids);
+    const matched = entries.filter((g) => ids.includes(g.game_id));
+    if (wrong) matched[0] = entries[0];
+    return Response.json({
+      ok: true,
+      result: {
+        ...r,
+        ...page,
+        group_count: 1,
+        rows: [
+          {
+            ...sample,
+            rank: null,
+            tied: null,
+            group: { player: 42 },
+            value: matched,
+            game_ids: matched.map((g) => g.game_id),
+            sample: {
+              ...sample.sample,
+              games: ids.length,
+              performances: ids.length,
+              wins: ids.length,
+              start_date: matched.at(-1)!.game_date,
+              end_date: matched[0].game_date,
+            },
+          },
+        ],
+      },
+    });
+  });
+  const signal = new AbortController().signal;
+  const first = await readTiedGames(target!, signal, [], undefined, () => 50);
+  expect(first).toEqual(entries.slice(0, 50));
+  expect(requests[0]).toEqual(first.map((g) => g.game_id));
+  wrong = true;
+  await expect(readTiedGames(target!, signal, first)).rejects.toMatchObject({
+    code: "generation_changed",
+  });
+  wrong = false;
+  expect(await readTiedGames(target!, signal, first)).toEqual(entries);
+  expect(requests.map((x) => x.length)).toEqual([50, 1, 1]);
+});
+
+it("offers only confirmed game IDs for a named mark with further possible ties", () => {
+  const r = openTie();
+  expect(tiedGames(r)?.total).toBe(2);
+  const grid = evidence(r, undefined, undefined, games).grid;
+  expect(grid.columns.map((c) => c.name)).toEqual(["#", "Game", "PTS"]);
+  expect(grid.rows[0]).toEqual([
+    "1 · Tie uncertain",
+    expect.stringContaining("@ BOS · W 115–112"),
+    "14",
+  ]);
+  r.rows[0].evidence!.position_complete = false;
+  expect(tiedGames(r)).toBeUndefined();
+});
+
+it("keeps the date and uncertainty of a verified game selected from an open tie", () => {
+  const r = openTie();
+  r.drill = 0;
+  r.rows = r.rows.slice(0, 1);
+  r.rows[0].value = [games[0]];
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const el of [container, copyCard(container)]) {
+    expect(el.querySelector(".singleHero")).toHaveTextContent(
+      /Sam Wing.*Tied for #1.*14 PTS/,
+    );
+    expect(el).toHaveTextContent(
+      "Sam Wing scored 14 points in a win against BOS on Nov 27, 2025.",
+    );
+    expect(el).toHaveTextContent(/3 games.*may tie/);
+  }
+  expect(tiedGames(r)).toBeUndefined();
+  for (const invalid of [{ pts: 2 }, { game_id: "0022500001" }]) {
+    r.rows[0].value = [{ ...games[0], ...invalid }];
+    rerender(<GameHeadline result={{ ...r }} />);
+    expect(container.querySelector(".singleHero")).toBeNull();
+  }
+});

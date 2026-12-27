@@ -19,7 +19,7 @@ import PeriodHeadline from "../../explore/PeriodHeadline";
 import { periodBounds, creditWarning } from "../../explore/periodBounds";
 import {
   observedSample,
-  namedGames,
+  namedMark,
   periodSample,
   streakSample,
 } from "../../explore/singleSample";
@@ -611,8 +611,9 @@ export default function GameAnswer({
   const opponents = tools && opponentTable(result);
   const bounded = tools && periodBounds(result);
   const observed = tools && observedSample(result);
+  const mark = tools && namedMark(selection ?? result);
   const group = groupColumn(request, !!opponents);
-  const singleGames = !!tools && gameRows(result);
+  const singleGames = !!tools && ((!opened && !!mark) || gameRows(result));
   function rowLabel(row: ResultRow) {
     if (
       opponents ||
@@ -677,7 +678,17 @@ export default function GameAnswer({
       header: ranked ? "Rank" : "Verified order",
       minWidth: "0",
       cellClassName: tools ? styles.placement : undefined,
-      render: (row) => positionText(result, row),
+      render: (row) =>
+        mark === "open" && result.group_count > 1 ? (
+          <>
+            {placement(result, row).position}
+            <small className={styles.uncertain}>
+              {result.group_count}+ tied
+            </small>
+          </>
+        ) : (
+          positionText(result, row)
+        ),
     });
   columns.push({
     key: "name",
@@ -1085,7 +1096,7 @@ export default function GameAnswer({
                     ? tools && ranked && request.analysis.rank_by
                       ? catalog[request.analysis.rank_by].label + " rankings"
                       : "Stat lines"
-                    : singleGames && rows.length > 1 && namedGames(result)
+                    : rows.length > 1 && (mark || rankedGames)
                       ? "Tied games"
                       : ranked
                         ? (calculation === "drought"
@@ -1183,14 +1194,25 @@ export default function GameAnswer({
                     " · " +
                     plural(observed.excluded, "unresolved game") +
                     " excluded"
-                  : counts(result, matched) +
-                    " matched · " +
-                    counts(result, qualified) +
-                    " qualifying"}
+                  : mark && result.qualified_group_count != null
+                    ? plural(result.qualified_group_count, "qualifying game") +
+                      " · " +
+                      plural(result.group_count, "confirmed game") +
+                      " at this mark"
+                    : counts(result, matched) +
+                      " matched · " +
+                      counts(result, qualified) +
+                      " qualifying"}
               </p>
+              {mark === "open" && !!result.possible_entrants?.length && (
+                <p>
+                  Possible additional ties include{" "}
+                  {new Intl.ListFormat("en").format(result.possible_entrants)}.
+                </p>
+              )}
               <p>
                 {rateBasis[metric] && rateBasis[metric] + " · "}Through{" "}
-                {result.cutoff}
+                {shortDate(result.cutoff)}
               </p>
               <details>
                 <summary>Calculation details</summary>
@@ -1475,6 +1497,7 @@ export function GameHeadline({
     game &&
     finding?.kind === "game" &&
     finding.named &&
+    !finding.selected &&
     (openTie || placement(r, first).tied > 1);
   const shootingLine =
     game &&

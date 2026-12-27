@@ -445,7 +445,7 @@ export function planGame(r: GameResult, performance?: Game) {
   // A drill inherits the source rank. Row zero of a drill need not be first
   // in the population, and a single game must not speak for the entire tie.
   if (
-    !partial &&
+    (!partial || mark === "open") &&
     gameRank &&
     r.drill != null &&
     !q.sequence &&
@@ -468,13 +468,13 @@ export function planGame(r: GameResult, performance?: Game) {
         sameGames(r, row, row.game_ids, row.value)))
   ) {
     const { position, tied, certain, tiesCertain } = placement(r, row);
-    if (position && certain && tiesCertain)
+    if (position && certain && (tiesCertain || mark === "open"))
       return {
         kind: "game" as const,
         who,
         scope: scope("game"),
         selected: true,
-        named: false,
+        named: mark === "open",
         heading: (tied > 1 ? "Tied for #" : "Rank #") + position,
         games: [gameDetails(r, row)],
         detail: "",

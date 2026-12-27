@@ -23,9 +23,10 @@ export default function useGroupTable(
   result: SearchResult,
   onPage: (page: SearchPage) => void,
   refresh: () => void,
+  collect = false,
 ) {
   const enabled = canBrowseGroups(result);
-  const source = useCollection(result, 0);
+  const source = useCollection(result, collect ? Infinity : 0);
   const { data, error, retryAt, more, cancel, changed } = source;
   const [sort, order] = usePresentation<GroupSort | undefined>(
     result,

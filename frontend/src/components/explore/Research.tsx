@@ -1,4 +1,5 @@
-import { tiedGames } from "./tiedGames";
+import { canLogTies, tiedGames } from "./tiedGames";
+import RetryButton from "../RetryButton";
 import { GameListShare } from "./Share";
 import useGameLogs, { useLogPages } from "./useGameLogs";
 import { readAppearances, studyLog, studyClub } from "./studyGames";
@@ -106,11 +107,21 @@ export default function Research({
   manage,
   steps,
 }: Props) {
+  // Decide from the initial ranking. A later sort, Find or full export
+  // can finish a collection but should never replace the active view.
+  const [rankingOnly, showRanking] = usePresentation(
+    result,
+    "rankingOnly",
+    false,
+  );
+  const inlineTie = !rankingOnly && !("view" in result) && canLogTies(result);
   const table = useGroupTable(
     result,
     onPage,
     refresh ?? (() => apply(result.request)),
+    inlineTie && !!result.has_more,
   );
+  const collectingTies = inlineTie && !table.full;
   const r = table.current;
   const answer = table.canonical;
   const shooting = shootingRank(answer);
@@ -133,7 +144,7 @@ export default function Research({
   const plan = "view" in answer ? planStudy(answer, overview) : undefined;
   const games = "view" in answer ? studyLog(answer, plan?.story) : undefined;
   const confirmed = "view" in answer ? undefined : observedSample(answer);
-  const ties = "view" in result ? undefined : tiedGames(result);
+  const ties = inlineTie && !("view" in answer) ? tiedGames(answer) : undefined;
   const performance = "view" in answer ? undefined : gameSample(answer);
   const direct =
     !("view" in answer) &&
@@ -142,7 +153,8 @@ export default function Research({
   const gameLog = direct || ties;
   const subjectLogs = useGameLogs(result, undefined, gameLog);
   const ranked = ties ?? performance;
-  const rankedGames = ranked && subjectLogs.logs[ranked.label]?.games;
+  const log = ranked && subjectLogs.logs[ranked.label];
+  const rankedGames = log?.games ?? log?.partial;
   const list =
     confirmed && confirmed.result.request.calculation === "games"
       ? confirmed
@@ -563,6 +575,37 @@ export default function Research({
               />
             </div>
           )}
+          {collectingTies && (
+            <div className="explore">
+              <div className="spread" role="status">
+                {table.collection.error || "Checking the tied games…"}
+                {table.collection.changed ? (
+                  <button
+                    type="button"
+                    onClick={refresh ?? (() => apply(result.request))}
+                  >
+                    Run on latest data
+                  </button>
+                ) : (
+                  table.collection.error && (
+                    <RetryButton
+                      until={table.collection.retryAt}
+                      onClick={() => table.collection.more()}
+                    />
+                  )
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    table.collection.pause();
+                    showRanking(true);
+                  }}
+                >
+                  Show ranking
+                </button>
+              </div>
+            </div>
+          )}
           {gameLog && (
             <div className="explore" style={colors}>
               <SubjectLog
@@ -668,11 +711,12 @@ export default function Research({
             <GameAnswer
               rankedGames={rankedGames}
               hideTable={
+                collectingTies ||
                 !!list ||
                 (!!direct && !showStats) ||
                 (!!ties &&
                   !showStats &&
-                  (!!rankedGames || subjectLogs.pending.includes(ties.label)))
+                  (!!rankedGames || (!subjectLogs.stale && !log?.error)))
               }
               scrollOwner={result}
               selection={

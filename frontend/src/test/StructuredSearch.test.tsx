@@ -138,10 +138,13 @@ it("keeps the sample for a partial log and requests a separate split from the sa
   expect(screen.getByText("7.0 APG")).toBeVisible();
   expect(screen.getByText(/20 games · 139 assists/)).toBeVisible();
   expect(screen.getByText("1–1 of 20")).toBeVisible();
-  expect(screen.getByText("0022300123")).toBeVisible();
-  expect(screen.getByText("0022300123").closest("td")).toHaveTextContent(
-    "2024-04-09",
-  );
+  const date = screen.getByRole("button", { name: /Game details.*0022300123/ });
+  expect(date.querySelector("time")).toHaveAttribute("datetime", "2024-04-09");
+  expect(date).toHaveTextContent("Apr 9 2024");
+  fireEvent.click(date);
+  expect(
+    screen.getByRole("region", { name: "Game details" }),
+  ).toHaveTextContent("Game ID 0022300123");
   fireEvent.click(screen.getByRole("button", { name: "Split by venue" }));
   expect(open).toHaveBeenCalledWith({
     generation: "local-one",

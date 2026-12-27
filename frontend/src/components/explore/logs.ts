@@ -45,7 +45,8 @@ export function logReader(parent?: GameResult) {
     progress?: (batch: Game[]) => void,
     target?: () => number,
   ) => {
-    if ("total" in item) return readTiedGames(item, signal);
+    if ("total" in item)
+      return readTiedGames(item, signal, saved, progress, target);
     const peer =
       item.result === parent
         ? parent.counterpart

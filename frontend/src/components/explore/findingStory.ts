@@ -52,7 +52,7 @@ function performance(r: GameResult, plan: Extract<Finding, { kind: "game" }>) {
       date
     );
   const who = named(subject, q.subject === "team");
-  const open = plan.named && !placement(r, row).tiesCertain;
+  const open = !plan.selected && plan.named && !placement(r, row).tiesCertain;
   const end = open
     ? " in " + plural(ties, "confirmed game") + "."
     : ties > 1

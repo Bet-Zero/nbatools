@@ -1,6 +1,6 @@
 import { gameLabel, rankedMatchup } from "./logs";
 import { dateSpan, shortDate } from "./gameScope";
-import { observedSample } from "./singleSample";
+import { namedMark, observedSample } from "./singleSample";
 import { periodBounds } from "./periodBounds";
 import {
   dimensionLabel,
@@ -380,7 +380,7 @@ function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
         (r.answer_value === undefined ? r.value : r.answer_value) ===
           r.sample.performances,
     );
-  const performances = gameRows(data);
+  const performances = gameRows(data) || namedMark(data) === "open";
   const showSample = !countsSample && !performances;
   function gameName(r: ResultRow) {
     const label = identity(r, data);

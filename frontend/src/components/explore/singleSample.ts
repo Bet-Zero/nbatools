@@ -1,4 +1,5 @@
 import type { GameResult, Game, ResultRow } from "../../api/search";
+import { gameValue } from "../../lib/gameOrder";
 
 // A single row of a leaderboard or an unfinished split is not a solo answer.
 export function singleSubject(r: GameResult) {
@@ -335,6 +336,7 @@ export function namedMark(r: GameResult) {
     subject = team ? "team" : "player";
   const ids = team ? q.team_ids : q.player_ids;
   const open = r.complete === false;
+  const selected = r.drill != null;
   if (
     !first ||
     !q.rank ||
@@ -351,12 +353,18 @@ export function namedMark(r: GameResult) {
     q.court_minutes ||
     (q.basis && q.basis !== "game") ||
     !["total", "rate"].includes(q.calculation) ||
-    r.drill != null ||
     r.offset ||
     r.context_only ||
     !Number.isSafeInteger(r.group_count) ||
     r.group_count < rows.length ||
-    !!r.has_more !== r.group_count > rows.length ||
+    (selected
+      ? !open ||
+        rows.length !== 1 ||
+        r.has_more ||
+        !Number.isSafeInteger(r.drill) ||
+        r.drill! < 0 ||
+        r.drill! >= r.group_count
+      : !!r.has_more !== r.group_count > rows.length) ||
     (open
       ? !r.excluded || r.display_complete !== false
       : !r.complete ||
@@ -387,9 +395,13 @@ export function namedMark(r: GameResult) {
         (s.denominator != null && s.denominator > 0)) &&
       x.rank === 1 &&
       x.tied === r.group_count &&
-      x.value === first.value &&
-      Number.isFinite(x.value) &&
-      x.answer_value === x.value &&
+      Number.isFinite(x.answer_value) &&
+      (selected
+        ? Array.isArray(x.value) &&
+          x.value.length === 1 &&
+          sameGames(r, x, x.game_ids, x.value) &&
+          gameValue(x.value[0], q.metric) === x.answer_value
+        : x.value === first.value && x.answer_value === x.value) &&
       !x.missing?.length &&
       ((!e && !open && !r.excluded) ||
         (e?.verified_rank === 1 &&
@@ -407,11 +419,7 @@ export function namedMark(r: GameResult) {
   if (supported) return open ? "open" : "fixed";
 }
 
-// An actual supporting lookup still needs complete, verified membership.
-export function namedGames(r: GameResult) {
-  return !r.excluded && verifiedSample(r) && namedMark(r) === "fixed";
-}
-
+// An ordinary high or low drill needs complete, verified membership.
 export function gameSample(r: GameResult) {
   if (r.rows.length !== 1 || !verifiedSample(r) || namedMark(r) !== "fixed")
     return;

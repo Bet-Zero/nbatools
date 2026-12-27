@@ -726,7 +726,11 @@ export function GameLog({
             <small aria-live="polite">
               {!details && paged && start + 1 + "–"}
               {!details && !oneGame && start + visible.length + " of "}
-              {shownTotal} {shownTotal === 1 ? "game" : "games"}
+              {shownTotal}{" "}
+              {!study && !result.complete && result.rows?.[0]?.group?.game
+                ? "confirmed "
+                : ""}
+              {shownTotal === 1 ? "game" : "games"}
             </small>
             {hide ? <button onClick={hide}>Hide games</button> : action}
           </div>
