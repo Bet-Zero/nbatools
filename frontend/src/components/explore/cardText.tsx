@@ -19,19 +19,21 @@ export function keepUnits(text: string) {
     .replace(/([≥≤<>]) (?=\d)/g, "$1\u00a0");
 }
 
-// A season or record has an internal dash where browsers can wrap.
+// A bounded inline block keeps a short phrase together. If the whole
+// threshold is wider than the card, allow a break before its number
+// without splitting the unit. Seasons and records also stay together.
 // Preserve the actual characters for assistive technology, copy and Share.
 export function cardText(value: string) {
   const label = keepUnits(value);
   const parts = label.split(
-    /(\b(?:triple|double)-doubles?\b|\b\d[\d,]*(?:\.\d+)?%?–\d[\d,]*(?:\.\d+)?\b%?)/,
+    /(\b(?!per\b)(?:[A-Za-z]+\u00a0)+\d[\d,+.]*\u00a0[A-Za-z]\S*|\b(?:triple|double)-doubles?\b|\b\d[\d,]*(?:\.\d+)?%?–\d[\d,]*(?:\.\d+)?\b%?)/,
   );
   return parts.length === 1
     ? label
     : parts.map((part, i) =>
         i % 2 === 1 ? (
           <span key={i} style={{ display: "inline-block", maxWidth: "100%" }}>
-            {part}
+            {part.replace(/\u00a0(?=\d)/, " ")}
           </span>
         ) : (
           part

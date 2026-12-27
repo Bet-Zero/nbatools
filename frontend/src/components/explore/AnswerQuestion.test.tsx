@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import { newRequest } from "../../lib/search";
 import { definitionText } from "../../lib/definitionText";
 import AnswerQuestion from "./AnswerQuestion";
+import { cardText } from "./cardText";
 
 const request = { ...newRequest(), season: "2024-25", player_ids: [123] };
 const caption = "Player’s scoring in 2024–25";
@@ -67,4 +68,23 @@ it("keeps thresholds together in the question bar without changing the editable 
   expect(closed).toHaveAttribute("title", text);
   fireEvent.click(closed);
   expect(screen.getByRole("combobox")).toHaveValue(text);
+});
+
+it("keeps a threshold together with a break before its number when space runs out", () => {
+  const { container } = render(
+    <p>
+      {cardText("3 games with exactly 10 rebounds and at least 5 assists.")}
+    </p>,
+  );
+  const phrases = Array.from(
+    container.querySelectorAll("span"),
+    (n) => n.textContent,
+  );
+  expect(phrases).toEqual([
+    "exactly 10\u00a0rebounds",
+    "at\u00a0least 5\u00a0assists.",
+  ]);
+  expect(container).toHaveTextContent(
+    "3 games with exactly 10 rebounds and at least 5 assists.",
+  );
 });
