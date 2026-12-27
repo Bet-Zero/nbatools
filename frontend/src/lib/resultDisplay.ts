@@ -44,11 +44,22 @@ const tenth = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
+const percent = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const smallPercent = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  maximumSignificantDigits: 4,
+});
 export function basketballNumber(value: number, fraction = false) {
-  const n = fraction ? value * 100 : value;
-  const text =
-    n !== 0 && Math.abs(n) < 0.05 ? small.format(n) : tenth.format(n);
-  return text + (fraction ? "%" : "");
+  // Percent formatting scales the original decimal. Multiplying a binary
+  // float by 100 first can move an exact half-tenth below the boundary.
+  const tiny = value !== 0 && Math.abs(value) < (fraction ? 0.0005 : 0.05);
+  return (
+    fraction ? (tiny ? smallPercent : percent) : tiny ? small : tenth
+  ).format(value);
 }
 
 export function percentage(metric: Metric, value?: number | null) {

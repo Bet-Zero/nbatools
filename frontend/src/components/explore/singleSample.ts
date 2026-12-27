@@ -48,17 +48,34 @@ export function singleSample(r: GameResult) {
 // server also bounds the IDs on the parent row. Verify the drill itself,
 // including each seam, before showing it or allowing a complete download.
 export function sameGames(
+  result: GameResult,
   row: ResultRow,
   ids: string[],
   batch: Game[],
-  prior?: Game,
+  prior: Game[] = [],
 ) {
   return (
     ids.length === batch.length &&
+    prior.length + batch.length <= row.sample.performances &&
     batch.every((game, i) => {
-      const previous = i === 0 ? prior : batch[i - 1];
+      const previous = i === 0 ? prior.at(-1) : batch[i - 1];
+      const index = prior.length + i;
+      const season = game.stats?.season;
+      const { season: start, end_season: end } = result.request;
       return (
         game.game_id === ids[i] &&
+        (!row.game_ids[index] || row.game_ids[index] === game.game_id) &&
+        (!row.team_abbrs?.length || row.team_abbrs.includes(game.team_abbr)) &&
+        (!game.player_name ||
+          !row.player_name ||
+          game.player_name === row.player_name) &&
+        (!season || (season >= start && season <= (end ?? start))) &&
+        (index !== 0 ||
+          !row.sample.end_date ||
+          game.game_date === row.sample.end_date) &&
+        (index !== row.sample.performances - 1 ||
+          !row.sample.start_date ||
+          game.game_date === row.sample.start_date) &&
         (row.player_id != null
           ? game.player_id === row.player_id
           : game.team_id === row.team_id) &&
@@ -81,8 +98,11 @@ export function sameSample(parent: GameResult, page: GameResult) {
     !page.context_only &&
     !page.additional_possible_groups &&
     !page.possible_entrants?.length &&
-    a.sample.start_date === b.sample.start_date &&
-    a.sample.end_date === b.sample.end_date &&
+    parent.definition_version === page.definition_version &&
+    a.player_name === b.player_name &&
+    a.team_name === b.team_name &&
+    JSON.stringify(a.team_abbrs) === JSON.stringify(b.team_abbrs) &&
+    JSON.stringify(a.sample) === JSON.stringify(b.sample) &&
     (!a.evidence || !!b.evidence) &&
     (!b.evidence ||
       (b.evidence.eligibility_complete &&

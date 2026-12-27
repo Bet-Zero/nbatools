@@ -2,7 +2,7 @@ import { artSeason } from "../../lib/artwork";
 import { useRef, useState } from "react";
 import type { GameRequest, GameResult, SearchPage } from "../../api/search";
 import Details from "./MatchupGames";
-import { amount, plural } from "../../lib/resultDisplay";
+import { amount, plural, basketballNumber } from "../../lib/resultDisplay";
 import Art, { HeroArt } from "./Art";
 import {
   teamName,
@@ -12,7 +12,7 @@ import {
 } from "../../lib/search";
 
 const pct = (n: number | null) =>
-  n == null ? "Undefined" : (n * 100).toFixed(1) + "%";
+  n == null ? "Undefined" : basketballNumber(n, true);
 
 export function MatchupHeadline({ result }: { result: GameResult }) {
   const q = result.request,

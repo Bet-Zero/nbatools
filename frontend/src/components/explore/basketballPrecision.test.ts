@@ -54,3 +54,13 @@ it("preserves tiny values, uncertainty, whole counts and special units", () => {
   expect(format(26.7331, "PTS/36 min", 3)).toBe("26.733");
   expect(format(0.01435, "relative change", 2)).toBe("1.44%");
 });
+
+it("rounds exact half-tenths on the original ratio across answers, tables, graphics and studies", () => {
+  for (const [n, expected] of [
+    [41 / 80, "51.3%"],
+    [23 / 80, "28.8%"],
+  ] as const) {
+    expect(display(n, "fg_pct")).toBe(expected);
+    expect(format(n, "fraction", 2)).toBe(expected);
+  }
+});

@@ -5,10 +5,12 @@ import type { LogTarget, useLogPages } from "./useGameLogs";
 export default function LogProgress<I extends LogTarget>({
   source,
   item,
+  resume,
   refresh,
 }: {
   source: ReturnType<typeof useLogPages<I, unknown>>;
   item: I;
+  resume?: () => void;
   refresh: () => void;
 }) {
   const key = item.key ?? item.label;
@@ -32,7 +34,7 @@ export default function LogProgress<I extends LogTarget>({
         <RetryButton
           label={progress ? "Resume" : "Retry"}
           until={log?.retryAt}
-          onClick={() => source.expand(item, false, true)}
+          onClick={resume ?? (() => source.expand(item, false, true))}
         />
       </p>
     );

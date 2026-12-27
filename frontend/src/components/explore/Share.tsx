@@ -702,6 +702,22 @@ export function ShareGames({
   );
 }
 
+// A share selection may need an entire log while the page underneath
+// needs only its next batch. Release just that selection on change or exit.
+function useFileLog() {
+  const release = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => release.current?.(), []);
+  function stop() {
+    release.current?.();
+    release.current = undefined;
+  }
+  function start(source: GameLogs, item: SampleRow) {
+    stop();
+    release.current = source.collect(item);
+  }
+  return { start, stop };
+}
+
 /** Reuse the in-place log, including its ordering and pending request.
  * A preview may illustrate the card but must never become a "full" file. */
 export function GameListShare({
@@ -719,6 +735,7 @@ export function GameListShare({
 }) {
   const key = item.key ?? item.label;
   const log = source.logs[key];
+  const file = useFileLog();
   const selection = logSource(
     item,
     log?.games ?? log?.partial ?? [],
@@ -730,14 +747,14 @@ export function GameListShare({
     ? undefined
     : {
         data: selection.data,
-        collectingAll: source.pending.includes(key),
+        collectingAll: false,
         error: source.stale
           ? "Data changed. Run the search again."
           : (log?.error ?? ""),
         changed: source.stale,
         retryAt: log?.retryAt,
-        more: () => source.expand(item, false, true),
-        pause: () => source.cancel(key),
+        more: () => file.start(source, item),
+        pause: file.stop,
       };
   return (
     <Share
@@ -777,6 +794,7 @@ export default function Share({
   const [selections, setSelections] = useState<Record<string, SelectionState>>(
     {},
   );
+  const file = useFileLog();
   const [index, choose] = useState(logs?.logOnly ? 0 : -1);
   const [filtered, filter] = useState(false);
   const sample = logs?.samples[logs.logOnly ? 0 : index],
@@ -826,7 +844,8 @@ export default function Share({
               const i = Number(e.target.value);
               choose(i);
               filter(false);
-              if (i >= 0) logs.source.expand(logs.samples[i], false, true);
+              if (i >= 0) file.start(logs.source, logs.samples[i]);
+              else file.stop();
             }}
           >
             <option value={-1}>
@@ -909,6 +928,7 @@ export default function Share({
             <LogProgress
               item={sample}
               source={logs.source}
+              resume={() => file.start(logs.source, sample)}
               refresh={logs.refresh}
             />
           </>

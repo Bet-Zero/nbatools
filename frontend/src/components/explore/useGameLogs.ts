@@ -7,7 +7,7 @@ import { logPageSize, logReader, type SampleRow, type LogView } from "./logs";
 
 type PendingLog = {
   controller: AbortController;
-  target: number;
+  demand: { target: number; readers: Set<symbol>; received: number };
   work: Promise<boolean>;
 };
 export type Continuation = {
@@ -38,7 +38,7 @@ function initialLog(item?: SampleRow): Record<string, Log> {
     !games.length ||
     games.length > row.sample.performances ||
     new Set(row.game_ids).size !== games.length ||
-    !sameGames(row, row.game_ids, games)
+    !sameGames(item.result, row, row.game_ids, games)
   )
     return {};
   return {
@@ -100,19 +100,38 @@ export function useLogPages<I extends LogTarget, T>(
     if (open || background)
       void load(item, background ? Infinity : logPageSize);
   }
-  function load(item: I, target: number): Promise<boolean> {
+  // A full-file request may borrow a page the reader is waiting for.
+  // Withdrawing it must neither cancel that page nor keep fetching later ones.
+  function collect(item: I) {
+    const key = item.key ?? item.label;
+    const ticket = Symbol();
+    void load(item, 0, ticket);
+    return () => {
+      const demand = requests.current.get(key)?.demand;
+      if (!demand?.readers.delete(ticket)) return;
+      if (!demand.readers.size && demand.received >= demand.target)
+        cancel(key, true);
+    };
+  }
+  function load(item: I, target: number, ticket?: symbol): Promise<boolean> {
     const key = item.key ?? item.label;
     const log = logs[key];
     if (stale || (log?.retryAt ?? 0) > Date.now())
       return Promise.resolve(false);
-    if (log?.games || (log?.partial?.length ?? 0) >= target)
+    if (log?.games || (!ticket && (log?.partial?.length ?? 0) >= target))
       return Promise.resolve(true);
     const pending = requests.current.get(key);
     if (pending) {
       // An export or chart can request the complete sample during a preview.
-      pending.target = Math.max(pending.target, target);
+      if (ticket) pending.demand.readers.add(ticket);
+      else pending.demand.target = Math.max(pending.demand.target, target);
       return pending.work;
     }
+    const demand = {
+      target,
+      readers: new Set(ticket ? [ticket] : []),
+      received: log?.partial?.length ?? 0,
+    };
     const controller = new AbortController();
     queue((old) => [...old, key]);
     update(key, { error: undefined, retryAt: undefined });
@@ -125,9 +144,11 @@ export function useLogPages<I extends LogTarget, T>(
       signal,
       log?.partial,
       (partial) => {
-        if (!controller.signal.aborted) update(key, { partial });
+        if (controller.signal.aborted) return;
+        demand.received = partial.length;
+        update(key, { partial });
       },
-      () => requests.current.get(key)?.target ?? target,
+      () => (demand.readers.size ? Infinity : demand.target),
     )
       .then((games) => {
         if (controller.signal.aborted) return false;
@@ -167,7 +188,7 @@ export function useLogPages<I extends LogTarget, T>(
           queue((old) => old.filter((s) => s !== key));
         }
       });
-    requests.current.set(key, { controller, target, work });
+    requests.current.set(key, { controller, demand, work });
     return work;
   }
   const key = initial && (initial.key ?? initial.label);
@@ -196,13 +217,13 @@ export function useLogPages<I extends LogTarget, T>(
         load(item, complete ? Infinity : count + logPageSize),
     };
   }
-  function cancel(key: string) {
+  function cancel(key: string, quiet = false) {
     const active = requests.current.get(key);
     if (active) {
       active.controller.abort();
       requests.current.delete(key);
       queue((old) => old.filter((s) => s !== key));
-      update(key, { error: "Stopped loading these games." });
+      if (!quiet) update(key, { error: "Stopped loading these games." });
     }
   }
   return {
@@ -210,6 +231,7 @@ export function useLogPages<I extends LogTarget, T>(
     logs,
     pending,
     expand,
+    collect,
     cancel,
     continuation,
     preview: (item: I) => void load(item, logPageSize),

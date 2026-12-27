@@ -1,3 +1,4 @@
+import { basketballNumber } from "../../lib/resultDisplay";
 import type { Game } from "../../api/search";
 import type { GameBox } from "../../api/client";
 import { definition } from "./boardColumns";
@@ -55,7 +56,7 @@ const listings = {
 };
 const boxCell = (k: string, value: number | null | undefined) =>
   value != null && (k.endsWith("_pct") || k === "fta_rate")
-    ? (value * 100).toFixed(1) + "%"
+    ? basketballNumber(value, true)
     : formatted(value);
 const formatted = (n: number | null | undefined) =>
   n == null

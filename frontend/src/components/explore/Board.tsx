@@ -173,7 +173,15 @@ export default function Board({
   }));
   const gameSource = useGameLogs(
     result,
-    family === "Compact" ? undefined : cols.map((c) => c.metric),
+    // Presets apply to the game records, even when counts and lists
+    // carry no aggregate line from which to build extra table columns.
+    family === "Compact"
+      ? undefined
+      : single
+        ? family === "Mine"
+          ? prefs.mine
+          : families[family]
+        : cols.map((c) => c.metric),
     single ? pool[0] : undefined,
   );
   function show(item: SampleRow, button?: HTMLButtonElement) {

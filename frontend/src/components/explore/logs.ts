@@ -94,7 +94,23 @@ export async function loadGames(
   // sample can enter the reusable log cache, charts, filters or exports.
   signal.throwIfAborted();
   const prior = !saved.length && matchingLog(result, row);
-  if (prior) return prior;
+  const single = singleSample(result);
+  if (prior && (!single || sameGames(result, row, row.game_ids, prior)))
+    return prior;
+  if (
+    single &&
+    saved.length &&
+    !sameGames(
+      result,
+      row,
+      saved.map((g) => g.game_id),
+      saved,
+    )
+  )
+    throw new ApiRequestError(
+      "The selected games changed. Run the question again.",
+      "generation_changed",
+    );
   const games = saved.slice();
   const seen = new Set(games.map((g) => g.game_id));
   const { generation, request } = result;
@@ -121,9 +137,15 @@ export async function loadGames(
       throw Error("Game details unavailable.");
     const match = page.rows[0];
     if (
-      (singleSample(result) &&
+      (single &&
         (!sameSample(result, page) ||
-          !sameGames(row, match.game_ids, page.rows[0].value, games.at(-1)))) ||
+          !sameGames(
+            result,
+            row,
+            match.game_ids,
+            page.rows[0].value,
+            games,
+          ))) ||
       page.generation !== generation ||
       page.drill !== drill ||
       page.offset !== games.length ||
@@ -247,6 +269,11 @@ export const gameLabel = (k: string) =>
   (
     ({
       minutes: "MIN",
+      team_pts: "Team PTS",
+      opp_pts: "Opp PTS",
+      margin: "Margin",
+      rest: "Rest (days)",
+      rest_advantage: "Rest edge (days)",
       plus_minus: "±",
       fg_pct: "FG%",
       fg3_pct: "3P%",

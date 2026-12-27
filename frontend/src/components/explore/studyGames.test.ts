@@ -1,5 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { readAppearances, studyClub, type StudyTarget } from "./studyGames";
+import {
+  studyLog,
+  readAppearances,
+  studyClub,
+  type StudyTarget,
+} from "./studyGames";
 import type { Game } from "../../api/search";
 import type { StudyResult } from "../../api/study";
 import { runSearch } from "../../api/client";
@@ -26,6 +31,7 @@ const parent = {
   rows: [
     {
       keys: { player: subject },
+      labels: { player: "Rae" },
       values: {
         games: 2,
         first_date: "2026-03-02",
@@ -127,4 +133,36 @@ it.each([
   await expect(load([appearance(1)])).rejects.toMatchObject({
     code: "generation_changed",
   });
+});
+
+it("keeps the underlying game measures ahead of ordinary box score defaults", () => {
+  const log = studyLog(parent, {
+    heading: "Distribution",
+    unit: "",
+    sentence: "",
+    gameSample: {
+      stage: {
+        ...stage,
+        measures: [
+          "median_stl",
+          "sd_blk",
+          "median_tov",
+          "avg_margin",
+          "avg_pts",
+        ],
+      },
+      games: 2,
+    },
+  });
+  expect(log?.fields).toEqual(["stl", "blk", "tov", "margin", "pts"]);
+});
+
+it("shows the actual makes and attempts when a study supplies a pooled percentage", () => {
+  const log = studyLog(parent, {
+    heading: "Shooting",
+    unit: "",
+    sentence: "",
+    gameSample: { stage: { ...stage, measures: ["fg3_pct"] }, games: 2 },
+  });
+  expect(log?.fields).toEqual(["fg3m", "fg3a", "pts"]);
 });

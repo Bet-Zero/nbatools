@@ -10,7 +10,7 @@ import {
   matchupStat,
   opposingPair,
 } from "../../lib/search";
-import { amount, plural } from "../../lib/resultDisplay";
+import { amount, plural, basketballNumber } from "../../lib/resultDisplay";
 import { Settings } from "../../hooks/preferences";
 import { name, cardValue, type Column } from "./boardColumns";
 import { BoardDifference } from "./BoardDifference";
@@ -105,8 +105,7 @@ export function BoardHeadline({
     shown.length === total &&
     high > low &&
     values.length === shown.length;
-  const scaleLabel = (x: number) =>
-    primary.fraction ? (100 * x).toFixed(1) + "%" : x.toFixed(1);
+  const scaleLabel = (x: number) => basketballNumber(x, primary.fraction);
   const field = plural(
     data.qualified_group_count ?? data.group_count,
     q.subject === "team" ? "team" : "player",
@@ -267,8 +266,8 @@ export function BoardHeadline({
                       plural(r.sample.performances, sample?.noun ?? "game")}
                     {q.calculation === "record" && typeof r.value === "number"
                       ? (multiple ? "" : " · ") +
-                        (100 * r.value).toFixed(1) +
-                        "% wins"
+                        basketballNumber(r.value, true) +
+                        " wins"
                       : style === "Context" &&
                           q.calculation === "average" &&
                           !q.analysis &&

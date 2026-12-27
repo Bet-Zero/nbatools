@@ -252,3 +252,54 @@ it("does not expose even a preview when it disagrees with the original game IDs"
   expect(result.current.logs.Subject.games).toBeUndefined();
   expect(next).toHaveBeenCalledTimes(1);
 });
+
+it("withdraws only the export when Share borrows the in-flight visible page", async () => {
+  const { item, batch } = historyOf(120);
+  next
+    .mockReset()
+    .mockResolvedValueOnce(batch(0))
+    .mockResolvedValueOnce(batch(50));
+  const { result } = renderHook(() => useGameLogs({ ...data }));
+  act(() => {
+    result.current.preview(item);
+    const close = result.current.collect(item);
+    close();
+  });
+  await waitFor(() =>
+    expect(result.current.logs.Subject.partial).toHaveLength(50),
+  );
+  expect(result.current.logs.Subject.error).toBeUndefined();
+  expect(next).toHaveBeenCalledTimes(1);
+  expect(next.mock.calls[0][1]?.aborted).toBe(false);
+});
+it("stops a withdrawn collection at its verified prefix without losing the display page", async () => {
+  const { item, batch } = historyOf(120);
+  next
+    .mockReset()
+    .mockResolvedValueOnce(batch(0))
+    .mockImplementationOnce(() => new Promise(() => {}));
+  const fresh = { ...data };
+  const { result } = renderHook(() => useGameLogs(fresh));
+  let close!: () => void;
+  act(() => {
+    result.current.preview(item);
+    close = result.current.collect(item);
+  });
+  await waitFor(() => expect(next).toHaveBeenCalledTimes(2));
+  act(close);
+  expect(next.mock.calls[1][1]?.aborted).toBe(true);
+  expect(result.current.pending).toHaveLength(0);
+  expect(result.current.logs.Subject.partial).toHaveLength(50);
+  expect(result.current.logs.Subject.error).toBeUndefined();
+  next.mockResolvedValueOnce(batch(50)).mockResolvedValueOnce(batch(100));
+  act(() => {
+    result.current.collect(item);
+    close();
+  });
+  await waitFor(() =>
+    expect(result.current.logs.Subject.games).toHaveLength(120),
+  );
+  expect(next.mock.calls.map(([p]) => "offset" in p && p.offset)).toEqual([
+    0, 50, 50, 100,
+  ]);
+});

@@ -103,7 +103,7 @@ function answer(
     ],
   };
 }
-function open(r: GameResult) {
+function open(r: GameResult, holdPage?: Promise<void>) {
   const sent: SearchPage[] = [];
   window.history.replaceState(null, "", shareUrl(r));
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -113,6 +113,7 @@ function open(r: GameResult) {
     if (url !== "/structured-query") throw Error("Unexpected API call");
     const page: SearchPage = JSON.parse(String(init.body));
     sent.push(page);
+    if (page.offset && holdPage) await holdPage;
     const records = games.slice(page.offset ?? 0);
     return Response.json({
       ok: true,
@@ -240,47 +241,132 @@ it("opens a full line from the list before paging and never invents a percentage
     methods.close = close;
   }
 });
-it.each(["subject", "ids", "date", "generation", "completion"])(
-  "rejects a changed %s at the first unseen game",
-  async (change) => {
-    const result = answer("games");
-    const row = result.rows[0];
-    const last = games[5];
-    const tail = {
-      ...last,
-      ...(change === "subject"
-        ? { player_id: 7 }
-        : change === "date"
-          ? { game_date: games[0].game_date }
-          : {}),
-    };
-    const page = {
-      ...result,
-      offset: 5,
-      drill: 0,
-      page_size: 50,
-      ...(change === "generation"
-        ? { generation: "changed" }
-        : change === "completion"
-          ? { complete: false }
-          : {}),
-      rows: [
-        {
-          ...row,
-          value: [tail],
-          game_ids: [change === "ids" ? "0022500666" : tail.game_id],
-        },
-      ],
-    };
-    vi.stubGlobal("fetch", async () =>
-      Response.json({ ok: true, result: page }),
+it.each([
+  "subject",
+  "name",
+  "team",
+  "season",
+  "ids",
+  "date",
+  "first date",
+  "generation",
+  "completion",
+  "sample",
+  "version",
+])("rejects a changed %s at the first unseen game", async (change) => {
+  const result = answer("games");
+  const row = result.rows[0];
+  const last = games[5];
+  const tail = {
+    ...last,
+    ...(change === "name"
+      ? { player_name: "Another Player" }
+      : change === "team"
+        ? { team_abbr: "NYK" }
+        : change === "season"
+          ? { stats: { ...last.stats, season: "2024-25" } }
+          : change === "first date"
+            ? { game_date: games[4].game_date }
+            : {}),
+    ...(change === "subject"
+      ? { player_id: 7 }
+      : change === "date"
+        ? { game_date: games[0].game_date }
+        : {}),
+  };
+  const page = {
+    ...result,
+    offset: 5,
+    drill: 0,
+    page_size: 50,
+    ...(change === "version" ? { definition_version: "2" } : {}),
+    ...(change === "generation"
+      ? { generation: "changed" }
+      : change === "completion"
+        ? { complete: false }
+        : {}),
+    rows: [
+      {
+        ...row,
+        ...(change === "sample" ? { sample: { ...sample, total: 10 } } : {}),
+        value: [tail],
+        game_ids: [change === "ids" ? "0022500666" : tail.game_id],
+      },
+    ],
+  };
+  vi.stubGlobal("fetch", async () => Response.json({ ok: true, result: page }));
+  await expect(
+    loadGames(
+      { row, result, label: "Sam", drill: 0 },
+      new AbortController().signal,
+      games.slice(0, 5),
+    ),
+  ).rejects.toMatchObject({ code: "generation_changed" });
+});
+
+it.each(["venue", "sort"])(
+  "keeps row activation out of a pending %s change",
+  async (mode) => {
+    let finish!: () => void;
+    const delayed = new Promise<void>((ok) => {
+      finish = ok;
+    });
+    const { ui, logIds, sent } = open(answer("games"), delayed);
+    const row = await screen.findByRole("button", {
+      name: /Open game 0022500137/,
+    });
+    if (mode === "venue")
+      fireEvent.change(screen.getByLabelText("Filter log by venue"), {
+        target: { value: "home" },
+      });
+    else fireEvent.click(screen.getByRole("button", { name: "PTS" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(row).toBeDisabled();
+    fireEvent.click(row.closest("tr")!);
+    expect(ui.container.querySelector("dialog")).toBeNull();
+    finish();
+    if (mode === "venue") {
+      await screen.findByText("No games in this view.");
+      fireEvent.change(screen.getByLabelText("Filter log by venue"), {
+        target: { value: "away" },
+      });
+    }
+    await waitFor(() =>
+      expect(logIds()[0]).toBe(games[mode === "venue" ? 0 : 5].game_id),
     );
-    await expect(
-      loadGames(
-        { row, result, label: "Sam", drill: 0 },
-        new AbortController().signal,
-        games.slice(0, 5),
-      ),
-    ).rejects.toMatchObject({ code: "generation_changed" });
+    expect(
+      screen.getAllByRole("button", { name: /Open game/ })[0],
+    ).toBeEnabled();
+    expect(sent).toHaveLength(2);
+  },
+);
+it.each(["games", "count"] as const)(
+  "honours selected game log columns on a %s answer without an aggregate stat line",
+  async (mode) => {
+    const proto = HTMLDialogElement.prototype;
+    const openDialog = proto.showModal,
+      closeDialog = proto.close;
+    proto.showModal = function () {
+      this.open = true;
+    };
+    proto.close = function () {
+      this.open = false;
+    };
+    try {
+      const { ui, sent } = open(answer(mode));
+      await screen.findByText("5 of 6 games");
+      const calls = sent.length;
+      fireEvent.click(screen.getByRole("button", { name: "More options" }));
+      fireEvent.click(screen.getByText(/Table columns/));
+      fireEvent.click(screen.getByRole("button", { name: "Shooting" }));
+      expect(ui.container.querySelector(".log thead")).toHaveTextContent(
+        /FGM.*FGA.*FG%.*3PM/,
+      );
+      expect(sent).toHaveLength(calls);
+      ui.unmount();
+    } finally {
+      proto.showModal = openDialog;
+      proto.close = closeDialog;
+    }
   },
 );

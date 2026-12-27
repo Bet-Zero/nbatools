@@ -4,6 +4,7 @@ import { ApiRequestError } from "../../api/requestError";
 import { matchesClub } from "../../lib/artworkEras";
 import type { Game } from "../../api/search";
 import type { StudyResult, Support } from "../../api/study";
+import catalog from "../../api/statLines.json";
 import { labels } from "./split";
 import { logPageSize } from "./logs";
 import type { StudyStory } from "./studyStory";
@@ -34,9 +35,21 @@ export function studyLog(r: StudyResult, story?: StudyStory) {
     stage.name !== r.view
   )
     return;
-  const measures = stage.measures
-    .map((k) => k.replace(/^(avg_|total_)/, ""))
-    .filter((k) => Object.hasOwn(labels, k));
+  // Study drills carry the box score inputs. A median or SD still needs
+  // its underlying field, and a pooled percentage needs makes and attempts.
+  const measures = stage.measures.flatMap((k) => {
+    if (Object.hasOwn(catalog, k))
+      return catalog[k as keyof typeof catalog].inputs.filter(
+        (x) => x !== "wl",
+      );
+    const field = k.replace(/^(avg|total|median|sd)_/, "");
+    return Object.hasOwn(labels, field) ||
+      ["opp_pts", "team_pts", "margin", "rest", "rest_advantage"].includes(
+        field,
+      )
+      ? [field]
+      : [];
+  });
   const fields = [...new Set([...measures, "pts", "reb", "ast"])].slice(
     0,
     Math.max(3, measures.length),

@@ -315,24 +315,36 @@ export function GameLog({
   view?: LogView;
   onView?: (v: LogView) => void;
 }) {
-  const [local, setLocal] = usePresentation(games, "logView", defaultLog);
+  // Study games are mapped from stable verified records on each return.
+  const owner = "caption" in result ? result.records : games;
+  const [local, setLocal] = usePresentation(owner, "logView", defaultLog);
   const options = view ?? local;
   const { sort, asc, venue } = options;
-  const [all, expand] = usePresentation(games, "all", false);
-  const [offset, move] = usePresentation(games, "logOffset", 0);
+  const [all, expand] = usePresentation(owner, "all", false);
+  const [offset, move] = usePresentation(owner, "logOffset", 0);
   const [index, setIndex] = useState<number | null>(null);
-  const [selected, mark] = usePresentation(games, "selected", "");
+  const [selected, mark] = usePresentation(owner, "selected", "");
   const root = useRef<HTMLElement>(null);
   const opened = useRef("");
   const viewed = useRef("");
+  const [reordering, lockRows] = useState(false);
   const change = async (next: Partial<LogView>) => {
     // Sorting a prefix could make an older performance look like a leader.
     // Apply the requested ordering only after every game is verified.
-    if (continuation && !(await continuation.load(true))) return;
+    if (continuation) {
+      // While the full population loads, the visible dates still belong
+      // to the old view. A box opened by index could change or disappear.
+      lockRows(true);
+      try {
+        if (!(await continuation.load(true))) return;
+      } finally {
+        lockRows(false);
+      }
+    }
     move(0);
     (onView ?? setLocal)({ ...options, ...next });
   };
-  const [showLine, setLine] = usePresentation(games, "logColumns", false);
+  const [showLine, setLine] = usePresentation(owner, "logColumns", false);
   const study = "caption" in result;
   const full = study
     ? [...new Set([metric, ...(columns ?? [])])]
@@ -353,6 +365,7 @@ export function GameLog({
     start + (overview ? 3 : all ? logPageSize : 5),
   );
   function open(i: number) {
+    if (reordering || !list[i]) return;
     history.pushState({ ...history.state, nbaBox: true }, "");
     opened.current = list[i].game_id;
     setIndex(i);
@@ -436,7 +449,7 @@ export function GameLog({
           </p>
         )}
         {!list.length && <p>No games in this view.</p>}
-        <WideTable owner={games} label="game log">
+        <WideTable owner={owner} label="game log">
           <table
             data-dense={fields.length > 3 || undefined}
             data-years={years || undefined}
@@ -482,11 +495,13 @@ export function GameLog({
                 <tr
                   key={g.game_id}
                   data-game={g.game_id}
+                  aria-disabled={reordering || undefined}
                   aria-selected={selected === g.game_id}
                   onClick={() => open(start + i)}
                 >
                   <td>
                     <button
+                      disabled={reordering}
                       aria-label={"Open game " + g.game_id + " " + g.game_date}
                       onClick={(e) => {
                         e.stopPropagation();
