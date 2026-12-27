@@ -224,6 +224,7 @@ def test_single_scheduler_template_is_sealed_and_guards_the_only_daily_writer():
                 env["FIRST_GENERATION"],
                 env["FIRST_MANIFEST"],
                 env["FIRST_PUBLISHED_AT"],
+                lineage_sha256=env.get("APPROVED_LINEAGE_SHA256"),
             ).render()
         )
         active = [f for f in schedule.WORKFLOW.parent.glob("*.yml") if "cron:" in f.read_text()]
