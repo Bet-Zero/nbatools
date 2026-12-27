@@ -9,6 +9,7 @@ import SourceRecord from "../study/SourceRecord";
 import Art from "./Art";
 import { artSeason } from "../../lib/artwork";
 import { gameCell, gameLabel, gameValue, logMetric } from "./logs";
+import { playerProof } from "./logColumns";
 
 export type GameOrigin =
   | GameResult
@@ -289,20 +290,24 @@ export default function GameScore({
               {value ?? (g.wl === "W" ? "Win" : "Loss")}
               {secondary && <> · {secondary}</>}
             </b>
-            {g.participants?.map((p) => (
-              <small key={p.side + p.player_id}>
-                {p.player_name || p.player_id}{" "}
-                {p.participation === "played"
-                  ? "played"
-                  : p.participation === "unknown"
-                    ? "participation disputed"
-                    : "did not appear"}{" "}
-                for {p.side === "team" ? g.team_abbr : g.opponent_team_abbr}
-                {p.appearance_team_abbr && p.participation !== "played"
-                  ? " · played for " + p.appearance_team_abbr
-                  : ""}
-              </small>
-            ))}
+            {g.participants?.map((p, i) => {
+              const proof = !("caption" in result) && playerProof(result, g, p);
+              return (
+                <small key={p.side + p.player_id + "-" + i}>
+                  {p.player_name || p.player_id}{" "}
+                  {p.participation === "played"
+                    ? "played"
+                    : p.participation === "unknown"
+                      ? "participation disputed"
+                      : "did not appear"}{" "}
+                  for {p.side === "team" ? g.team_abbr : g.opponent_team_abbr}
+                  {p.appearance_team_abbr && p.participation !== "played"
+                    ? " · played for " + p.appearance_team_abbr
+                    : ""}
+                  {proof && " · " + proof}
+                </small>
+              );
+            })}
           </span>
           <span>
             {checked

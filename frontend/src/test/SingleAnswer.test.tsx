@@ -872,3 +872,84 @@ it("keeps wins, losses and win percentage distinct even when they share a result
     ).toHaveTextContent(n);
   }
 });
+
+function sharedSample() {
+  const r = answer("average");
+  r.identities = {
+    teams: [],
+    players: [
+      { id: 42, name: "Sam Wing" },
+      { id: 18, name: "Ann Guard" },
+    ],
+  };
+  r.request.steps = [
+    { player_id: 18, conditions: [{ stat: "ast", min_value: 2 }] },
+  ];
+  const observed = [6, 3, 4, 2, 5, 7];
+  const sample = games.map(
+    (g, i): Game => ({
+      ...g,
+      participants: [
+        {
+          player_id: 18,
+          player_name: "Ann Guard",
+          side: "team",
+          appearance_team_abbr: "ATL",
+          participation: "played",
+          stats: { ast: observed[i] },
+        },
+      ],
+    }),
+  );
+  return { r, sample };
+}
+it("shows the assisting teammate next to the requested scorer and sorts that evidence rather than the scorer's assists", async () => {
+  const { r, sample } = sharedSample();
+  const { ui, logIds, sent } = open(r, undefined, sample);
+  await screen.findByText("5 of 6 games");
+  const headers = ui.container.querySelector(".singleLog thead");
+  expect(headers).toHaveTextContent(/Wing\s*PTS.*Guard\s*AST/i);
+  const values = () =>
+    [
+      ...ui.container.querySelectorAll(
+        ".singleLog tr[data-game] td:nth-child(5)",
+      ),
+    ].map((x) => x.textContent);
+  expect(values()).toEqual(["6", "3", "4", "2", "5"]);
+  fireEvent.click(screen.getByRole("button", { name: /Guard.*AST/ }));
+  expect(logIds()).toEqual([5, 0, 4, 2, 1].map((i) => games[i].game_id));
+  expect(values()).toEqual(["7", "6", "5", "4", "3"]);
+  fireEvent.click(screen.getByRole("button", { name: "More stats" }));
+  expect(headers).toHaveTextContent(/Wing\s*AST/);
+  fireEvent.click(screen.getAllByRole("button", { name: /Open game/ })[0]);
+  expect(ui.container.querySelector(".gameReason summary")).toHaveTextContent(
+    /Ann Guard.*7 AST/,
+  );
+  expect(sent.filter((p) => "request" in p)).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Back to games" }));
+  await waitFor(() =>
+    expect(ui.container.querySelector(".finalBox")).toBeNull(),
+  );
+});
+it("does not substitute another player's value, team totals or zero when a participant credit cannot be identified", async () => {
+  const { r, sample } = sharedSample();
+  const p = sample[0].participants![0];
+  sample[0].participants = [];
+  sample[1].participants = [{ ...p, side: "opponent" }];
+  sample[2].participants = [{ ...p, appearance_team_abbr: "BOS" }];
+  sample[3].participants = [p, p];
+  sample[4].participants = [{ ...p, participation: "unknown" }];
+  const { ui } = open(r, undefined, sample);
+  await screen.findByText("5 of 6 games");
+  expect(
+    [
+      ...ui.container.querySelectorAll(
+        ".singleLog tr[data-game] td:nth-child(5)",
+      ),
+    ].map((x) => x.textContent),
+  ).toEqual(Array(5).fill("—"));
+  fireEvent.click(screen.getByRole("button", { name: /Guard.*AST/ }));
+  expect(
+    ui.container.querySelector(".singleLog tr[data-game] td:nth-child(5)"),
+  ).toHaveTextContent("7");
+});

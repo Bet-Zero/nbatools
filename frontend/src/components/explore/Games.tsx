@@ -1,4 +1,5 @@
 import Icon from "./Icon";
+import { logColumns } from "./logColumns";
 import { artSeason } from "../../lib/artwork";
 import Art from "./Art";
 import WideTable from "./WideTable";
@@ -25,10 +26,7 @@ import { focusGame } from "../../lib/gameFocus";
 
 import {
   logPageSize,
-  gameLabel,
-  gameFields,
   finalScore,
-  gameCell,
   orderedGames,
   defaultLog,
   type LogView,
@@ -356,13 +354,25 @@ export function GameLog({
   const [showLine, setLine] = usePresentation(owner, "logColumns", false);
   const study = "caption" in result;
   const period = !study && result.request.period;
-  const full = study
-    ? [...new Set([metric, ...(columns ?? [])])]
-    : gameFields(result, metric, columns, sort);
-  const compact = (study || !columns) && !overview && full.length > 3;
-  const fields = compact && !showLine ? full.slice(0, 3) : full;
-  if (compact && !showLine && full.includes(sort) && !fields.includes(sort))
-    fields[2] = sort;
+  const grid = useMemo(
+    () =>
+      logColumns(
+        "caption" in result ? undefined : result,
+        games,
+        metric,
+        columns,
+        sort,
+      ),
+    [result, games, metric, columns, sort],
+  );
+  const full = grid.keys;
+  const compact =
+    (study || !columns) && !overview && full.length > grid.compact;
+  const preferred = compact && !showLine ? full.slice(0, grid.compact) : full;
+  const fields =
+    full.includes(sort) && !preferred.includes(sort)
+      ? preferred.with(-1, sort)
+      : preferred;
   const years =
     !study &&
     result.request.end_season &&
@@ -380,8 +390,9 @@ export function GameLog({
           ? games.filter((game) => matching.has(game))
           : games,
         options,
+        grid.sortValue,
       ),
-    [filters, includeAll, matching, games, options],
+    [filters, includeAll, matching, games, options, grid],
   );
   const total = continuation?.total ?? list.length;
   const start = all && !overview && offset < list.length ? offset : 0;
@@ -494,7 +505,7 @@ export function GameLog({
                   <th
                     key={k}
                     scope="col"
-                    className={k === metric ? "featured" : ""}
+                    className={grid.field(k).featured ? "featured" : ""}
                     aria-sort={
                       sort === k ? (asc ? "ascending" : "descending") : "none"
                     }
@@ -505,18 +516,27 @@ export function GameLog({
                         k === "Result"
                           ? "Result · Sort by the signed score margin"
                           : fields.includes(k)
-                            ? definition(k, "game")
+                            ? definition(grid.field(k).stat, "game")
                             : undefined
                       }
                       onClick={() => {
                         change({ sort: k, asc: sort === k ? !asc : false });
                       }}
                     >
-                      {fields.includes(k)
-                        ? gameLabel(k)
-                        : k === "Result" && period
-                          ? "Final"
-                          : k}
+                      {fields.includes(k) ? (
+                        <>
+                          {grid.field(k).owner && (
+                            <span className="gameOwner">
+                              {grid.field(k).owner}{" "}
+                            </span>
+                          )}
+                          {grid.field(k).label}
+                        </>
+                      ) : k === "Result" && period ? (
+                        "Final"
+                      ) : (
+                        k
+                      )}
                       {sort === k ? (asc ? " ↑" : " ↓") : ""}
                     </button>
                   </th>
@@ -579,8 +599,11 @@ export function GameLog({
                     </td>
                   )}
                   {fields.map((k) => (
-                    <td key={k} className={k === metric ? "featured" : ""}>
-                      {gameCell(g, k)}
+                    <td
+                      key={k}
+                      className={grid.field(k).featured ? "featured" : ""}
+                    >
+                      {grid.cell(g, k)}
                     </td>
                   ))}
                 </tr>

@@ -23,12 +23,16 @@ function sortValue(g: Game, sort: string) {
 }
 /** A presentation sort always keeps nulls last. Date breaks equal display
  * values, while the original order remains available for chronological series. */
-export function orderedGames(games: Game[], { sort, asc, venue }: LogView) {
+export function orderedGames(
+  games: Game[],
+  { sort, asc, venue }: LogView,
+  credit?: (g: Game) => number | undefined,
+) {
   return games
     .filter((g) => !venue || g.venue === venue)
     .sort((a, b) => {
-      const x = sortValue(a, sort),
-        y = sortValue(b, sort);
+      const x = credit ? credit(a) : sortValue(a, sort),
+        y = credit ? credit(b) : sortValue(b, sort);
       return (
         (x == null || y == null
           ? Number(x == null) - Number(y == null)

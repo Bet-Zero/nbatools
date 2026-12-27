@@ -303,6 +303,8 @@ export const gameLabel = (k: string) =>
       fta_rate: "FTA/FGA",
       efg_pct: "eFG%",
       ts_pct: "TS%",
+      double_double: "DD",
+      triple_double: "TD",
       fg3m: "3PM",
       fg3a: "3PA",
     }) as Record<string, string>

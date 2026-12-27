@@ -333,3 +333,18 @@
   color: var(--ink);
   margin-right: -4px;
 }
+
+.log .gameOwner {
+  display: block;
+  font-size: 0.94em;
+  line-height: 1.25;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.log th:has(.gameOwner) button {
+  display: block;
+  width: 100%;
+  text-align: inherit;
+  line-height: 1.25;
+  padding-block: 0.26rem;
+}

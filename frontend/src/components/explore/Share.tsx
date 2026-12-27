@@ -1,4 +1,5 @@
 import { shortDate } from "./gameScope";
+import { logColumns } from "./logColumns";
 import { routineNote } from "./lineStory";
 import { attendanceRange } from "../../lib/studyDisplay";
 import { shootingRank } from "../../lib/shooting";
@@ -22,10 +23,7 @@ import RetryButton from "../RetryButton";
 import CopyButton from "../CopyButton";
 import PageActions from "../PageActions";
 import {
-  gameCell,
   finalScore,
-  gameLabel,
-  gameFields,
   logMetric,
   orderedGames,
   defaultLog,
@@ -80,14 +78,23 @@ function logSource(
   filtered = false,
   columns?: string[],
 ): Source {
-  const games = orderedGames(full, filtered ? view : { ...view, venue: "" });
+  const metric = logMetric(item.result);
+  const layout = logColumns(item.result, full, metric, columns, view.sort);
+  const stats = layout.keys;
+  const games = orderedGames(
+    full,
+    filtered ? view : { ...view, venue: "" },
+    layout.sortValue,
+  );
   const qualifier = filtered
     ? " · " + view.venue + " only (" + games.length + " of " + full.length + ")"
     : "";
   const sorted =
-    " · " + view.sort.toUpperCase() + (view.asc ? " ascending" : " descending");
-  const metric = logMetric(item.result);
-  const stats = gameFields(item.result, metric, columns, view.sort);
+    " · " +
+    (stats.includes(view.sort)
+      ? layout.field(view.sort).title
+      : view.sort.toUpperCase()) +
+    (view.asc ? " ascending" : " descending");
   const data: GameResult = {
     ...item.result,
     counterpart: undefined,
@@ -112,9 +119,9 @@ function logSource(
       { name: "Opponent", fixed: true },
       { name: "Result", fixed: true },
       ...stats.map((k) => ({
-        name: gameLabel(k),
-        metric: k,
-        featured: k === metric,
+        name: layout.field(k).title,
+        metric: layout.field(k).stat,
+        featured: layout.field(k).featured,
       })),
     ],
     art: games.map((g) => ({
@@ -132,7 +139,7 @@ function logSource(
           ? "Neutral · "
           : "vs ") + g.opponent_team_abbr,
       g.wl + " " + finalScore(g),
-      ...stats.map((k) => gameCell(g, k)),
+      ...stats.map((k) => layout.cell(g, k)),
     ]),
   };
   return { label: item.label + " · Game log" + qualifier + sorted, data, grid };
