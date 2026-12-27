@@ -133,7 +133,7 @@ export default function Research({
   const plan = "view" in answer ? planStudy(answer, overview) : undefined;
   const games = "view" in answer ? studyLog(answer, plan?.story) : undefined;
   const confirmed = "view" in answer ? undefined : observedSample(answer);
-  const ties = "view" in answer ? undefined : tiedGames(answer);
+  const ties = "view" in result ? undefined : tiedGames(result);
   const performance = "view" in answer ? undefined : gameSample(answer);
   const direct =
     !("view" in answer) &&

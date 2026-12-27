@@ -322,9 +322,10 @@ export function streakSample(r: GameResult) {
   return { result: r, row, drill: row.drill_index ?? 0, label: "Streak" };
 }
 
-// A high or low for one named player or team can be a tie. Keep the
-// complete tie visible and never open whichever row happened to come first.
-export function namedGames(r: GameResult) {
+// A page can prove the named first-place value without containing every
+// game in the tie. An unresolved tie count requires explicit row evidence
+// for the position, value and eligibility of each confirmed game.
+export function namedMark(r: GameResult) {
   const {
     request: q,
     rows,
@@ -333,6 +334,7 @@ export function namedGames(r: GameResult) {
   const team = q.subject === "team",
     subject = team ? "team" : "player";
   const ids = team ? q.team_ids : q.player_ids;
+  const open = r.complete === false;
   if (
     !first ||
     !q.rank ||
@@ -349,18 +351,24 @@ export function namedGames(r: GameResult) {
     q.court_minutes ||
     (q.basis && q.basis !== "game") ||
     !["total", "rate"].includes(q.calculation) ||
-    !verifiedSample(r) ||
-    !r.complete ||
-    r.excluded ||
+    r.drill != null ||
+    r.offset ||
     r.context_only ||
-    r.rank_complete === false ||
-    r.possible_entrants?.length ||
-    r.additional_possible_groups ||
-    r.group_count !== rows.length ||
+    !Number.isSafeInteger(r.group_count) ||
+    r.group_count < rows.length ||
+    !!r.has_more !== r.group_count > rows.length ||
+    (open
+      ? !r.excluded || r.display_complete !== false
+      : !r.complete ||
+        r.display_complete === false ||
+        r.membership_complete === false ||
+        r.rank_complete === false ||
+        r.possible_entrants?.length ||
+        r.additional_possible_groups) ||
     new Set(rows.map((x) => x.group?.game)).size !== rows.length
   )
-    return false;
-  return rows.every((x) => {
+    return;
+  const supported = rows.every((x) => {
     const { sample: s, evidence: e, group } = x;
     return !!(
       group?.game &&
@@ -378,26 +386,35 @@ export function namedGames(r: GameResult) {
       (q.calculation !== "rate" ||
         (s.denominator != null && s.denominator > 0)) &&
       x.rank === 1 &&
-      x.tied === rows.length &&
+      x.tied === r.group_count &&
       x.value === first.value &&
       Number.isFinite(x.value) &&
       x.answer_value === x.value &&
-      (!e ||
-        (e.verified_rank === 1 &&
-          e.verified_tied === rows.length &&
+      !x.missing?.length &&
+      ((!e && !open && !r.excluded) ||
+        (e?.verified_rank === 1 &&
+          e.verified_tied === r.group_count &&
           e.eligibility_complete &&
           e.membership_complete &&
           e.sample_complete &&
           e.position_complete &&
-          e.ties_complete &&
+          e.ties_complete === !open &&
           !e.missing?.length &&
+          !e.rank_range &&
           !e.uncertain_measures.length))
     );
   });
+  if (supported) return open ? "open" : "fixed";
+}
+
+// An actual supporting lookup still needs complete, verified membership.
+export function namedGames(r: GameResult) {
+  return !r.excluded && verifiedSample(r) && namedMark(r) === "fixed";
 }
 
 export function gameSample(r: GameResult) {
-  if (r.rows.length !== 1 || !namedGames(r)) return;
+  if (r.rows.length !== 1 || !verifiedSample(r) || namedMark(r) !== "fixed")
+    return;
   const row = r.rows[0];
   return { result: r, row, drill: row.drill_index ?? 0, label: "Game" };
 }

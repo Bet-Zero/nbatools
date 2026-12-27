@@ -9,7 +9,7 @@ import {
   combinedClubs,
   teammateSplit,
 } from "../../lib/groupDisplay";
-import { exclusionNote, namedGames, sameGames } from "./singleSample";
+import { exclusionNote, namedMark, sameGames } from "./singleSample";
 import { routineNote } from "./lineStory";
 import { groups, describeScope, namesFor } from "../../lib/search";
 import { displayUnit, placement } from "../../lib/resultDisplay";
@@ -346,6 +346,37 @@ export function planBoard(data: GameResult, total: number) {
   };
 }
 
+// The two records of a combined score describe the same game from
+// opposite sides. Keep their inherited rank, never the drill offset.
+function pairedBox(r: GameResult, row: ResultRow) {
+  if (
+    !combinedClubs(row, r) ||
+    !Array.isArray(row.value) ||
+    row.value.length !== 2 ||
+    row.game_ids.length !== 2
+  )
+    return false;
+  const [a, b] = row.value;
+  return (
+    a.team_id !== b.team_id &&
+    a.team_id === b.opponent_team_id &&
+    b.team_id === a.opponent_team_id &&
+    a.wl !== b.wl &&
+    a.team_abbr !== b.team_abbr &&
+    a.pts != null &&
+    b.pts != null &&
+    a.pts + b.pts === row.answer_value &&
+    row.value.every(
+      (g, i) =>
+        !g.player_id &&
+        g.game_id === row.group?.game &&
+        g.game_id === row.game_ids[i] &&
+        g.game_date === row.sample.start_date &&
+        row.team_abbrs?.includes(g.team_abbr),
+    )
+  );
+}
+
 /** Keep ordinary questions recognizable when their evidence needs Research.
  * Specialized incomplete/uncertain cases retain the detailed evidence view. */
 export function planGame(r: GameResult, performance?: Game) {
@@ -371,6 +402,7 @@ export function planGame(r: GameResult, performance?: Game) {
     !!r.additional_possible_groups;
   const gameRank = by.some((k) => k === "game") && !!q.rank;
   if (partial && !gameRank) return incompleteRanking(r);
+  const mark = gameRank && namedMark(r);
   // Possible additions farther down a game leaderboard need not affect
   // the winning performance. Require proof for every first-place row.
   const leaders = gameRank
@@ -378,6 +410,7 @@ export function planGame(r: GameResult, performance?: Game) {
     : [];
   if (
     partial &&
+    !mark &&
     (leaders[0] !== row ||
       leaders.length !== row.evidence?.verified_tied ||
       leaders.some(
@@ -417,20 +450,22 @@ export function planGame(r: GameResult, performance?: Game) {
     r.drill != null &&
     !q.sequence &&
     !q.period &&
-    by.join() === subject + ",game" &&
     r.rows.length === 1 &&
     !r.offset &&
     !r.has_more &&
     row.group?.game &&
-    row.group[subject] === (subject === "team" ? row.team_id : row.player_id) &&
-    row.sample.performances === 1 &&
     row.sample.games === 1 &&
     row.sample.start_date &&
     row.sample.start_date === row.sample.end_date &&
     Array.isArray(row.value) &&
-    row.value.length === 1 &&
     Number.isFinite(row.answer_value) &&
-    sameGames(r, row, row.game_ids, row.value)
+    (pairedBox(r, row) ||
+      (by.join() === subject + ",game" &&
+        row.group[subject] ===
+          (subject === "team" ? row.team_id : row.player_id) &&
+        row.sample.performances === 1 &&
+        row.value.length === 1 &&
+        sameGames(r, row, row.game_ids, row.value)))
   ) {
     const { position, tied, certain, tiesCertain } = placement(r, row);
     if (position && certain && tiesCertain)
@@ -485,23 +520,27 @@ export function planGame(r: GameResult, performance?: Game) {
             Number.isFinite(x.value))),
     ) &&
     placement(r, row).certain &&
-    placement(r, row).tiesCertain &&
+    (placement(r, row).tiesCertain || mark === "open") &&
     (typeof row.value === "number" ||
       (r.drill != null && Array.isArray(row.value) && row.value.length === 1))
   ) {
     const ties = placement(r, row).tied;
-    const named = namedGames(r);
+    const named = !!mark;
     return {
       kind: "game" as const,
       who,
       scope: scope("game"),
       heading:
-        (named && ties > 1
+        (named && (ties > 1 || mark === "open")
           ? q.rank === "asc"
             ? "Low"
             : "High"
           : (q.rank === "asc" ? "Lowest" : "Highest") + " single game") +
-        (ties > 1 ? " · " + ties + " tied" : ""),
+        (mark === "open"
+          ? " · " + ties + " confirmed"
+          : ties > 1
+            ? " · " + ties + " tied"
+            : ""),
       named,
       selected: false,
       games: leaders

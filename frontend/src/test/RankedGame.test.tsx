@@ -245,3 +245,156 @@ it("keeps the chosen tied game and opponent on its drill, with a box score", asy
   expect(card).not.toHaveTextContent("0022500137");
   expect(container.querySelector("img[data-team=ATL]")).toBeInTheDocument();
 });
+
+it("uses the confirmed player and tie size across pages without inferring a latest game from a prefix", () => {
+  const r = peak(4);
+  r.rows = r.rows.slice(0, 2);
+  r.page_size = 2;
+  r.has_more = true;
+  const { container } = render(<GameHeadline result={r} />);
+  expect(container.querySelector(".singleHero")).toHaveTextContent(
+    /Sam Wing.*High.*4 tied.*14 PTS/,
+  );
+  expect(container).toHaveTextContent(
+    "Sam Wing scored 14 points in each of 4 games.",
+  );
+  expect(container).not.toHaveTextContent(/Latest|Nov 27/);
+  expect(container.querySelectorAll("h2")).toHaveLength(1);
+  expect(container.querySelector("img[data-team]")).toBeNull();
+});
+
+function openTie() {
+  const r = peak(2);
+  r.request.steps = [{ stat: "minutes", min_value: 20 }];
+  r.complete = false;
+  r.display_complete = false;
+  r.rank_complete = false;
+  r.membership_complete = false;
+  r.possible_entrants = ["Sam Wing · 0022500001"];
+  r.excluded = 3;
+  for (const row of r.rows)
+    row.evidence = {
+      sample_complete: true,
+      eligibility_complete: true,
+      membership_complete: true,
+      position_complete: true,
+      ties_complete: false,
+      verified_rank: 1,
+      verified_tied: 2,
+      uncertain_measures: [],
+      rank_range: null,
+      value_ranges: {},
+    };
+  return r;
+}
+
+it.each(["Classic", "Context", "Comparison", "Minimal"])(
+  "distinguishes confirmed high from possible additional ties in %s",
+  (style) => {
+    const r = openTie();
+    const { container } = render(<GameHeadline result={r} style={style} />);
+    for (const el of [container, copyCard(container)]) {
+      expect(el.querySelector(".singleHero")).toHaveTextContent(
+        /Sam Wing.*High.*2 confirmed.*14 PTS/,
+      );
+      expect(el).toHaveTextContent(/20.*3 games.*may tie/i);
+      expect(el).not.toHaveTextContent(
+        /0022500001|2 tied|membership is secure|Latest/,
+      );
+      if (style === "Classic")
+        expect(el).toHaveTextContent(
+          "Sam Wing scored 14 points in 2 confirmed games.",
+        );
+    }
+  },
+);
+it.each([
+  "position_complete",
+  "sample_complete",
+  "eligibility_complete",
+  "membership_complete",
+] as const)("refuses a definite top performance when %s is missing", (k) => {
+  const r = openTie();
+  r.rows[1].evidence![k] = false;
+  const { container } = render(<GameHeadline result={r} />);
+  expect(container.querySelector(".singleHero")).toBeNull();
+  expect(container).not.toHaveTextContent(/Sam Wing scored/);
+});
+
+it("keeps both teams and the inherited rank on a combined game drill", () => {
+  const r = peak();
+  r.request = {
+    ...r.request,
+    subject: "team",
+    metric: "combined_pts",
+    calculation: "high",
+    group_by: "game",
+    team_ids: [],
+    player_ids: [],
+    limit: null,
+  };
+  r.drill = 7;
+  r.unit = "combined points";
+  r.group_count = 18;
+  const row = r.rows[0];
+  const game = games[0];
+  const opposing = {
+    ...game,
+    team_id: 2,
+    opponent_team_id: 1,
+    team_abbr: "BOS",
+    opponent_team_abbr: "ATL",
+    wl: "L" as const,
+    pts: 112,
+    stats: { team_pts: 112, opp_pts: 115 },
+    player_id: null,
+    player_name: null,
+  };
+  Object.assign(row, {
+    group: { game: game.game_id },
+    game_ids: [game.game_id, game.game_id],
+    label: game.game_id,
+    player_id: null,
+    player_name: null,
+    team_abbrs: ["ATL", "BOS"],
+    rank: 7,
+    tied: 2,
+    value: [
+      { ...game, player_id: null, player_name: null, pts: 115 },
+      opposing,
+    ],
+    answer_value: 227,
+  });
+  Object.assign(row.sample, { performances: 2, losses: 1, total: 227 });
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const el of [container, copyCard(container)]) {
+    expect(el).toHaveTextContent(
+      /ATL vs BOS.*Tied for #7.*227.*ATL and BOS combined for 227 points on Nov 27, 2025/,
+    );
+    expect(el).not.toHaveTextContent(/0022500137|Rank 1/);
+  }
+  opposing.opponent_team_id = 3;
+  rerender(<GameHeadline result={{ ...r }} />);
+  expect(container).not.toHaveTextContent(/combined for 227/);
+});
+
+it.each([
+  ["W", 12, "won"],
+  ["L", -9, "lost"],
+] as const)(
+  "describes a signed margin as a %s without a negative loss",
+  (outcome, v, verb) => {
+    const r = peak();
+    r.unit = "Margin";
+    r.request.metric = "margin";
+    r.request.rank = v < 0 ? "asc" : "desc";
+    const row = r.rows[0];
+    row.value = row.answer_value = v;
+    row.sample.wins = +(outcome === "W");
+    row.sample.losses = +(outcome === "L");
+    const { container } = render(<GameHeadline result={r} />);
+    expect(container).toHaveTextContent(
+      "Sam Wing’s team " + verb + " by " + Math.abs(v) + " points",
+    );
+  },
+);

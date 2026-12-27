@@ -52,8 +52,10 @@ function performance(r: GameResult, plan: Extract<Finding, { kind: "game" }>) {
       date
     );
   const who = named(subject, q.subject === "team");
-  const end =
-    ties > 1
+  const open = plan.named && !placement(r, row).tiesCertain;
+  const end = open
+    ? " in " + plural(ties, "confirmed game") + "."
+    : ties > 1
       ? " in each of " + plural(ties, "game") + "."
       : (result ? " in a " + (result === "W" ? "win" : "loss") : "") +
         (opponent ? " against " + opponent : "") +
@@ -75,6 +77,28 @@ function performance(r: GameResult, plan: Extract<Finding, { kind: "game" }>) {
     return who + " played " + value + " minutes" + end;
   if (q.metric === "opp_pts")
     return who + " allowed " + value + " points" + end;
+  if (q.metric === "margin" && result && !open && ties === 1) {
+    const margin = row.answer_value ?? row.value;
+    if (
+      typeof margin === "number" &&
+      Number.isSafeInteger(margin) &&
+      margin !== 0 &&
+      margin > 0 === (result === "W")
+    ) {
+      const side =
+        q.subject === "team"
+          ? who
+          : who + (who.endsWith("s") ? "’ team" : "’s team");
+      return (
+        side +
+        (result === "W" ? " won" : " lost") +
+        (opponent ? " against " + opponent : "") +
+        " by " +
+        plural(Math.abs(margin), "point") +
+        date
+      );
+    }
+  }
   if (q.metric === "margin" || q.metric === "abs_margin" || stat.includes("%"))
     return who + " recorded " + value + " " + displayUnit(r) + end;
   return (

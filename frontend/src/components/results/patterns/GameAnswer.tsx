@@ -1382,7 +1382,11 @@ export function GameHeadline({
       ? findingStory(r, finding)
       : undefined;
   const story = style === "Classic" ? narrative : undefined;
-  const cutoff = partial && cutoffNote(r);
+  const openTie =
+    finding?.kind === "game" &&
+    finding.named &&
+    !placement(r, first).tiesCertain;
+  const cutoff = partial && !openTie && cutoffNote(r);
   const peers = q.analysis?.within ?? [];
   const within = peers.length && r.drill == null && !!q.rank;
   const peerMetric = q.analysis?.rank_by;
@@ -1463,15 +1467,15 @@ export function GameHeadline({
     (shooting?.inputs(lead).basis ??
       lead.rate_inputs?.[primary.key as ColumnId]?.map(amount).join("/"));
   const game =
-    !partial &&
     finding?.kind === "game" &&
+    (!partial || openTie) &&
     (placement(r, first).tied === 1 || finding.named || finding.selected) &&
     finding.games[0];
   const tied =
     game &&
     finding?.kind === "game" &&
     finding.named &&
-    placement(r, first).tied > 1;
+    (openTie || placement(r, first).tied > 1);
   const shootingLine =
     game &&
     !tied &&
@@ -1519,7 +1523,10 @@ export function GameHeadline({
           tied
             ? {
                 ...rowArt(game.row, q),
-                team: sampleTeam(r.rows.map((row) => ({ row }))),
+                team:
+                  !r.has_more || q.subject === "team"
+                    ? sampleTeam(r.rows.map((row) => ({ row })))
+                    : undefined,
                 teamId: undefined,
               }
             : rowArt(game.row, q)
@@ -1528,7 +1535,9 @@ export function GameHeadline({
         readings={[{ value: valueText(r, game.row), unit: displayUnit(r) }]}
         basis={
           tied
-            ? tiedDates(r)
+            ? r.has_more || openTie
+              ? undefined
+              : tiedDates(r)
             : [
                 shootingLine,
                 ...(story
@@ -1718,27 +1727,40 @@ export function GameHeadline({
         answer
       )}
       {cutoff && <p>{cutoff}</p>}
-      {r.possible_entrants?.length ? (
+      {openTie && r.excluded ? (
+        <p className="note">
+          Partial coverage · {plural(r.excluded, "game")}{" "}
+          {r.excluded === 1 ? "has" : "have"} unresolved conditions. More games
+          may tie this mark.
+        </p>
+      ) : r.possible_entrants?.length ? (
         <p className="note">
           Possible additions include{" "}
           {new Intl.ListFormat("en").format(r.possible_entrants)}.
         </p>
       ) : null}
-      {!!r.excluded && (
-        <p className="note">
-          {r.notes.find((n) =>
-            n.startsWith("Excluded " + r.excluded + " row"),
-          ) ?? plural(r.excluded, "row") + " excluded."}
-          {r.display_complete && " Displayed results confirmed."}
-        </p>
-      )}
+      {!openTie &&
+        !!r.excluded &&
+        (finding?.kind === "game" && finding.named && r.display_complete ? (
+          <p className="note">
+            {plural(r.excluded, "game")} excluded for unresolved conditions. The
+            result is confirmed.
+          </p>
+        ) : (
+          <p className="note">
+            {r.notes.find((n) =>
+              n.startsWith("Excluded " + r.excluded + " row"),
+            ) ?? plural(r.excluded, "row") + " excluded."}
+            {r.display_complete && " Displayed results confirmed."}
+          </p>
+        ))}
       {!r.context_only &&
         r.notes
           .filter(
             (n) =>
               /affected period/i.test(n) ||
               (partial &&
-                !(cutoff && /membership is secure/i.test(n)) &&
+                !((cutoff || openTie) && /membership is secure/i.test(n)) &&
                 /membership is secure|contradic|not covered/i.test(n)),
           )
           .map((n) => (
@@ -1753,7 +1775,15 @@ export function GameHeadline({
                   : n}
             </p>
           ))}
-      {r.population_note && <p className="note">{r.population_note}</p>}
+      {r.population_note &&
+        !(
+          finding?.kind === "game" &&
+          finding.named &&
+          r.display_complete &&
+          r.excluded &&
+          r.population_note ===
+            "Qualification can change outside this ranking. Population and sample counts use verified games only."
+        ) && <p className="note">{r.population_note}</p>}
       {q.analysis && r.rows.some((x) => x.sample.performances < 5) && (
         <p className="note">
           Small sample · Some rows cover fewer than five games.
