@@ -39,11 +39,13 @@ export function BoxLink({
   games,
   game,
   onReturn,
+  compact,
   pageOnly,
 }: {
   result: GameOrigin;
   games: Game[];
   game: Game;
+  compact?: boolean;
   onReturn?: (index: number) => void;
   pageOnly?: boolean;
 }) {
@@ -83,7 +85,7 @@ export function BoxLink({
           open(at);
         }}
       >
-        Box score
+        {compact ? "Box" : "Box score"}
       </button>
       {/* Table cells can impose nowrap, sticky headers and widths on the box.
           Keep the same React owner and history entry outside the table. */}

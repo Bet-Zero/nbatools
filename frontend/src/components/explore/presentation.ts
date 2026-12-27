@@ -8,6 +8,7 @@ import type { Game, GameResult, ResultRow } from "../../api/search";
 import { combinedClubs, pairedBox } from "../../lib/gameOrder";
 import { chronology, teammateSplit } from "../../lib/groupDisplay";
 import { exclusionNote, namedMark, sameGames } from "./singleSample";
+import { groupSample } from "./groupSample";
 import { routineNote } from "./lineStory";
 import { groups, describeScope, namesFor } from "../../lib/search";
 import { placement } from "../../lib/resultDisplay";
@@ -447,6 +448,10 @@ export function planGame(r: GameResult, performance?: Game) {
         games: [gameDetails(r, row)],
         detail: "",
       };
+  }
+  if (!partial && identified && r.drill != null && who) {
+    const group = groupSample(r, who);
+    if (group?.kind === "selection") return group;
   }
   const time = chronology(r);
   if (time && r.rows.length > 1) {

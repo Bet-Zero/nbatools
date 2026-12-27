@@ -1,7 +1,6 @@
 import { metricLabels, type GameResult } from "../../api/search";
 import {
   amount,
-  basketballNumber,
   displayUnit,
   placement,
   plural,
@@ -12,13 +11,12 @@ import {
   clubName,
   conditionStat,
   shortDate,
-  sampleParts,
   shootingPhrase,
   thresholdAction,
 } from "./gameScope";
 import type { planGame } from "./presentation";
-import { sampleCount } from "./split";
-import { boxAverages, boxCount, shot } from "./lineStory";
+import { groupSample } from "./groupSample";
+import { shot } from "./lineStory";
 
 type Finding = NonNullable<ReturnType<typeof planGame>>;
 const named = (who: string, team: boolean) =>
@@ -234,85 +232,6 @@ function firstPlace(r: GameResult, plan: Extract<Finding, { kind: "leader" }>) {
   };
 }
 
-// One subject, partitioned by time, opponent or another dimension.
-// The complete qualified sample comes from the response, never from the
-// endpoints, an average of group averages, or just the rows on this page.
-function acrossGroups(r: GameResult, who: string) {
-  const { request: q, qualified: s } = r;
-  const team = q.subject === "team",
-    ids = team ? q.team_ids : q.player_ids;
-  const n = s.games;
-  if (
-    !n ||
-    n !== s.performances ||
-    n !== r.matched.games ||
-    n !== r.matched.performances ||
-    q.period ||
-    q.minimum > 1 ||
-    q.min_attempts ||
-    q.limit ||
-    q.rank ||
-    r.drill != null ||
-    ids?.length !== 1 ||
-    (team ? s.teams : s.players) !== 1 ||
-    r.rows.some((x) => (team ? x.team_id : x.player_id) !== ids[0])
-  )
-    return;
-  if (q.calculation === "record") {
-    const { wins: w, losses: l } = s;
-    if (
-      typeof w !== "number" ||
-      typeof l !== "number" ||
-      !Number.isSafeInteger(w) ||
-      !Number.isSafeInteger(l) ||
-      w < 0 ||
-      l < 0 ||
-      w + l !== n ||
-      s.team_games !== n ||
-      s.teams !== 1
-    )
-      return;
-    return (team ? who : who + "’s team") + " went " + w + "–" + l;
-  }
-  if (
-    q.calculation === "rate" &&
-    shot[q.metric] &&
-    typeof s.average === "number" &&
-    Number.isFinite(s.average) &&
-    s.denominator != null &&
-    s.denominator > 0 &&
-    s.numerator != null &&
-    s.numerator >= 0 &&
-    s.numerator <= s.denominator
-  )
-    return (
-      who + " shot " + basketballNumber(s.average, true) + " " + shot[q.metric]
-    );
-  if (
-    s.total == null ||
-    !Number.isFinite(s.total) ||
-    s.totals?.[q.metric] !== s.total
-  )
-    return;
-  if (q.calculation === "total") {
-    const count = boxCount(q.metric, s.total);
-    if (count) return who + count.verb + count.figure;
-  }
-  if (
-    q.calculation === "average" &&
-    s.average != null &&
-    Number.isFinite(s.average)
-  ) {
-    const v = basketballNumber(s.average);
-    const action = shootingPhrase(q.metric, v, "average");
-    if (action) return who + action.verb + action.figure;
-    if (boxAverages.has(q.metric))
-      return (
-        who + " averaged " + v + " " + metricLabels[q.metric].toLowerCase()
-      );
-  }
-}
-
 // A plan supplies the statistical claims we can make. Never infer winners
 // from preview order or aggregate a page to describe the whole population.
 export function findingStory(r: GameResult, plan: Finding) {
@@ -329,6 +248,7 @@ export function findingStory(r: GameResult, plan: Finding) {
   }
   const n = r.qualified.games;
   const who = "who" in plan && plan.who ? named(plan.who, team) : undefined;
+  if (plan.kind === "selection") return { sentence: plan.sentence, scope: "" };
   if (plan.kind === "leader") {
     const first = firstPlace(r, plan);
     return (
@@ -377,39 +297,15 @@ export function findingStory(r: GameResult, plan: Finding) {
       .filter((k) => k !== (q.subject ?? "player"))
       .join();
     if (who && n && n === r.qualified.performances) {
-      const result = acrossGroups(r, who);
-      if (result) {
-        const parts =
-          !q.opponent_ids?.length &&
-          !q.start_date &&
-          !q.end_date &&
-          !q.game_ids?.length &&
-          !(team ? q.player_ids : q.team_ids)?.length &&
-          sampleParts(q.steps, r);
-        if (parts) {
-          const field =
-            by === "opponent"
-              ? "against " + plural(r.group_count, "opponent")
-              : "";
-          const line = [
-            result,
-            "in",
-            sampleCount(n, parts.noun),
-            parts.suffix,
-            field,
-          ]
-            .filter(Boolean)
-            .join(" ");
-          return q.end_season
-            ? { sentence: line + ".", scope: format(season) }
-            : {
-                sentence: line + " during the " + format(season) + ".",
-                scope: "",
-              };
-        }
+      const result = plan.who && groupSample(r, plan.who);
+      if (result && result.kind === "overall") {
+        if (!result.context) return { sentence: result.line + ".", scope };
         return {
-          sentence: result + " in " + plural(n, "qualifying game") + ".",
-          scope,
+          sentence:
+            result.line +
+            (q.end_season ? "." : " during the " + format(season) + "."),
+          scope: q.end_season ? format(season) : "",
+          context: result.context,
         };
       }
       if (by === "opponent")

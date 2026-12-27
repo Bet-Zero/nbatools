@@ -1128,6 +1128,9 @@ export default function GameAnswer({
             {tableTools}
             {games ? (
               <SupportingGames
+                compact={
+                  result.drill != null && planGame(result)?.kind === "selection"
+                }
                 result={result}
                 games={games}
                 sorting={sorting}
@@ -1253,6 +1256,7 @@ function GameFinding({
   plan: NonNullable<ReturnType<typeof planGame>>;
 }) {
   const row = r.rows[0];
+  if (plan.kind === "selection") return null;
   if (plan.kind === "provisional" && plan.example) {
     const { row, value, unit, range, noun } = plan.example;
     return (
@@ -1408,7 +1412,8 @@ export function GameHeadline({
   const league = leagueLine(r);
   const finding = planGame(r, performance);
   const narrative =
-    finding && (style === "Classic" || finding.kind === "streak")
+    finding &&
+    (style === "Classic" || style === "Context" || finding.kind === "streak")
       ? findingStory(r, finding)
       : undefined;
   const story = style === "Classic" ? narrative : undefined;
@@ -1520,6 +1525,12 @@ export function GameHeadline({
         amount(game.row.sample.denominator) +
         " attempts"
       : "";
+  const overall =
+    style === "Context" &&
+    narrative &&
+    "context" in narrative &&
+    typeof narrative.context === "string" &&
+    narrative.context;
   const scopeNote = league ? (
     <>
       <p className="matchSummary">
@@ -1535,7 +1546,7 @@ export function GameHeadline({
       {story.scope && <p className="note">{cardText(story.scope)}</p>}
     </>
   ) : (
-    <p>{cardText(runScope || finding?.scope || scope)}</p>
+    <p>{cardText(overall || runScope || finding?.scope || scope)}</p>
   );
   const header = league ? (
     <SingleHero
@@ -1544,6 +1555,25 @@ export function GameHeadline({
       tag="League average"
       readings={[{ value: league.value, unit: league.unit }]}
       basis={league.basis}
+    />
+  ) : finding?.kind === "selection" ? (
+    <SingleHero
+      who={finding.who}
+      tag={finding.heading}
+      art={{
+        ...rowArt(first, q),
+        season:
+          typeof first.group?.season === "string"
+            ? first.group.season
+            : rowArt(first, q).season,
+      }}
+      readings={[finding.measure]}
+      basis={
+        finding.measure.basis ??
+        (style === "Context"
+          ? dateSpan(first.sample.start_date, first.sample.end_date)
+          : undefined)
+      }
     />
   ) : run && finding?.kind === "streak" && finding.who ? (
     <SingleHero

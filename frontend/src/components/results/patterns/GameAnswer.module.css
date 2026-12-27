@@ -429,3 +429,67 @@
 .table .gameDetails .facts {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
 }
+
+.dateBox,
+.statOptions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.statOptions {
+  flex-wrap: wrap;
+}
+.statOptions button,
+.dateBox :global(button.boxLink) {
+  min-height: 44px;
+  min-width: 40px;
+  color: var(--accent);
+  font: inherit;
+  background: transparent;
+  border: none;
+}
+.table table tbody .identity .dateBox time {
+  white-space: nowrap;
+}
+.dateBox > span {
+  flex-shrink: 0;
+}
+.dateBox :global(button.boxLink) {
+  font-size: 0.8125rem;
+  text-align: center;
+  padding-inline: 5px;
+}
+:global(.researchEvidence) .answer .selectedGames table .identity {
+  max-width: none;
+}
+:global(.researchEvidence) .answer .selectedGames .dateBox .player {
+  white-space: nowrap;
+  min-width: 3.1rem;
+  overflow-wrap: normal;
+}
+:global(.researchEvidence) .answer .selectedGames table :is(td, th) {
+  padding-inline: 4px;
+}
+@media (max-width: 400px) {
+  :global(.researchEvidence) .answer .selectedGames table {
+    font-size: 0.8125rem;
+  }
+  :global(.researchEvidence) .answer .selectedGames table :is(td, th) {
+    padding-inline: 3px;
+  }
+}
+/* Stack the two tap targets only where a three-stat row needs their space. */
+@container (max-width:21rem) {
+  .selectedGames table:has(thead th:nth-child(6)) .dateBox {
+    flex-direction: column;
+    gap: 0;
+  }
+}
+/* Free room for the scrollable measures when text grows. */
+@container (max-width: 16rem) {
+  .dateBox {
+    flex-direction: column;
+    gap: 0;
+  }
+}

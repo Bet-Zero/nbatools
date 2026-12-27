@@ -420,7 +420,19 @@ function Selection({
   const notes = visibleNotes.filter(
     (note) =>
       (!routineNote(note) || note.startsWith("NBA TeamGameLogs")) &&
-      !(!("view" in data) && pairedBox(data) && turnoverDefinition(note)) &&
+      !(
+        !("view" in data) &&
+        (pairedBox(data) ||
+          (data.request.calculation === "record" &&
+            !data.request.analysis &&
+            data.request.steps.every(
+              (s) =>
+                "venue" in s ||
+                "wl" in s ||
+                ("player_id" in s && !s.conditions?.length),
+            ))) &&
+        turnoverDefinition(note)
+      ) &&
       !(
         interval &&
         /^Check [a-zA-Z_0-9]+ for unresolved inputs and exclusions\.$/.test(

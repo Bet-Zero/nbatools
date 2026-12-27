@@ -961,3 +961,128 @@ it("uses pooled shooting across groups and declines to report a denominator-free
     expect(container).not.toHaveTextContent("shot 45.2%");
   }
 });
+
+it("gives Context the overall record and sample, and keeps calendar graphics free of repeated subject names", () => {
+  const r = byMonth();
+  for (const row of r.rows) row.label = "SST · " + row.group!.month;
+  const { container, rerender } = render(
+    <GameHeadline result={r} style="Context" />,
+  );
+  expect(container).toHaveTextContent(
+    /Overall.*8–14 in 22 road games.*2025–26 regular season/,
+  );
+  rerender(<GameHeadline result={r} style="Comparison" />);
+  expect(container).toHaveTextContent(/Oct 2025.*3–1.*Feb 2026.*2–2/);
+  expect(container).not.toHaveTextContent(/Overall/);
+  expect(exportEvidence(r).grid.rows.map((row) => row[0])).toEqual([
+    "Oct 2025",
+    "Nov 2025",
+    "Dec 2025",
+    "Jan 2026",
+    "Feb 2026",
+  ]);
+  const multi = { ...r, request: { ...r.request, team_ids: [40, 41] } };
+  expect(exportEvidence(multi).grid.rows[0][0]).toContain("SST");
+});
+
+function monthDrill() {
+  const r = byMonth();
+  const row = r.rows[1];
+  row.label = "SST · 2025-11";
+  row.answer_value = 0.4;
+  row.sample.start_date = "2025-11-11";
+  row.sample.end_date = "2025-11-15";
+  row.value = Array.from(
+    { length: 5 },
+    (_, i): Game => ({
+      game_id: "002250004" + i,
+      game_date: "2025-11-" + (15 - i),
+      team_id: 40,
+      team_abbr: "SST",
+      opponent_team_id: 2,
+      opponent_team_abbr: "ATL",
+      venue: "away",
+      wl: i > 2 ? "W" : "L",
+      pts: 100,
+      reb: 30,
+      ast: 16,
+      stats: { season: "2025-26" },
+    }),
+  );
+  row.game_ids = row.value.map((game) => game.game_id);
+  return { ...r, drill: 1, rows: [row] };
+}
+
+it("keeps the team, selected month and outcome on a record drill without borrowing the parent record", () => {
+  const r = monthDrill();
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /South Stars.*Nov 2025.*2–3.*The South Stars went 2–3 in 5 road games.*2025–26 regular season/,
+    );
+    expect(card).not.toHaveTextContent(/8–14|2025-11-11|By team and month/);
+  }
+  for (const style of ["Minimal", "Context", "Comparison"]) {
+    rerender(<GameHeadline result={r} style={style} />);
+    expect(container).toHaveTextContent(
+      /South Stars.*Nov 2025.*2–3.*5 road games/,
+    );
+  }
+  const ev = exportEvidence(r);
+  expect(ev.wording).toMatch(/South Stars.*Nov 2025/);
+  expect(ev.grid.columns.filter((c) => c.featured).map((c) => c.name)).toEqual([
+    "Result",
+  ]);
+});
+it("does not upgrade conflicting or uncertain drill evidence to a selected sample", () => {
+  const r = monthDrill(),
+    row = r.rows[0];
+  for (const x of [
+    { ...r, complete: false },
+    { ...r, request: { ...r.request, team_ids: [41] } },
+    { ...r, rows: [{ ...row, answer_value: 0.6 }] },
+    { ...r, rows: [{ ...row, group: { team: 40, month: "2025-12" } }] },
+  ] as GameResult[]) {
+    const { container, unmount } = render(<GameHeadline result={x} />);
+    expect(container).not.toHaveTextContent("went 2–3");
+    unmount();
+  }
+});
+
+it("gives the box score and outcome priority over extra scoring columns in a selected record", () => {
+  const result = monthDrill();
+  render(
+    <Research
+      result={result}
+      wording="Road record by month"
+      steps={[]}
+      onOpen={vi.fn()}
+      onPage={vi.fn()}
+      ask={vi.fn()}
+      apply={vi.fn()}
+      edit={vi.fn()}
+      save={vi.fn()}
+      bookmarked={false}
+      manage={null}
+    />,
+  );
+  const table = screen.getByRole("table", { name: "Supporting games" });
+  expect(table.querySelector("th[data-featured]")).toHaveTextContent("W/L");
+  expect(
+    screen.getAllByRole("button", { name: /Full box score/ }),
+  ).toHaveLength(5);
+  expect(table.querySelector("thead")).not.toHaveTextContent("PTS");
+  const more = screen.getByRole("button", { name: "More stats" });
+  fireEvent.click(more);
+  expect(table.querySelector("thead")).toHaveTextContent("PTS");
+  fireEvent.click(screen.getByRole("button", { name: "PTS" }));
+  expect(table).toHaveTextContent("PTS");
+  fireEvent.click(screen.getByRole("button", { name: "Date" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fewer stats" }));
+  expect(table.querySelector("thead")).not.toHaveTextContent("PTS");
+  expect(exportEvidence(result).grid.columns.map((x) => x.name)).toEqual([
+    "Date",
+    "Game",
+    "Result",
+  ]);
+});

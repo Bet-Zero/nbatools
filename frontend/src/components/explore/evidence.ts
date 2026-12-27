@@ -11,6 +11,7 @@ import {
 } from "./groupFinding";
 import { planGame, type planStudy } from "./presentation";
 import {
+  timeLabel,
   groupIdentity as identity,
   teammateSplit,
 } from "../../lib/groupDisplay";
@@ -284,7 +285,11 @@ function studyGrid(
     ]),
   };
 }
-function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
+function gameGrid(
+  data: GameResult,
+  rankedGames?: Game[],
+  selection = false,
+): Grid {
   const log = shownLog(data);
   const shooting = shootingRank(data);
   if (log) {
@@ -292,7 +297,9 @@ function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
     const metric = supportingMetric(data);
     const fields = Array.from(
       new Set([
-        ...supportingKeys(data, log.games),
+        ...(selection && data.request.calculation === "record"
+          ? []
+          : supportingKeys(data, log.games)),
         ...log.games.flatMap((g) =>
           Object.keys(g.stats || {}).filter(
             (k) =>
@@ -307,17 +314,21 @@ function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
       columns: [
         { name: "Date", fixed: true },
         { name: pair ? "Team" : "Game", fixed: true },
-        { name: "Result", fixed: true },
+        {
+          name: "Result",
+          fixed: true,
+          featured: data.request.calculation === "record",
+        },
         ...fields.map((k) => ({
           name: gameLabel(k),
-          featured: k === metric,
+          featured: data.request.calculation !== "record" && k === metric,
         })),
       ],
       rows: log.games.map((g: Game) => [
         g.game_date,
         pair
           ? g.team_abbr + " · " + g.venue
-          : (g.player_name || g.team_abbr) +
+          : (selection ? g.team_abbr : g.player_name || g.team_abbr) +
             (g.venue === "away" ? " @ " : " vs ") +
             g.opponent_team_abbr +
             (g.venue === "neutral" ? " (neutral)" : ""),
@@ -397,6 +408,12 @@ function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
   const league = leagueLine(data);
   const split = teammateSplit(q);
   const opponents = opponentTable(data);
+  const subject = q.subject === "team" ? q.team_ids : q.player_ids;
+  const calendar =
+    subject?.length === 1 &&
+    data.rows.every(
+      (r) => (q.subject === "team" ? r.team_id : r.player_id) === subject[0],
+    );
   const group =
     q.sequence === "runs"
       ? "Streak"
@@ -437,6 +454,10 @@ function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
   const showSample = !countsSample && !performances;
   function gameName(r: ResultRow) {
     if (league) return league.who;
+    if (calendar && group === "Month" && typeof r.group?.month === "string")
+      return timeLabel("month", r.group.month);
+    if (calendar && group === "Season" && typeof r.group?.season === "string")
+      return timeLabel("season", r.group.season);
     const label = identity(r, data);
     if (!performances || group !== "Game") return label;
     const date = r.sample.start_date!;
@@ -625,20 +646,29 @@ export function evidence(
       : undefined;
   const wording = describeRequest(data.request, data.identities);
   return {
-    grid: gameGrid(data, rankedGames),
-    wording: selected
-      ? [
-          selected.heading,
-          pair
-            ? combinedClubs(data.rows[0], data) +
-              " · " +
-              data.rows[0].answer_value +
-              " combined points"
-            : displayUnit(data),
-          data.request.rank === "asc" ? "Lowest first" : "Highest first",
-          selected.scope,
-        ].join(" · ")
-      : wording,
+    grid: gameGrid(
+      data,
+      rankedGames,
+      !!finding && finding.kind === "selection",
+    ),
+    wording:
+      finding && finding.kind === "selection"
+        ? [finding.who, finding.heading, displayUnit(data), finding.scope].join(
+            " · ",
+          )
+        : selected
+          ? [
+              selected.heading,
+              pair
+                ? combinedClubs(data.rows[0], data) +
+                  " · " +
+                  data.rows[0].answer_value +
+                  " combined points"
+                : displayUnit(data),
+              data.request.rank === "asc" ? "Lowest first" : "Highest first",
+              selected.scope,
+            ].join(" · ")
+          : wording,
     label: shownLog(data)
       ? (pair ? "Team scores" : "Supporting records") +
         (data.display_order ? " · Sorted by " + data.display_order : "")

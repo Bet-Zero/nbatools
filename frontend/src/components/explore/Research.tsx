@@ -540,7 +540,9 @@ export default function Research({
                         !!periodBounds(answer) ||
                         !!direct ||
                         (answer.drill != null &&
-                          planGame(answer)?.kind === "game") ||
+                          ["game", "selection"].includes(
+                            planGame(answer)?.kind ?? "",
+                          )) ||
                         (answer.drill == null &&
                           (!!split ||
                             !!planGame(answer) ||

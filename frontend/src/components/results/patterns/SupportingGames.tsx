@@ -1,4 +1,5 @@
 import { shortDate } from "../../explore/gameScope";
+import usePresentation from "../../../hooks/usePresentation";
 import { focusGame } from "../../../lib/gameFocus";
 import { BoxLink } from "../../explore/Games";
 import Art from "../../explore/Art";
@@ -44,6 +45,7 @@ const headers: Record<string, string> = {
 export default function SupportingGames({
   result,
   games,
+  compact,
   sorting,
   highlight,
   scrollOwner,
@@ -52,6 +54,7 @@ export default function SupportingGames({
 }: {
   result: GameResult;
   games: Game[];
+  compact?: boolean;
   sorting?: Sorting;
   highlight?: number;
   scrollOwner?: object;
@@ -85,7 +88,24 @@ export default function SupportingGames({
     [pair, games],
   );
   const metric = supportingMetric(result);
-  const keys = supportingKeys(result, games);
+  const [more, setMore] = usePresentation(
+    scrollOwner ?? result,
+    "supportStats",
+    false,
+  );
+  const record = compact && result.request.calculation === "record";
+  const extra = compact && result.request.calculation !== "rate";
+  const keys = supportingKeys(result, games).filter(
+    (k) =>
+      !extra ||
+      more ||
+      (!record && k === metric) ||
+      sorting?.sort?.column === k,
+  );
+  const showOpponent =
+    compact &&
+    result.rows[0].team_abbrs?.length === 1 &&
+    games.every((g) => g.team_abbr === result.rows[0].team_abbrs?.[0]);
   const showSeconds =
     keys.includes("minutes") &&
     games.some((game) => typeof game.stats?.appearance_seconds === "number");
@@ -97,9 +117,9 @@ export default function SupportingGames({
       headerClassName: sorting ? styles.identity : undefined,
       cellClassName: sorting ? styles.identity : undefined,
       header: pair ? "Team" : "Date",
-      minWidth: "5rem",
+      minWidth: compact ? "0" : "5rem",
       render: (game) => (
-        <>
+        <div className={compact ? styles.dateBox : undefined}>
           <button
             type="button"
             className={styles.player}
@@ -133,6 +153,7 @@ export default function SupportingGames({
           </button>
           {!pair && (
             <BoxLink
+              compact={compact}
               result={result}
               games={full ?? games}
               game={game}
@@ -145,17 +166,28 @@ export default function SupportingGames({
               }
             />
           )}
-        </>
+        </div>
       ),
     },
     {
       key: "matchup",
-      header: "Game",
-      minWidth: "5rem",
+      header: showOpponent ? "Opp" : "Game",
+      minWidth: showOpponent ? "3rem" : "5rem",
       render: (game) => (
         <>
           <span style={{ whiteSpace: "nowrap" }}>
-            {game.team_abbr} {game.venue === "away" ? "@" : "vs"}{" "}
+            {!showOpponent && game.team_abbr + " "}
+            {game.venue === "away" ? "@" : "vs"}{" "}
+            {record && showOpponent && (
+              <>
+                <Art
+                  compact
+                  team={game.opponent_team_abbr}
+                  teamId={game.opponent_team_id}
+                  season={artSeason(result.request, game.stats?.season)}
+                />{" "}
+              </>
+            )}
             {game.opponent_team_abbr}
           </span>
           <small className={styles.detail}>
@@ -250,8 +282,21 @@ export default function SupportingGames({
           <BoxLink result={result} games={boxGame} game={boxGame[0]} />
         </div>
       ) : (
-        <p className={styles.hint}>
+        <p
+          className={
+            extra ? styles.hint + " " + styles.statOptions : styles.hint
+          }
+        >
           Select a date for game details.
+          {extra && (
+            <button
+              type="button"
+              aria-expanded={more}
+              onClick={() => setMore(!more)}
+            >
+              {more ? "Fewer stats" : "More stats"}
+            </button>
+          )}
           {showSeconds && " Times show reported seconds (s) or minutes (m)."}
         </p>
       )}
@@ -263,7 +308,9 @@ export default function SupportingGames({
         scrollOwner={scrollOwner}
         highlightRow={highlight ?? (target ? games.indexOf(target) : undefined)}
         rows={games}
-        className={styles.table}
+        className={
+          compact ? styles.table + " " + styles.selectedGames : styles.table
+        }
         ariaLabel={
           result.request.period && result.request.period !== "OT"
             ? "Supporting periods"
@@ -286,7 +333,9 @@ export default function SupportingGames({
               }
             : undefined
         }
-        highlightColumnKey={metric}
+        highlightColumnKey={
+          result.request.calculation === "record" ? "wl" : metric
+        }
         getRowKey={(row) => [row.game_id, row.team_id, row.player_id].join("-")}
       />
     </div>
