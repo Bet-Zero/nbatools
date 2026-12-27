@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { Game } from "../../api/search";
-import { orderedGames, defaultLog } from "./logs";
+import { answer } from "../../test/singleFixture";
+import { gameFields, orderedGames, defaultLog } from "./logs";
 
 it("uses supported sub-minute times in the same units as the rest of a log", () => {
   const games = [
@@ -58,3 +59,22 @@ it("orders all games by a signed result, keeps unknowns last and leaves chronolo
   ).toEqual(["4", "0", "2"]);
   expect(games.map((g) => g.game_id)).toEqual(["0", "1", "2", "3", "4"]);
 });
+
+it.each([
+  ["fg_pct", "fgm", "fga"],
+  ["fg3_pct", "fg3m", "fg3a"],
+  ["ft_pct", "ftm", "fta"],
+] as const)(
+  "prioritizes the evidence for %s without losing a condition, sort or custom column",
+  (rate, made, shots) => {
+    const r = answer("rate");
+    r.request.metric = rate;
+    r.request.steps = [];
+    expect(gameFields(r)).toEqual([rate, made, shots]);
+    r.request.steps = [{ stat: shots, min_value: 10 }];
+    expect(gameFields(r)).toEqual([rate, shots, made]);
+    r.request.steps = [{ stat: "ast", min_value: 5 }];
+    expect(gameFields(r)).toEqual([rate, "ast", shots, made]);
+    expect(gameFields(r, rate, ["tov"], "pts")).toEqual([rate, "tov", "pts"]);
+  },
+);

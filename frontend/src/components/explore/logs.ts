@@ -273,9 +273,26 @@ export function gameFields(
       ? [s.stat]
       : [],
   );
-  const compact = [
-    ...new Set([...promoted, ...thresholds, "pts", "reb", "ast"]),
-  ].slice(0, Math.max(3, promoted.length));
+  const required = [...new Set([...promoted, ...thresholds])];
+  // When a rate is the question, let fans see the shots behind it.
+  // Keep the condition beside the rate. With only one free slot, show
+  // attempts there and keep makes under More stats. Presets still win.
+  const basis =
+    promoted.length === 1 &&
+    (first === "fg_pct" || first === "fg3_pct" || first === "ft_pct")
+      ? catalog[first].inputs
+      : [];
+  const compact = basis.length
+    ? [
+        ...new Set([
+          ...required,
+          ...(required.length > 1 ? basis.toReversed() : basis),
+        ]),
+      ]
+    : [...new Set([...required, "pts", "reb", "ast"])].slice(
+        0,
+        Math.max(3, required.length),
+      );
   // Keep an active sort visible through a display change. Do not turn a
   // record or a sample count into an invented game-level statistic.
   const fields = columns ? [...new Set([...promoted, ...columns])] : compact;

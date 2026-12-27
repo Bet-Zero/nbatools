@@ -20,7 +20,16 @@ import { periodSample } from "../components/explore/singleSample";
 it.each(["games", "average", "count", "rate"] as const)(
   "keeps an identified player's %s answer and the actual contributing games together",
   async (mode) => {
-    const { ui, sent, logIds } = open(answer(mode));
+    const shooting = games.map((g, i) => {
+      const fga = [3, 4, 5, 6, 8, 10][i],
+        fgm = [1, 2, 2, 3, 4, 5][i];
+      return { ...g, stats: { ...g.stats, fgm, fga, fg_pct: fgm / fga } };
+    });
+    const { ui, sent, logIds } = open(
+      answer(mode),
+      undefined,
+      mode === "rate" ? shooting : games,
+    );
     // The first render also loads the lazily bundled answer components.
     await screen.findByRole(
       "button",
@@ -54,8 +63,22 @@ it.each(["games", "average", "count", "rate"] as const)(
     expect(screen.getByText("5 of 6 games")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Show all 6 games" }));
     await waitFor(() => expect(logIds()).toEqual(ids));
-    fireEvent.click(screen.getByRole("button", { name: "PTS" }));
-    await waitFor(() => expect(logIds()[0]).toBe(ids[5]));
+    if (mode === "rate") {
+      expect(screen.getByRole("button", { name: "AST" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "FGM" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "More stats" }));
+      expect(screen.getByRole("button", { name: "FGM" })).toBeVisible();
+    }
+    fireEvent.click(
+      screen.getByRole("button", { name: mode === "rate" ? "FGA" : "PTS" }),
+    );
+    await waitFor(() =>
+      expect(logIds()).toEqual(
+        mode === "rate"
+          ? ids.toReversed()
+          : games.toSorted((a, b) => b.pts! - a.pts!).map((g) => g.game_id),
+      ),
+    );
     expect(sent).toHaveLength(2);
     expect(sent[1]).toMatchObject({
       request: sent[0].request,
