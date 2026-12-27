@@ -1028,3 +1028,35 @@ it("shows a verified streak length just once and keeps the dates with the player
   r.complete = false;
   expect(evidence(r).grid.columns.map((c) => c.name)).toContain("GP");
 });
+
+it("labels the overtime denominator in a graphic and does not count the same games twice", () => {
+  const r = answer("average");
+  r.request.period = "OT";
+  r.unit = "PTS / overtime game";
+  const table = evidence(r).grid;
+  expect(table.columns.map((c) => c.name)).toEqual([
+    "Player",
+    "OT games",
+    "PTS / overtime game",
+  ]);
+  expect(table.rows[0][1]).toBe("6");
+  const c = answer("count");
+  c.request.period = "OT";
+  c.unit = "periods";
+  const count = evidence(c).grid;
+  expect(count.columns.map((x) => x.name)).toEqual(["Player", "OT games"]);
+  expect(count.rows[0][1]).toBe("6");
+  c.unit = "overtime games";
+  expect(evidence(c).grid.columns.map((x) => x.name)).toEqual([
+    "Player",
+    "OT games",
+  ]);
+  c.request.period = "Q4";
+  c.unit = "periods";
+  expect(evidence(c).grid.columns.map((x) => x.name)).toEqual([
+    "Player",
+    "Q4 games",
+  ]);
+  c.rows[0] = { ...c.rows[0], value: 2 };
+  expect(evidence(c).grid.columns.length).toBe(3);
+});

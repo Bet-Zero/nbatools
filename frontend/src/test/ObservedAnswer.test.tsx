@@ -265,3 +265,27 @@ it("recognizes the exact bounded parent prefix and verifies every page of a long
     code: "generation_changed",
   });
 });
+
+it("explains the effect of unresolved eligibility on recent games without repeating a filter", async () => {
+  const r = partial();
+  r.request.steps.push({ last: 8 });
+  r.notes.push("Uncertain games may affect the ordered window.");
+  const { ui } = open(r);
+  await screen.findByRole(
+    "button",
+    { name: "What counted?" },
+    { timeout: 5000 },
+  );
+  const card = ui.container.querySelector(".answerCard")!;
+  expect(card.querySelector(".hero")).toHaveTextContent(
+    /up to 8 qualifying wins/i,
+  );
+  expect(card.querySelector(".hero")).not.toHaveTextContent(/wins.*wins/i);
+  expect(card).toHaveTextContent(/6 confirmed wins.*at least 30 minutes/);
+  expect(card).toHaveTextContent(/which games count could change/i);
+  expect(card).not.toHaveTextContent(/ordered window/);
+  fireEvent.click(screen.getByRole("button", { name: "What counted?" }));
+  expect(ui.container).toHaveTextContent(
+    /Uncertain games may affect the ordered window/,
+  );
+});

@@ -538,7 +538,11 @@ export function BoardHeadline({
         )
         .map((n) => (
           <p className="note" key={n}>
-            {cardText(n)}
+            {cardText(
+              observed && n === "Uncertain games may affect the ordered window."
+                ? "Which games count could change."
+                : n,
+            )}
           </p>
         ))}
     </>

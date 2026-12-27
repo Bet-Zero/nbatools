@@ -347,8 +347,7 @@ function gameGrid(data: GameResult): Grid {
       : q.sequence === "rolling"
         ? "Window"
         : groupColumn(q, !!opponents);
-  const games =
-    !q.period &&
+  const individualGames =
     (!q.basis || q.basis === "game") &&
     data.rows.length > 0 &&
     data.rows.every(
@@ -356,14 +355,19 @@ function gameGrid(data: GameResult): Grid {
         r.sample.games === r.sample.performances &&
         r.evidence?.sample_complete !== false,
     );
+  const games = individualGames && !q.period;
+  const periodGames = individualGames && q.period ? q.period + " games" : "";
   // A game count is already the sample when both quantities are verified
   // to be identical. Preserve separate GP for rates and uncertain counts.
   const countsSample =
-    games &&
+    individualGames &&
     data.complete === true &&
     !measures &&
     q.calculation === "count" &&
-    data.unit === "games" &&
+    (data.unit === "games" ||
+      (!!periodGames &&
+        (data.unit === "periods" ||
+          (q.period === "OT" && data.unit === "overtime games")))) &&
     data.rows.every(
       (r) =>
         !r.evidence?.uncertain_measures.length &&
@@ -375,7 +379,7 @@ function gameGrid(data: GameResult): Grid {
     split || games
       ? "GP"
       : q.period
-        ? "Periods"
+        ? periodGames || (q.period === "OT" ? "OT appearances" : "Periods")
         : q.basis === "lineup"
           ? "Lineups"
           : "Sample";
@@ -400,7 +404,7 @@ function gameGrid(data: GameResult): Grid {
           }))
         : [
             {
-              name: countsSample ? "Games" : displayUnit(data),
+              name: countsSample ? periodGames || "Games" : displayUnit(data),
               featured: true,
               rankBy: !!q.rank,
             },

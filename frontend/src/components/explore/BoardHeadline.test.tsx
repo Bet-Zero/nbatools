@@ -5,6 +5,7 @@ import { it, expect } from "vitest";
 import { newRequest, describeScope } from "../../lib/search";
 import type { GameResult } from "../../api/search";
 import { requestedColumns, tableColumns, gap } from "./boardColumns";
+import PeriodHeadline from "./PeriodHeadline";
 import { BoardHeadline } from "./BoardHeadline";
 import { valueText } from "../../lib/resultDisplay";
 
@@ -1033,8 +1034,18 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
     q.steps = [{ side: "opponent", ids: [10] }, { last: 100 }];
     rerender(element());
     expect(container).toHaveTextContent(/up to 100 games/i);
-    expect(container).toHaveTextContent(/3 games against the South Stars/);
+    for (const card of [container, copyCard(container)]) {
+      expect(card.querySelector(".hero")).toHaveTextContent(
+        /up to 100 games against the South Stars/i,
+      );
+      expect(card).toHaveTextContent(/3 games against the South Stars/);
+    }
     expect(container).not.toHaveTextContent("last 100 requested");
+    r.identities!.teams[1].abbr = "SST";
+    rerender(element());
+    expect(container.querySelector(".hero")).toHaveTextContent(
+      /up to 100 meetings with SST/i,
+    );
   },
 );
 
@@ -1170,6 +1181,77 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
         expect(el).toHaveTextContent(
           /averaged 21.2 points in 70 games against the South Stars/,
         );
+    }
+  },
+);
+
+it.each(["Classic", "Context", "Comparison", "Minimal"])(
+  "distinguishes a threshold before a lookback from one within it in %s",
+  (style) => {
+    const r = scoring([19]);
+    r.request.steps = [{ stat: "ast", min_value: 9 }, { last: 20 }];
+    r.rows[0].sample.performances = 4;
+    const element = () => (
+      <BoardHeadline
+        result={r}
+        columns={requestedColumns(r)}
+        heading="Player"
+        total={1}
+        style={style}
+      />
+    );
+    const { container, rerender } = render(element());
+    for (const card of [container, copyCard(container)]) {
+      expect(card.querySelector(".hero")).toHaveTextContent(
+        /up to 20 qualifying games/i,
+      );
+      expect(card).toHaveTextContent(/4 games with at least 9 assists/i);
+    }
+    r.request.steps.reverse();
+    rerender(element());
+    for (const card of [container, copyCard(container)]) {
+      expect(card.querySelector(".hero")).not.toHaveTextContent(
+        /up to 20 qualifying games/i,
+      );
+      expect(card).toHaveTextContent(/looking back up to 20 games/i);
+      expect(card).toHaveTextContent(/4 games with at least 9 assists/i);
+    }
+  },
+);
+
+it.each(["Classic", "Context", "Comparison", "Minimal"])(
+  "counts period appearances rather than full-game appearances in %s lookbacks and graphics",
+  (style) => {
+    const r = scoring([2]);
+    r.rows[0].sample.performances = 2;
+    r.unit = "PTS / OT";
+    r.request.period = "OT";
+    r.request.steps = [{ last: 2 }];
+    const element = () => <PeriodHeadline result={r} style={style} />;
+    const { container, rerender } = render(element());
+    for (const el of [container, copyCard(container)]) {
+      expect(el).toHaveTextContent(/last 2 (OT|overtime) games/i);
+      expect(el).not.toHaveTextContent(
+        /last 2 games|all (OT|overtime) periods per game/i,
+      );
+    }
+    r.unit = "PTS / Q4";
+    r.request.period = "Q4";
+    rerender(element());
+    for (const el of [container, copyCard(container)]) {
+      expect(el).toHaveTextContent(/last 2 (fourth-quarter|Q4) appearances/i);
+      expect(el).not.toHaveTextContent(
+        /last 2 games|all (OT|overtime) periods per game/i,
+      );
+    }
+    r.unit = "PTS / OT";
+    r.request.period = "OT";
+    r.request.steps = [{ last: 5 }];
+    rerender(element());
+    for (const el of [container, copyCard(container)]) {
+      expect(el).toHaveTextContent(/2 (OT|overtime) games/i);
+      expect(el).toHaveTextContent(/up to 5 (OT|overtime) games/i);
+      expect(el).not.toHaveTextContent(/last 5 games|last 5 requested/i);
     }
   },
 );

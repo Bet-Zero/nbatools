@@ -76,9 +76,17 @@ export default function PeriodHeadline({
     /^(\d{4})-(\d{2})/,
     "$1–$2",
   );
-  const detail =
-    style === "Classic"
-      ? !simple && extra
+  const short = simple && scope.limit && n < scope.limit && !scope.filtered;
+  const detail = simple
+    ? [
+        short && scope.tag,
+        style !== "Classic" && games.replace(/^(his|their) last /, "Last "),
+        style !== "Classic" && scope.when.replace(/^(?:during|of) the /, ""),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : style === "Classic"
+      ? extra
       : [plural(n, "game"), extra.replace(" · " + when, "")].join(" · ");
   if (provisional) {
     const { label, total, attempts } = provisional;
@@ -190,8 +198,14 @@ export default function PeriodHeadline({
           (q.calculation === "average" ? " averaged " : " totaled ") +
           value +
           " " +
-          length +
-          " " +
+          (simple &&
+          scope.limit &&
+          !scope.filtered &&
+          q.subject === "player" &&
+          q.period !== "OT" &&
+          scope.before.noun === "games"
+            ? ""
+            : length + " ") +
           metric +
           " in " +
           sample +
@@ -207,11 +221,15 @@ export default function PeriodHeadline({
       <SingleHero
         who={who}
         art={rowArt(row, q)}
-        tag={q.period === "OT" ? "Overtime · all OT periods per game" : when}
+        tag={when}
         readings={[
           {
             value,
-            unit: count ? (n === 1 ? "game" : "games") : displayUnit(r),
+            unit: count
+              ? n === 1
+                ? "game"
+                : "games"
+              : displayUnit(r).replace(" / overtime game", " / OT game"),
           },
         ]}
         basis={support}

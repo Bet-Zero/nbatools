@@ -4,7 +4,12 @@ import {
   type Step,
   type Threshold,
 } from "../../api/search";
-import { advanced, namesFor, percentages } from "../../lib/search";
+import {
+  advanced,
+  namesFor,
+  percentages,
+  windowSample,
+} from "../../lib/search";
 import { competition, sampleCount } from "./split";
 import { name } from "./boardColumns";
 import { gameLabel } from "./logs";
@@ -243,8 +248,13 @@ export function sampleParts(steps: Step[], r: Pick<GameResult, "identities">) {
       const label =
         (step.side === "opponent" ? "against " : "for ") +
         clubName(namesFor(step.ids, "teams", r.identities));
+      const code =
+        step.ids.length === 1 &&
+        r.identities?.teams.find((team) => team.id === step.ids[0])?.abbr;
       details.push(label);
-      tags.push(label);
+      tags.push(
+        code ? (step.side === "opponent" ? "vs " : "for ") + code : label,
+      );
     } else if (
       "field" in step &&
       step.field === "role" &&
@@ -271,9 +281,11 @@ export function sampleParts(steps: Step[], r: Pick<GameResult, "identities">) {
     }
   }
   const noun = [venue, result || "games"].filter(Boolean).join(" ");
+  const qualifiers = tags.join(" · ");
   if (venue || result) tags.unshift([venue, result].filter(Boolean).join(" "));
   return {
     noun,
+    qualifiers,
     tag: tags.join(" · "),
     suffix: [...details, stats.length ? "with " + together.format(stats) : ""]
       .filter(Boolean)
@@ -281,6 +293,21 @@ export function sampleParts(steps: Step[], r: Pick<GameResult, "identities">) {
     stats,
     details,
   };
+}
+export function windowCount(
+  q: GameResult["request"],
+  size: number,
+  noun: string,
+) {
+  const team = q.subject === "team";
+  if (!q.period) return sampleCount(size, noun);
+  if (noun === "games") return windowSample(size, q.period, team);
+  if (q.period === "OT")
+    return sampleCount(size, noun.replace(/(wins|losses|games)$/, "OT $1"));
+  return (
+    sampleCount(size, noun) +
+    (team ? "" : " with a " + q.period + " appearance")
+  );
 }
 export function gameScope(r: GameResult) {
   const { request: q, identities } = r;
@@ -324,22 +351,52 @@ export function gameScope(r: GameResult) {
         : before.tag;
   const filtered = window >= 0 && window < q.steps.length - 1;
   let contextGames, leadIn, focus;
-  let games = [sampleCount(count, before.noun), matchup, before.suffix]
+  const population = (size: number) =>
+    limit ? windowCount(q, size, before.noun) : sampleCount(size, before.noun);
+  let games = [population(count), matchup, before.suffix]
     .filter(Boolean)
     .join(" ");
   const possessive = team ? "their" : "his";
   if (limit && after) {
     // The request defines a lookback cap. Once filters follow the window
     // the result alone can't prove how many games entered that window.
-    const cap = sampleCount(limit, before.noun);
+    const cap = population(limit);
     const full = count === limit;
     const range = full ? "Last " + cap : "Looking back up to " + cap;
     const origin = [matchup, before.suffix].filter(Boolean).join(" ");
     if (!filtered) {
       if (full)
         games = [possessive + " last " + cap, origin].filter(Boolean).join(" ");
-      else if (q.period) games += " (last " + limit + " requested)";
-      else tag = range;
+      // Qualifiers that define the window belong before the cap, even
+      // when there are fewer matches than requested. A later filter is
+      // different (e.g. 4 games against a team vs 4 of the last 5 games).
+      if (origin && !full && !q.period) {
+        const first = q.steps[0];
+        const meetings =
+          !matchup &&
+          window === 1 &&
+          "ids" in first &&
+          first.side === "opponent"
+            ? first.ids
+            : window === 0 && !clubs
+              ? q.opponent_ids
+              : undefined;
+        const code =
+          meetings?.length === 1 &&
+          identities?.teams.find((t) => t.id === meetings[0])?.abbr;
+        tag = code
+          ? "Up to " +
+            limit +
+            (limit === 1 ? " meeting" : " meetings") +
+            " with " +
+            code
+          : meetings?.length
+            ? range + " " + origin
+            : "Looking back up to " +
+              sampleCount(limit, "qualifying " + before.noun);
+      } else if (origin || !full) {
+        tag = [matchup, before.qualifiers, range].filter(Boolean).join(" · ");
+      }
     } else if (
       !q.period &&
       (!before.suffix ||
@@ -364,7 +421,11 @@ export function gameScope(r: GameResult) {
       const from = [
         full
           ? possessive + " last " + cap
-          : "the most recent " + before.noun + " (up to " + limit + ")",
+          : "the most recent " +
+            (q.period ? population(limit).replace(/^\d+ /, "") : before.noun) +
+            " (up to " +
+            limit +
+            ")",
         origin,
       ]
         .filter(Boolean)
@@ -386,7 +447,13 @@ export function gameScope(r: GameResult) {
     ? "in the " + q.season_type.toLowerCase()
     : multi
       ? "from " + season + " (" + q.season_type.toLowerCase() + ")"
-      : (limit && count === limit ? "of the " : "during the ") + competition(q);
+      : (limit &&
+        count === limit &&
+        !before.suffix &&
+        !matchup &&
+        (!q.period || team || before.noun === "games")
+          ? "of the "
+          : "during the ") + competition(q);
   const queryDates = dateSpan(q.start_date, q.end_date);
   return {
     who,

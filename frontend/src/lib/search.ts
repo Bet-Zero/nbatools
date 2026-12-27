@@ -244,10 +244,27 @@ function threshold(metric: Metric, value?: number | null) {
   return advanced.has(metric) ? value + "%" : asPercent.format(value);
 }
 
+// Period filters run before a game's ordered steps. A player's latest
+// appearances in that period need not be their latest full games.
+export function windowSample(
+  n: number,
+  period?: PeriodScope | null,
+  team = false,
+) {
+  const unit =
+    period === "OT"
+      ? "OT game"
+      : period && !team
+        ? period + " appearance"
+        : "game";
+  return n + " " + unit + (n === 1 ? "" : "s");
+}
+
 export function describeStep(
   step: Step,
   names?: Names,
   period?: PeriodScope | null,
+  team = false,
 ): string {
   if ("field" in step)
     return [
@@ -258,8 +275,7 @@ export function describeStep(
       .filter(Boolean)
       .join(" ");
   if ("wl" in step) return step.wl === "W" ? "Wins" : "Losses";
-  if ("last" in step)
-    return "Last " + step.last + (step.last === 1 ? " game" : " games");
+  if ("last" in step) return "Last " + windowSample(step.last, period, team);
   if ("venue" in step) return step.venue;
   if ("op" in step)
     return (
@@ -409,7 +425,7 @@ export function describeScope(
       .map((step) =>
         opposingPair(request, step)
           ? "Head to head · Both appeared for opposing teams"
-          : describeStep(step, names, request.period),
+          : describeStep(step, names, request.period, team),
       )
       .join(" → "),
     featured !== "streak" && request.sequence && sequences[request.sequence],
