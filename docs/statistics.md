@@ -267,8 +267,12 @@ and accepts explicit cutoffs even when no game qualifies.
 For 3P%, “minimum 5 attempts” tests total three-point attempts. “Minimum
 5 attempts per game” divides attempts by all selected appearances, including
 games with no attempts. “In games with 5+ attempts” filters games before
-pooling makes and attempts. In “minimum 50 games, 20 points and 5 assists
-per game,” the last two requirements are averages over the same games.
+pooling makes and attempts. For a named player or team, “3P% with 5+
+attempts” and “3P% on at least 5 attempts” use that same game filter.
+On a shooting leaderboard, the short form sets a cumulative eligibility
+minimum. Use “in games with” to filter each shooter's games there.
+In “minimum 50 games, 20 points and 5 assists per game,” the last two
+requirements are averages over the same games.
 
 A season shooting cutoff tests pooled makes divided by pooled attempts. A game cutoff
 tests each box. Bare positive box thresholds and paired box differences

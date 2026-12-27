@@ -5,7 +5,15 @@ import re
 from pydantic import ValidationError
 
 from nbatools.data.identity.entity_resolution import player_identity_context
-from nbatools.engine.models import Last, Outcome, Presence, Teams, Threshold, walk_conditions
+from nbatools.engine.models import (
+    ATTEMPTS,
+    Last,
+    Outcome,
+    Presence,
+    Teams,
+    Threshold,
+    walk_conditions,
+)
 from nbatools.engine.study.models import Games, Ratings, StudyRequest, Summary
 from nbatools.interpretation.language import (
     Clarification,
@@ -15,6 +23,7 @@ from nbatools.interpretation.language import (
     question_words,
 )
 from nbatools.interpretation.measures import canonicalize, extract_conditions
+from nbatools.interpretation.qualification import attempt_units
 from nbatools.interpretation.splits import edit_split
 from nbatools.interpretation.subjects import _RESERVED, opponent_id
 
@@ -199,7 +208,14 @@ def refine(previous, query, *, resolver=player_id):
             previous.subject != "player" or len(previous.player_ids or ()) != 1
         ):
             raise Clarification("Which player should meet the condition?")
-        rest, predicates = extract_conditions(canonicalize(match[2]), notes=notes)
+        clause = canonicalize(match[2])
+        if previous.metric in ATTEMPTS:
+            line = getattr(previous, "analysis", None)
+            measures = line.measures if line else (previous.metric,)
+            clause = attempt_units(clause, measures=measures)
+            if clause.split()[-1] in ATTEMPTS.values():
+                clause = re.sub(r"^(?:had|has|have) ", "", clause)
+        rest, predicates = extract_conditions(clause, notes=notes)
         if rest != "!" or len(predicates) != 1 or "stat" not in predicates[0]:
             raise Unsupported("Give one game statistic and threshold for this follow-up.")
         predicate = predicates[0]

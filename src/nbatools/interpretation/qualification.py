@@ -6,6 +6,7 @@ from nbatools.engine.models import ATTEMPTS
 from nbatools.interpretation.language import Clarification
 from nbatools.interpretation.measures import (
     COMPARISON,
+    GAME_ATTEMPTS,
     METRICS,
     NUMBER,
     PER_GAME,
@@ -47,27 +48,32 @@ _AMOUNT = re.compile(
     rf"(?:(?P<unit>total|career) )?(?P<stat>{STAT})\b(?P<per> per game)?"
 )
 _TRIES = r"(?:attempts|fg3a|fga|fta)"
+_TAKING = r"(?:attempt(?:ing|ed)?|takes?|taking|took)"
 _BOUND = rf"(?:(?:{COMPARISON}) *)?{NUMBER}(?:\+| or more| or fewer)?"
 _ATTEMPT_TEST = re.compile(
     rf"(?<!\S)(?:(?P<verb>averaging|(?:an )?average of) )?(?P<amount>{_BOUND}) "
-    rf"(?P<total>total )?(?P<stat>{_TRIES})\b(?P<per> per game)?"
+    rf"(?P<total>(?:total|cumulative) )?(?P<stat>{_TRIES})\b(?P<per> per game)?"
     r"(?P<each> (?:in |for )?(?:each|every) (?:qualifying |selected )?game)?"
 )
 
 
-def _attempt_units(words):
+def attempt_units(words, *, measures=()):
     """Resolve 'attempts' against one shooting rate before extracting any floor."""
-    rates = set(words.split()) & ATTEMPTS.keys()
+    rates = ATTEMPTS.keys() & (measures or words.split())
     bases = {ATTEMPTS[key] for key in rates}
     # "Taking five threes" describes attempts even though "five threes"
-    # on its own denotes makes.
+    # on its own denotes makes. Only read "attempts" as a verb in a
+    # clause like "he attempts", never in "100 attempts, 2 threes".
     shots = {"shots": "fga", "fgm": "fga", "fg3m": "fg3a", "ftm": "fta"}
     words = re.sub(
-        rf"\b(?:attempting|attempted|taking|took) ({_BOUND}) (shots|fgm|fg3m|ftm)\b",
+        rf"\b(?:{_TAKING}|(?<=\bhe )attempts|^attempts) ({_BOUND}) (shots|fgm|fg3m|ftm)\b",
         lambda m: f"{m[1]} {shots[m[2]]}",
         words,
     )
     words = re.sub(rf"(?<!\S)({_BOUND}) shots\b", r"\1 fga", words)
+    words = re.sub(
+        rf"(?<!\S)({NUMBER}) ({_TRIES}) or (more|fewer)\b(?! than)", r"\1 or \3 \2", words
+    )
 
     def bind(m):
         stat = m["stat"]
@@ -76,7 +82,7 @@ def _attempt_units(words):
             raise Clarification("Test total attempts, average attempts or each game's attempts?")
         if stat == "attempts":
             if len(bases) != 1:
-                if average or m["each"] or m["total"]:
+                if measures or average or m["each"] or m["total"]:
                     raise Clarification(
                         "Do you mean field goal, three-point or free throw attempts?"
                     )
@@ -93,9 +99,7 @@ def _attempt_units(words):
                 amount = "at least " + amount
             return f"{amount} {stat} per game"
         if m["total"]:
-            if re.search(r"\b(?:games with|when|where)$", before) and not WINDOW_WITH.search(
-                before
-            ):
+            if GAME_ATTEMPTS.search(before) and not WINDOW_WITH.search(before):
                 raise Clarification("Is the attempt minimum for each game or the whole sample?")
             if bases and (
                 floor := re.fullmatch(
@@ -385,7 +389,7 @@ def sample_requirements(text):
     if not (
         _POPULATION.match(words)
         or _RANK.search(words)
-        or re.search(rf"\b(?:min(?:ute)?s?|mpg|{_TRIES}|3pa)\b", words)
+        or re.search(rf"\b(?:min(?:ute)?s?|mpg|{_TRIES}|3pa|shots|{_TAKING})\b", words)
     ):
         return text, [], False
     words = re.sub(
@@ -405,7 +409,7 @@ def sample_requirements(text):
         r"\1 per game",
         words,
     )
-    attempts = _attempt_units(words)
+    attempts = attempt_units(words)
     shared = _shared_averages(attempts)
     # Only now can an explicit total become an ordinary keyed attempt
     # minimum. Earlier conversion would let a neighbouring average claim it.

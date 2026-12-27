@@ -38,6 +38,7 @@ from nbatools.interpretation.measures import (
     RATES,
     achievement_words,
     allowed_measure,
+    bind_attempt_floor,
     canonicalize,
     extract_attempt_floor,
     extract_conditions,
@@ -633,7 +634,7 @@ def _measure(text, resolver, qualifications):
     career_window = "career" in text.split() and "first" in text.split()
     # A four-digit game or attempt minimum can look like a calendar year.
     text, minimum = extract_game_floor(text)
-    text, attempts, attempt_basis = extract_attempt_floor(text)
+    text, floors, shot_tests = extract_attempt_floor(text)
     dated_window = dates_requested and re.search(r"\b(?:first|last|most recent) game\b", text)
     calendar_input = text
     text, calendar = extract_calendar(
@@ -683,8 +684,11 @@ def _measure(text, resolver, qualifications):
     remaining, conditions = extract_conditions(
         " ".join(text.split()), period=context.period, notes=slots.notes
     )
-    markers = iter(range(len(conditions)))
-    remaining = re.sub("!", lambda m: f"!{next(markers)}", remaining)
+    # Attempt thresholds already have ordered references. Number the other
+    # predicates after them without changing their positions in the question.
+    conditions = [*shot_tests, *conditions]
+    markers = iter(range(len(shot_tests), len(conditions)))
+    remaining = re.sub(r"!(?!\d)", lambda m: f"!{next(markers)}", remaining)
     text, scope = subjects(
         remaining,
         conditions,
@@ -749,6 +753,14 @@ def _measure(text, resolver, qualifications):
         scope.overall = True
         slots.notes.append("Pooled across qualifying team games.")
     text = re.sub(r"\( *\)", " ", text)
+    # A club on a player board only supplies the pool. A named league
+    # rank also needs to qualify every peer before selecting the subject.
+    shooters = scope.teams if scope.team else scope.players
+    rank_word = re.search(r"\brank(?:ing|ed)?\b", text)
+    peer_rank = rank_word and not (game_extreme or sequence or limits or view.dimensions)
+    text, attempts, attempt_basis = bind_attempt_floor(
+        text, conditions, floors, shot_tests, named=bool(shooters) and not peer_rank
+    )
     text = context.bind(text, conditions)
     if window:
         words, conditions, steps = window.compile(text, conditions)
@@ -1364,7 +1376,7 @@ def _measure(text, resolver, qualifications):
             and rank
             and group == primary
             and len(scope.teams if scope.team else scope.players) == 1
-            and re.search(r"\brank(?:ing|ed)?\b", measured_words)
+            and rank_word
             and not (game_extreme or sequence or limits or slots.comparison)
         ):
             request = league_position(request)

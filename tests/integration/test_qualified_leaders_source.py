@@ -263,6 +263,38 @@ def test_filtering_attempts_rebuilds_the_shooting_sample(boxes):
         assert set(map(int, row["game_ids"])) == set(group.game_id)
 
 
+@pytest.mark.parametrize(
+    "who,condition,shot,minimum,club",
+    [
+        ("Stephen Curry", "3P% with 10+ attempts", "fg3", 10, None),
+        ("Jalen Brunson", "3P% when he has 10+ 3PA", "fg3", 10, None),
+        ("Jalen Brunson", "FG% on 20+ FGA", "fg", 20, None),
+        ("Jalen Brunson", "FT% with 10+ free throw attempts", "ft", 10, None),
+        ("Knicks", "3P% with 40+ attempts", "fg3", 40, "NYK"),
+        ("Lakers", "FG% when they have 90+ FGA", "fg", 90, "LAL"),
+    ],
+)
+def test_named_rate_pools_only_selected_boxes(
+    restored_data, boxes, who, condition, shot, minimum, club
+):
+    if club:
+        teams = pd.read_csv(restored_data / "raw/team_game_stats" / REGULAR)
+        sample = teams[teams.team_abbr == club]
+    else:
+        sample = boxes[boxes.player_name == who]
+    games = sample[sample[shot + "a"] >= minimum]
+    assert 0 < len(games) < len(sample)
+    made, taken = games[shot + "m"].sum(), games[shot + "a"].sum()
+    result = search(f"{who} {condition} 2025-26")
+    assert result["complete"] and not result["request"].get("min_attempts")
+    assert result["request"]["steps"] == [{"stat": shot + "a", "min_value": minimum}]
+    (row,) = result["rows"]
+    assert set(map(int, row["game_ids"])) == set(games.game_id)
+    assert row["sample"]["games"] == len(games)
+    assert (row["sample"]["numerator"], row["sample"]["denominator"]) == (made, taken)
+    assert row["value"] == made / taken
+
+
 def test_qualifying_averages_are_not_box_conditions(boxes, totals):
     leaderboard = search("Who led the league in average rebounds with 5+ APG in 2025-26?")
     selected = totals[totals.ast >= 5 * totals.games]

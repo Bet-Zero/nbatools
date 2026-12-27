@@ -144,6 +144,81 @@ def test_four_attempt_bases_do_not_collapse():
     )
 
 
+@pytest.mark.parametrize(
+    "subject,rate,condition,stat",
+    [
+        ("Lee", "3P%", "with 8+ attempts", "fg3a"),
+        ("Lee", "3P%", "on eight or more 3PA", "fg3a"),
+        ("Lee", "3P%", "on eight attempts or more", "fg3a"),
+        ("Lee", "3P%", "when he takes eight or more threes", "fg3a"),
+        ("Lee", "3P%", "when he attempts 8+ threes", "fg3a"),
+        ("Lee", "3P%", "with 8+ threes", "fg3m"),
+        ("Lee", "FG%", "where he had at least eight shots", "fga"),
+        ("Lee", "eFG%", "with 8+ FGA", "fga"),
+        ("Suns", "FT%", "when they have 8+ free throw attempts", "fta"),
+        ("Suns", "3P%", "on at least eight attempts", "fg3a"),
+        ("Suns", "FG%", "with 8+ 3PA", "fg3a"),
+    ],
+)
+def test_named_shooting_sample_matches_explicit_game_selection(subject, rate, condition, stat):
+    q, _ = ask(f"{subject} {rate} {condition} in road wins")
+    assert q == ask(f"{subject} {rate} in games with 8+ {stat} in road wins")[0]
+    assert q.calculation == "rate" and q.min_attempts is None
+    assert q.subject == ("player" if subject == "Lee" else "team")
+    shot, location, result = q.steps
+    assert (shot.stat, shot.min_value, shot.owner) == (stat, 8, "subject")
+    assert (location.venue, result.wl) == ("away", "W")
+
+
+def test_attempt_ownership_and_board_eligibility():
+    for board in ("Best 3P%", "Best team 3P%", "Suns 3P% leaders"):
+        q, _ = ask(f"{board} with 80+ attempts")
+        assert q == ask(f"{board} minimum 80 attempts")[0]
+        assert q.rank and not q.steps and q.min_attempts == 80
+    position = "Where did Lee rank in 3P%"
+    assert ask(f"{position} with 80+ attempts")[0] == ask(f"{position} minimum 80 attempts")[0]
+    (stage,) = ask(f"{position} in games with 8+ attempts")[0].stages
+    assert stage.steps[0].stat == "fg3a" and not stage.minimums
+    q, _ = ask("Best 3P% when players have 8+ attempts")
+    assert q.rank and q.steps[0].stat == "fg3a" and not q.min_attempts
+    q, _ = ask("Best 3P% minimum 100 attempts, 2 threes per game")
+    assert q.analysis.minimums[0].stat == "fg3a"
+    assert cuts(q.analysis) == [("avg_fg3m", "ge", 2)]
+
+
+def test_other_shooters_and_shot_types_keep_their_own_conditions():
+    q, _ = ask("Lee FG% when his team has 80+ attempts")
+    assert q.steps[0].owner == "team" and not q.min_attempts
+    q, _ = ask("Suns FG% when the opponent has 80+ FGA")
+    assert q.steps[0].owner == "opponent" and not q.min_attempts
+    q, _ = ask("Lee 3P% with 8+ attempts and 5+ free throw attempts")
+    assert [(s.stat, s.min_value) for s in q.steps] == [("fg3a", 8), ("fta", 5)]
+
+
+def test_attempt_filter_is_independent_of_named_sample_qualifications():
+    q, _ = ask("Lee FT% with 8+ attempts minimum 80 total attempts and 9 attempts per game")
+    (shot,) = q.steps
+    assert (shot.stat, shot.min_value) == ("fta", 8)
+    assert [(f.stat, f.minimum) for f in q.analysis.minimums] == [("fta", 80)]
+    assert cuts(q.analysis) == [("avg_fta", "ge", 9)]
+    pooled, _ = ask("Lee FT% with 80+ cumulative attempts")
+    assert pooled.min_attempts == 80 and not pooled.steps
+    assert pooled == ask("Lee FT% with a minimum of 80 attempts")[0]
+    assert pooled == ask("Lee FT% on at least 80 total attempts")[0]
+
+
+def test_attempt_followup_replaces_the_threshold_in_place():
+    for words in ("with 8+ attempts in his last 6 games", "in his last 6 games with 8+ attempts"):
+        q, _ = ask(f"Lee 3P% {words} minimum 30 attempts")
+        changed, _ = refine(q, "When he has ten or more attempts")
+        assert changed == ask(f"Lee 3P% {words.replace('8+', '10+')} minimum 30 attempts")[0]
+        assert changed.steps[0 if words.startswith("with") else 1].last == 6
+        assert changed.min_attempts == 30
+        assert any(getattr(s, "min_value", None) == 8 for s in q.steps)
+    team, _ = ask("Suns FG% in losses")
+    assert refine(team, "When they had 85+ FGA")[0] == ask("Suns FG% in losses with 85+ FGA")[0]
+
+
 def test_shared_units_end_at_independent_minimums():
     q, _ = ask("Highest TS% minimum 40 games, 1,500 minutes, 20 points and five assists per game")
     assert q.analysis.minimums[0].minimum == 40 and not q.steps
@@ -196,6 +271,8 @@ def test_results_and_windows_select_the_sample_before_testing_volume():
         "How many players had 200+ assists with 5+ steals in a game",
         "Best FT% min 5 3PA per game",
         "Best FG% minimum 5 total attempts per game",
+        "Lee FG% when he has 60+ total attempts",
+        "Lee 3P% minimum 50 attempts minimum 100 attempts",
         "Best 3P% in games with at least 5 attempts per game",
         "Best FG% with at least 5 attempts every game",
         "Highest TS% with at least 5 attempts per game",

@@ -106,7 +106,10 @@ _GAME_FLOOR = re.compile(
 )
 _ATTEMPT_FLOOR = re.compile(
     rf"\b{_MINIMUM} (\d+) ({_ATTEMPTS})|"
-    rf"\b(\d+)\+ ({_ATTEMPTS})"
+    rf"(?<!\S)(\d+)(?:\+| or more) ({_ATTEMPTS})"
+)
+GAME_ATTEMPTS = re.compile(
+    r"\b(?:(?:when|where)(?: (?:he|they|players|teams))?(?: (?:had|has|have))?|games? with)(?: a)?$"
 )
 WINDOW_WITH = re.compile(r"\b(?:last|first|past) \d+ games with(?: a)?$")
 
@@ -395,8 +398,8 @@ def extract_game_floor(text: str):
 
 
 def extract_attempt_floor(text: str):
-    """An explicit minimum qualifies the sample. Attempts can also filter games."""
-    floors = []
+    """Protect numbers from calendar parsing, keeping implicit cutoffs in place."""
+    floors, pending = [], []
     has_rate = bool(ATTEMPTS.keys() & set(text.split()))
 
     def floor(m):
@@ -407,18 +410,38 @@ def extract_attempt_floor(text: str):
         # number and leave a rate unit to modify the ranked statistic.
         if re.match(r" (?:per|a) (?:game|appearance|contest)\b", after):
             raise Clarification("Which shooting rate should use the per-game attempt minimum?")
-        game = re.search(r"\b(?:when|where|games? with)(?: a)?$", before)
+        game = GAME_ATTEMPTS.search(before)
         if (game and not (m[0].startswith("min") and WINDOW_WITH.search(before))) or re.match(
             r" in (?:a |1 )?(?:single )?game\b", after
         ):
             return m[0]
+        amount = int(first or second)
         if not (m[0].startswith("min") or basis == "attempts"):
             if not has_rate or re.search(r"\b(?:games?|appearances?)\b", before):
                 return m[0]
-        floors.append((int(first or second), basis))
+            # Bind owners and windows just as for every other box predicate.
+            # Only an unattached leaderboard cutoff can become a sample floor.
+            pending.append({"stat": basis, "min_value": amount})
+            return f"!{len(pending) - 1}"
+        floors.append((amount, basis))
         return " "
 
-    text = _ATTEMPT_FLOOR.sub(floor, text)
+    return _ATTEMPT_FLOOR.sub(floor, text), floors, pending
+
+
+def bind_attempt_floor(text, conditions, floors, pending, *, named):
+    """An unmarked cutoff selects a named subject's games or qualifies a leaderboard."""
+
+    def qualify(m):
+        index = int(m[1])
+        if index >= len(pending) or conditions[index] != pending[index]:
+            return m[0]
+        cutoff = pending[index]
+        floors.append((cutoff["min_value"], cutoff["stat"]))
+        return " "
+
+    if pending and not named:
+        text = re.sub(r"!(\d+)", qualify, text)
     if len(floors) > 1:
         raise Clarification("Choose one attempt minimum.")
     return (text, *floors[0]) if floors else (text, None, None)
