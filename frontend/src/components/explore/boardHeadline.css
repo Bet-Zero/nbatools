@@ -481,3 +481,8 @@
     overflow-wrap: normal;
   }
 }
+.singleHero ~ .matchScope .scopePart {
+  display: inline-block;
+  max-width: 100%;
+  white-space: pre-wrap;
+}

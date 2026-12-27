@@ -16,7 +16,7 @@ import {
   useState,
 } from "react";
 import { fetchBox, type GameBox } from "../../api/client";
-import type { Game, GameResult } from "../../api/search";
+import type { Game } from "../../api/search";
 import GameScore, { GameList, type GameOrigin } from "./GameScore";
 import { Categories, type Category, BoxRoster, TeamOrder } from "./BoxRoster";
 import "./game.css";
@@ -307,7 +307,7 @@ export function GameLog({
   games: Game[];
   metric: string;
   columns?: string[];
-  result: GameResult;
+  result: GameOrigin;
   hide?: () => void;
   action?: React.ReactNode;
   overview?: () => void;
@@ -333,12 +333,16 @@ export function GameLog({
     (onView ?? setLocal)({ ...options, ...next });
   };
   const [showLine, setLine] = usePresentation(games, "logColumns", false);
-  const full = gameFields(result, metric, columns, sort);
-  const compact = !columns && !overview && full.length > 3;
+  const study = "caption" in result;
+  const full = study
+    ? [...new Set([metric, ...(columns ?? [])])]
+    : gameFields(result, metric, columns, sort);
+  const compact = (study || !columns) && !overview && full.length > 3;
   const fields = compact && !showLine ? full.slice(0, 3) : full;
   if (compact && !showLine && full.includes(sort) && !fields.includes(sort))
     fields[2] = sort;
   const years =
+    !study &&
     result.request.end_season &&
     result.request.end_season !== result.request.season;
   const list = useMemo(() => orderedGames(games, options), [games, options]);

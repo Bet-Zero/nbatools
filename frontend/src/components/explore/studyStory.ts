@@ -24,6 +24,14 @@ import { studyLabel } from "./studyCard";
 
 export type StudyStory = {
   heading: string;
+  gameSample?: {
+    stage: GameStage;
+    games: number;
+    attempts?: string;
+    dates?: string;
+    pool?: string;
+    slots?: number;
+  };
   identity?: StudyRow;
   displayName?: string;
   player?: number;

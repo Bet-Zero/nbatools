@@ -35,6 +35,7 @@ import ResultShell from "../results/primitives/ResultShell";
 import styles from "./Study.module.css";
 
 type Props = {
+  hideTable?: boolean;
   allRecords?: Support[];
   scrollOwner?: object;
   tableTools?: ReactNode;
@@ -181,6 +182,7 @@ function Evidence({
 
 export default function StudyAnswer({
   allRecords,
+  hideTable,
   result: r,
   scrollOwner,
   tableTools,
@@ -408,6 +410,8 @@ export default function StudyAnswer({
       )}
     </>
   );
+  const notes = <div className={styles.stack}>{definitions}</div>;
+  if (hideTable && tools) return tools(notes);
   return (
     <ResultShell>
       <section
@@ -745,7 +749,7 @@ export default function StudyAnswer({
           </nav>
         )}
         {tools ? (
-          tools(<div className={styles.stack}>{definitions}</div>)
+          tools(notes)
         ) : (
           <small>
             Through {r.cutoff} · {r.generation}

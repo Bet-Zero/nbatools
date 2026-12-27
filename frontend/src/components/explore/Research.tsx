@@ -1,3 +1,6 @@
+import { useLogPages } from "./useGameLogs";
+import { readAppearances, studyLog, studyClub } from "./studyGames";
+import StudyLog from "./StudyLog";
 import { shortDate } from "./gameScope";
 import { shootingRank } from "../../lib/shooting";
 import type { SearchStep } from "../../hooks/useSearch";
@@ -108,6 +111,10 @@ export default function Research({
       : focusIdentity;
   const overview = study ? studyIdentities(r, label) : undefined;
   const plan = "view" in answer ? planStudy(answer, overview) : undefined;
+  const games = "view" in answer ? studyLog(answer, plan?.story) : undefined;
+  const evidence = useLogPages(result, readAppearances, games);
+  const club = games ? studyClub(evidence.logs[games.label]?.games) : undefined;
+  const [showStats, toggleStats] = usePresentation(result, "studyLine", false);
   const split = "view" in answer ? undefined : scopedSplit(answer);
   const summary =
     study && !english
@@ -135,8 +142,9 @@ export default function Research({
   const nested =
     r.drill != null || (study && r.request.stages.at(-1)?.name !== r.view);
   const { prefs, accent } = useContext(Settings);
-  const team =
-    "view" in answer
+  const team = games
+    ? club?.team
+    : "view" in answer
       ? answer.group_count === 1
         ? (answer.rows[0]?.context?.team_abbr ?? answer.rows[0]?.labels?.team)
         : undefined
@@ -148,7 +156,7 @@ export default function Research({
   function tools(definition?: ReactNode) {
     return (
       <div className="researchTools">
-        <div className="explore">
+        <div className="explore" style={colors}>
           <button
             aria-expanded={panel === "counted"}
             onClick={() => show("counted")}
@@ -163,6 +171,9 @@ export default function Research({
             <Icon name="follow" size={16} /> Follow up
           </button>
         </div>
+        {panel === "counted" && plan?.story?.gameSample && definition && (
+          <p>{plan.standalone}</p>
+        )}
         {panel === "counted" &&
           (definition ||
             (!study && r.matchup && (
@@ -271,7 +282,7 @@ export default function Research({
             )))}
       </div>
       <div className="layout" style={colors}>
-        <div className="explore">
+        <div className="explore" style={colors}>
           <article
             className={
               "answerCard researchCard " + (split ? "splitCard " : "") + card
@@ -281,6 +292,7 @@ export default function Research({
               <StudyHeadline
                 result={answer}
                 plan={plan}
+                club={club}
                 wording={summary}
                 playerName={playerName}
                 style={card}
@@ -415,8 +427,20 @@ export default function Research({
           </article>
         </div>
         <div className="researchEvidence">
-          {study && (
-            <div className="explore studyHeading">
+          {games && (
+            <div className="explore" style={colors}>
+              <StudyLog
+                item={games}
+                source={evidence}
+                caption={plan?.standalone ?? summary}
+                open={showStats}
+                show={() => toggleStats(!showStats)}
+                refresh={refresh ?? (() => apply(r.request))}
+              />
+            </div>
+          )}
+          {study && (!games || showStats) && (
+            <div className="explore studyHeading" style={colors}>
               <h3>{plan?.story?.tableTitle ?? studyEvidenceTitle(r)}</h3>
               {table.headerTools}
               {r.stages.length > 1 && (
@@ -472,6 +496,7 @@ export default function Research({
           )}
           {study ? (
             <StudyAnswer
+              hideTable={!!games && !showStats}
               scrollOwner={result}
               result={r}
               allRecords={

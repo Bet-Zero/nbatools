@@ -402,6 +402,15 @@ export function sampleStory(
     .join(" · ");
   return {
     identity: row,
+    gameSample: {
+      stage: s,
+      games,
+      attempts,
+      dates: dates(row.values),
+      pool: pool?.label,
+      slots:
+        typeof row.values.slots === "number" ? row.values.slots : undefined,
+    },
     heading: order,
     ...line[0],
     line: line.length > 1 ? line : undefined,

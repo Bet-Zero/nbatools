@@ -103,7 +103,7 @@ export function conditionStat(t: Threshold) {
 
 // Only combine predicates within the same window. A last-N step is an
 // operation on the population built so far, not a movable description.
-function sampleParts(steps: Step[], r: GameResult) {
+export function sampleParts(steps: Step[], r: Pick<GameResult, "identities">) {
   const tags: string[] = [],
     details: string[] = [],
     stats: string[] = [];

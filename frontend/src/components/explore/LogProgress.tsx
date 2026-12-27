@@ -1,15 +1,14 @@
 import RetryButton from "../RetryButton";
-import type { GameLogs } from "./useGameLogs";
-import type { SampleRow } from "./logs";
+import type { LogTarget, useLogPages } from "./useGameLogs";
 
 // A single retry deadline and cancel action follow the sample across every view.
-export default function LogProgress({
+export default function LogProgress<I extends LogTarget>({
   source,
   item,
   refresh,
 }: {
-  source: GameLogs;
-  item: SampleRow;
+  source: ReturnType<typeof useLogPages<I, unknown>>;
+  item: I;
   refresh: () => void;
 }) {
   const key = item.key ?? item.label;
@@ -23,7 +22,7 @@ export default function LogProgress({
   const progress = log?.partial
     ? log.partial.length +
       " of " +
-      item.row.sample.performances +
+      ("total" in item ? item.total : item.row.sample.performances) +
       " games verified. "
     : "";
   if (log?.error || !source.pending.includes(key))

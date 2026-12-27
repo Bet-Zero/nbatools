@@ -19,11 +19,11 @@ export type Continuation = {
   changed?: boolean;
 };
 
-type Log = {
+type Log<T = Game> = {
   open?: boolean;
   view?: LogView;
-  games?: Game[];
-  partial?: Game[];
+  games?: T[];
+  partial?: T[];
   error?: string;
   retryAt?: number;
 };
@@ -54,11 +54,33 @@ export default function useGameLogs(
   initial?: SampleRow,
 ) {
   const read = useMemo(() => logReader(result), [result]);
-  const [logs, set] = usePresentation<Record<string, Log>>(
-    result,
-    "logs",
-    initialLog(initial),
-  );
+  return useLogPages(result, read, initial, columns, initialLog(initial));
+}
+
+export type LogTarget = { label: string; key?: string } & (
+  | { total: number }
+  | { row: { sample: { performances: number } } }
+);
+type Read<I, T> = (
+  item: I,
+  signal: AbortSignal,
+  prefix: T[] | undefined,
+  progress: (rows: T[]) => void,
+  target: () => number,
+) => Promise<T[]>;
+
+// Game and study drills have distinct validation and provenance. Their
+// pagination, cancellation, failure and resume rules must stay identical.
+export function useLogPages<I extends LogTarget, T>(
+  result: object,
+  read: Read<I, T>,
+  initial?: I,
+  columns?: string[],
+  seed: Record<string, Log<T>> = {},
+) {
+  const [logs, set] = usePresentation(result, "logs", seed);
+  const total = (item: I) =>
+    "total" in item ? item.total : item.row.sample.performances;
   const [pending, queue] = useState<string[]>([]);
   const requests = useRef(new Map<string, PendingLog>());
   const [stale, mark] = usePresentation(result, "staleLogs", false);
@@ -69,16 +91,16 @@ export default function useGameLogs(
       active.clear();
     };
   }, []);
-  function update(key: string, patch: Partial<Log>) {
+  function update(key: string, patch: Partial<Log<T>>) {
     set((old) => ({ ...old, [key]: { ...old[key], ...patch } }));
   }
-  function expand(item: SampleRow, open = true, background = false) {
+  function expand(item: I, open = true, background = false) {
     const key = item.key ?? item.label;
     if (!background) update(key, { open });
     if (open || background)
       void load(item, background ? Infinity : logPageSize);
   }
-  function load(item: SampleRow, target: number): Promise<boolean> {
+  function load(item: I, target: number): Promise<boolean> {
     const key = item.key ?? item.label;
     const log = logs[key];
     if (stale || (log?.retryAt ?? 0) > Date.now())
@@ -111,7 +133,7 @@ export default function useGameLogs(
         if (controller.signal.aborted) return false;
         update(
           key,
-          games.length === item.row.sample.performances
+          games.length === total(item)
             ? { games, partial: undefined }
             : { partial: games },
         );
@@ -160,13 +182,13 @@ export default function useGameLogs(
     const timer = setTimeout(showFirst, 0);
     return () => clearTimeout(timer);
   }, [key, result]);
-  function continuation(item: SampleRow): Continuation | undefined {
+  function continuation(item: I): Continuation | undefined {
     const key = item.key ?? item.label;
     const log = logs[key];
     const count = log?.partial?.length;
     if (!count || log.games || stale) return;
     return {
-      total: item.row.sample.performances,
+      total: total(item),
       loading: pending.includes(key),
       error: log.error,
       retryAt: log.retryAt,
@@ -190,7 +212,7 @@ export default function useGameLogs(
     expand,
     cancel,
     continuation,
-    preview: (item: SampleRow) => void load(item, logPageSize),
+    preview: (item: I) => void load(item, logPageSize),
     stale,
     view: (key: string, view: LogView) => update(key, { view }),
   };

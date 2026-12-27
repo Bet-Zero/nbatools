@@ -18,6 +18,8 @@ import {
 } from "./studyCard";
 import { sideLabel, subjectLabel, timing } from "./studyContext";
 import { type StudyStory } from "./studyStory";
+import StudyLine from "./StudyLine";
+import type { Subject } from "../../lib/artwork";
 import { HeroArt } from "./Art";
 import "./research.css";
 
@@ -38,8 +40,10 @@ function Story({
   playerName,
   question,
   result: r,
+  club,
 }: {
   story: StudyStory;
+  club?: Subject;
   style: string;
   playerName?: string;
   question: string;
@@ -57,6 +61,28 @@ function Story({
       "season" in stage ? [artSeason(stage)] : [],
     ),
   );
+  if (who && story.gameSample) {
+    return (
+      <>
+        <StudyLine
+          who={who}
+          style={style}
+          story={story}
+          sample={story.gameSample}
+          art={{
+            person: typeof player === "number" ? player : null,
+            season: artSeason(story.gameSample.stage),
+            ...club,
+          }}
+        />
+        {warnings(r.notes).map((n) => (
+          <p className="note" key={n}>
+            {n}
+          </p>
+        ))}
+      </>
+    );
+  }
   return (
     <>
       <div className="hero researchHero story">
@@ -152,18 +178,21 @@ export default function StudyHeadline({
   playerName,
   style = "Classic",
   plan = planStudy(r),
+  club: sampleClub,
 }: {
   result: StudyResult;
   wording: string;
   playerName?: string;
   style?: string;
   plan?: ReturnType<typeof planStudy>;
+  club?: Subject;
 }) {
   const { story } = plan;
   if (story)
     return (
       <Story
         story={story}
+        club={sampleClub}
         style={style}
         result={r}
         playerName={playerName}

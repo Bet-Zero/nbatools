@@ -203,8 +203,12 @@ it.each(["Classic", "Comparison", "Context", "Minimal"])(
     );
     for (const card of [container, copyCard(container)]) {
       expect(card).toHaveTextContent(
-        /First 10 games.*Rae Hill.*27\.7 PPG.*Oct 22.*Nov 11.*2025-26/,
+        /Rae Hill.*First 10 games.*27\.7 PPG.*2025–26.*Oct 22.*Nov 11/,
       );
+      if (style === "Classic")
+        expect(card).toHaveTextContent(
+          "Rae Hill averaged 27.7 PPG in his first 10 games of the 2025–26 regular season.",
+        );
       expect(card).not.toHaveTextContent(/positions|stretches|1 player/i);
     }
     const data = evidence(r, undefined, plan);

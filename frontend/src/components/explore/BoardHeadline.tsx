@@ -1,3 +1,4 @@
+import SingleHero from "./SingleHero";
 import { featured, planBoard } from "./presentation";
 import { shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
@@ -131,98 +132,105 @@ export function BoardHeadline({
   }
   return (
     <>
-      <div
-        className={
-          "hero boardHero" +
-          (solo ? " singleHero" : "") +
-          (duel ? " paired" : "") +
-          (stacked || (ranked && shown.length > 1) ? " stacked" : "")
-        }
-      >
-        {shown.length === 1 &&
-          q.subject === "team" &&
-          lead.team_abbrs?.length === 1 && (
-            <div className="matchArt singleClub" aria-hidden="true">
-              <Art {...rowArt(lead, q)} />
-            </div>
+      {solo ? (
+        <SingleHero
+          who={name(lead)}
+          art={rowArt(lead, q)}
+          tag={solo.condition}
+          readings={columns.map((c) => ({
+            unit:
+              ["games", "count"].includes(q.calculation) &&
+              lead.sample.performances === 1 &&
+              c.title === "games"
+                ? "game"
+                : c.title,
+            value: cardValue(lead, c),
+            missing: c.get(lead) == null,
+          }))}
+          basis={(columns.length === 1 && solo.shots) || bases(lead)}
+        />
+      ) : (
+        <div
+          className={
+            "hero boardHero" +
+            (duel ? " paired" : "") +
+            (stacked || (ranked && shown.length > 1) ? " stacked" : "")
+          }
+        >
+          {shown.length === 1 &&
+            q.subject === "team" &&
+            lead.team_abbrs?.length === 1 && (
+              <div className="matchArt singleClub" aria-hidden="true">
+                <Art {...rowArt(lead, q)} />
+              </div>
+            )}
+          {shown.length === 1 && (
+            <HeroArt {...rowArt(lead, q)} name={name(lead)} />
           )}
-        {shown.length === 1 && (
-          <HeroArt {...rowArt(lead, q)} name={name(lead)} />
-        )}
-        {(ranked || !!missing?.length) && !solo && <h4>{title}</h4>}
-        {duel && (
-          <span className="versus" aria-hidden="true">
-            VS
-          </span>
-        )}
-        {shown.map((r, i) => {
-          const club = r.team_abbrs?.length === 1 ? r.team_abbrs[0] : undefined;
-          const v = primary.get(r);
-          const basis = bases(r);
-          const showMeasure = !line || ranked || columns.length === 1;
-          const codes = r.team_abbrs?.join("/");
-          return (
-            <div
-              className="cardSubject"
-              key={id(r)}
-              style={
-                {
-                  "--person": accent(club, i === 1 && !!teammate),
-                } as CSSProperties
-              }
-            >
-              {multiple && (
-                <div className="matchArt" aria-hidden="true">
-                  {q.subject === "team" ? (
-                    <Art {...rowArt(r, q)} />
-                  ) : (
-                    <HeroArt
-                      {...rowArt(r, q)}
-                      name={name(r)}
-                      alternate={teammate && i === 1}
-                    />
-                  )}
-                </div>
-              )}
-              <div className="matchIdentity">
-                <h2>
-                  {!multiple &&
-                    (q.subject !== "team" || (solo && !!club)) &&
-                    (!solo || !!club) && (
+          {(ranked || !!missing?.length) && <h4>{title}</h4>}
+          {duel && (
+            <span className="versus" aria-hidden="true">
+              VS
+            </span>
+          )}
+          {shown.map((r, i) => {
+            const club =
+              r.team_abbrs?.length === 1 ? r.team_abbrs[0] : undefined;
+            const v = primary.get(r);
+            const basis = bases(r);
+            const showMeasure = !line || ranked || columns.length === 1;
+            const codes = r.team_abbrs?.join("/");
+            return (
+              <div
+                className="cardSubject"
+                key={id(r)}
+                style={
+                  {
+                    "--person": accent(club, i === 1 && !!teammate),
+                  } as CSSProperties
+                }
+              >
+                {multiple && (
+                  <div className="matchArt" aria-hidden="true">
+                    {q.subject === "team" ? (
+                      <Art {...rowArt(r, q)} />
+                    ) : (
+                      <HeroArt
+                        {...rowArt(r, q)}
+                        name={name(r)}
+                        alternate={teammate && i === 1}
+                      />
+                    )}
+                  </div>
+                )}
+                <div className="matchIdentity">
+                  <h2>
+                    {!multiple && q.subject !== "team" && (
                       <Art {...rowArt(r, q)} label={codes} />
                     )}
-                  {name(r)}
-                </h2>
-                {multiple && (
-                  <small>
-                    {codes && q.subject !== "team" && codes + " · "}
-                    <span>
-                      {q.analysis
-                        ? plural(r.sample.performances, "game")
-                        : amount(r.sample.performances) + " GP"}
-                    </span>
-                  </small>
-                )}
-              </div>
-              {opponent && !solo && <h4>Against {opponent}</h4>}
-              {solo?.condition && <h4>{solo.condition}</h4>}
-              {showMeasure && (
-                <div className="heroValue">
-                  <strong className={v == null ? "wordValue" : undefined}>
-                    {cardValue(r, primary)}
-                  </strong>{" "}
-                  <span>
-                    {solo &&
-                    ["games", "count"].includes(q.calculation) &&
-                    r.sample.performances === 1 &&
-                    primary.title === "games"
-                      ? "game"
-                      : primary.title}
-                  </span>
+                    {name(r)}
+                  </h2>
+                  {multiple && (
+                    <small>
+                      {codes && q.subject !== "team" && codes + " · "}
+                      <span>
+                        {q.analysis
+                          ? plural(r.sample.performances, "game")
+                          : amount(r.sample.performances) + " GP"}
+                      </span>
+                    </small>
+                  )}
                 </div>
-              )}
-              {!solo &&
-                (!multiple ||
+                {opponent && <h4>Against {opponent}</h4>}
+                {showMeasure && (
+                  <div className="heroValue">
+                    <strong className={v == null ? "wordValue" : undefined}>
+                      {cardValue(r, primary)}
+                    </strong>{" "}
+                    <span>{primary.title}</span>
+                  </div>
+                )}
+                {(!multiple ||
                   q.calculation === "record" ||
                   style === "Context") && (
                   <small className="sampleBasis">
@@ -244,71 +252,69 @@ export function BoardHeadline({
                         : ""}
                   </small>
                 )}
-              {r.evidence?.eligibility_complete &&
-                r.missing?.some(
-                  (k) =>
-                    (k === "total_minutes" || k === "avg_minutes") &&
-                    sample?.support.has(k),
-                ) && <small>Minutes cutoff met · Exact time unavailable</small>}
-              {line && columns.length > 1 && (
-                <div className="multi singleStats" data-size={columns.length}>
-                  {columns.slice(ranked ? 1 : 0).map((c) => (
-                    <b key={c.key}>
-                      <span>{cardValue(r, c)}</span> {c.title}
-                    </b>
-                  ))}
-                </div>
-              )}
-              {scaled && v != null && (
-                <span className="barTrack">
-                  <span
-                    style={{
-                      marginLeft:
-                        (100 * (Math.min(0, v) - low)) / (high - low) + "%",
-                      width: (100 * Math.abs(v)) / (high - low) + "%",
-                    }}
-                  />
-                  {low < 0 && high > 0 && (
-                    <i style={{ left: (-100 * low) / (high - low) + "%" }} />
+                {r.evidence?.eligibility_complete &&
+                  r.missing?.some(
+                    (k) =>
+                      (k === "total_minutes" || k === "avg_minutes") &&
+                      sample?.support.has(k),
+                  ) && (
+                    <small>Minutes cutoff met · Exact time unavailable</small>
                   )}
-                </span>
-              )}
-              {basis && (
-                <small className="shotBasis">
-                  {(columns.length === 1 && solo?.shots) || basis}
-                </small>
-              )}
-              {!solo &&
-                style === "Context" &&
-                r.sample.start_date &&
-                r.sample.end_date && (
-                  <small>
-                    {r.sample.start_date} – {r.sample.end_date}
-                  </small>
+                {line && columns.length > 1 && (
+                  <div className="multi singleStats" data-size={columns.length}>
+                    {columns.slice(ranked ? 1 : 0).map((c) => (
+                      <b key={c.key}>
+                        <span>{cardValue(r, c)}</span> {c.title}
+                      </b>
+                    ))}
+                  </div>
                 )}
-            </div>
-          );
-        })}
-        {scaled && (
-          <small className="scale">
-            {primary.title === "W–L" ? "Win %" : primary.title} · Common scale{" "}
-            {scaleLabel(low)} to {scaleLabel(high)}
-          </small>
-        )}
-        {ranked && (lead.tied ?? 0) > 1 && (
-          <small className="scale">
-            {lead.tied} tied for first
-            {lead.tied! > shown.length
-              ? " · See table for all displayed leaders"
-              : ""}
-          </small>
-        )}
-        {!ranked && shown.length < total && (
-          <small>
-            First {shown.length} of {total} · See the full comparison below.
-          </small>
-        )}
-      </div>
+                {scaled && v != null && (
+                  <span className="barTrack">
+                    <span
+                      style={{
+                        marginLeft:
+                          (100 * (Math.min(0, v) - low)) / (high - low) + "%",
+                        width: (100 * Math.abs(v)) / (high - low) + "%",
+                      }}
+                    />
+                    {low < 0 && high > 0 && (
+                      <i style={{ left: (-100 * low) / (high - low) + "%" }} />
+                    )}
+                  </span>
+                )}
+                {basis && <small className="shotBasis">{basis}</small>}
+                {style === "Context" &&
+                  r.sample.start_date &&
+                  r.sample.end_date && (
+                    <small>
+                      {r.sample.start_date} – {r.sample.end_date}
+                    </small>
+                  )}
+              </div>
+            );
+          })}
+          {scaled && (
+            <small className="scale">
+              {primary.title === "W–L" ? "Win %" : primary.title} · Common scale{" "}
+              {scaleLabel(low)} to {scaleLabel(high)}
+            </small>
+          )}
+          {ranked && (lead.tied ?? 0) > 1 && (
+            <small className="scale">
+              {lead.tied} tied for first
+              {lead.tied! > shown.length
+                ? " · See table for all displayed leaders"
+                : ""}
+            </small>
+          )}
+          {!ranked && shown.length < total && (
+            <small>
+              First {shown.length} of {total} · See the full comparison below.
+            </small>
+          )}
+        </div>
+      )}
       {missing?.length ? (
         <p>
           No qualifying sample for {missing.join(", ")}.{" "}
@@ -329,7 +335,14 @@ export function BoardHeadline({
             </p>
           )}
           {!tell && solo.context && (
-            <p className="matchScope">{solo.context}</p>
+            <p className="matchScope">
+              {solo.context.split(" · ").map((part, i) => (
+                <span className="scopePart" key={i}>
+                  {i ? " · " : ""}
+                  {part}
+                </span>
+              ))}
+            </p>
           )}
           {(solo.extra || solo.fallback) && (
             <p className="note">{solo.fallback || solo.extra}</p>

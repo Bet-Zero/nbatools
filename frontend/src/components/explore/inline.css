@@ -1134,7 +1134,7 @@
   padding-block: 0;
   margin-block: 6px;
 }
-.researchCard.Context .cardSubject {
+.researchCard.Context :not(.singleHero) > .cardSubject {
   padding: 9px;
   border-radius: 12px;
   background: var(--bg-page);

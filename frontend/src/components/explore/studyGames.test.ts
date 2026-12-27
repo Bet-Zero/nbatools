@@ -1,0 +1,130 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { readAppearances, studyClub, type StudyTarget } from "./studyGames";
+import type { Game } from "../../api/search";
+import type { StudyResult } from "../../api/study";
+import { runSearch } from "../../api/client";
+
+vi.mock("../../api/client", () => ({ runSearch: vi.fn() }));
+const subject = 29;
+const stage = {
+  kind: "games" as const,
+  season: "2025-26",
+  name: "start",
+  season_type: "Regular Season" as const,
+  measures: ["avg_pts"],
+  player_ids: [subject],
+};
+const parent = {
+  view: "start",
+  generation: "charts",
+  definition_version: "2",
+  cutoff: "2026-04-12",
+  group_count: 1,
+  complete: true,
+  membership_complete: true,
+  request: { version: "2", stages: [stage] },
+  rows: [
+    {
+      keys: { player: subject },
+      values: {
+        games: 2,
+        first_date: "2026-03-02",
+        last_date: "2026-04-02",
+        avg_pts: 19.25,
+      },
+    },
+  ],
+} as unknown as StudyResult;
+const item: StudyTarget = {
+  id: subject,
+  label: "Rae",
+  total: 2,
+  result: parent,
+  subject: "player",
+  stage,
+  fields: ["pts"],
+};
+function appearance(i: number) {
+  const game: Game = {
+    game_id: String(i),
+    opponent_team_id: 1610612753,
+    opponent_team_abbr: "ORL",
+    wl: "W",
+    venue: "home",
+    pts: 24,
+    reb: 4,
+    ast: 2,
+    player_id: subject,
+    team_id: 1610612754,
+    team_abbr: "IND",
+    game_date: i === 1 ? "2026-04-02" : "2026-03-02",
+    stats: { season: "2025-26" },
+  };
+  return { game, stage: stage.name };
+}
+function reply(offset: number, game = appearance(offset + 1)) {
+  return {
+    ...parent,
+    drill: 0,
+    offset,
+    has_more: !offset,
+    support: { count: 2, records: [game], links: [], linked_groups: 0 },
+  };
+}
+const load = (prefix: ReturnType<typeof appearance>[] = []) =>
+  readAppearances(
+    item,
+    new AbortController().signal,
+    prefix,
+    () => {},
+    () => 2,
+  );
+
+afterEach(() => vi.resetAllMocks());
+it("uses only the remaining appearance and carries game evidence into box navigation", async () => {
+  const next = reply(1);
+  vi.mocked(runSearch).mockResolvedValueOnce(next);
+  const rows = await load([appearance(1)]);
+  expect(runSearch).toHaveBeenCalledTimes(1);
+  expect(runSearch).toHaveBeenCalledWith(
+    expect.objectContaining({
+      generation: parent.generation,
+      request: parent.request,
+      drill: 0,
+      view: "start",
+      offset: 1,
+    }),
+    expect.any(AbortSignal),
+  );
+  expect(rows[1].game).toBe(next.support.records[0].game);
+  expect(studyClub(rows)).toEqual({ team: "IND", teamId: 1610612754 });
+  rows[0].game.team_abbr = "BOS";
+  expect(studyClub(rows)).toBeUndefined();
+  rows[0].game.team_id = 1610612738;
+  expect(studyClub(rows)).toBeUndefined();
+});
+it.each([
+  "player",
+  "date",
+  "duplicate",
+  "season",
+  "stage",
+  "generation",
+  "count",
+  "membership",
+])("rejects a changed %s before a study page can be shown", async (kind) => {
+  const screen = reply(1);
+  const row = screen.support.records[0];
+  if (kind === "player") row.game.player_id = 35;
+  if (kind === "date") row.game.game_date = "2026-04-04";
+  if (kind === "duplicate") row.game.game_id = "1";
+  if (kind === "season") row.game.stats!.season = "2024-25";
+  if (kind === "stage") row.stage = "ratings";
+  if (kind === "generation") screen.generation = "new";
+  if (kind === "count") screen.support.count = 3;
+  if (kind === "membership") screen.membership_complete = false;
+  vi.mocked(runSearch).mockResolvedValueOnce(screen);
+  await expect(load([appearance(1)])).rejects.toMatchObject({
+    code: "generation_changed",
+  });
+});
