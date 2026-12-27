@@ -329,10 +329,23 @@
   border-radius: 0 0 9px 9px;
 }
 :global(.researchEvidence) .answer .player {
+  position: relative;
+  width: 100%;
   font-weight: 520;
   text-decoration: none;
   min-height: 44px;
-  padding-inline: 0;
+  padding-inline: 0 14px;
+}
+:global(.researchEvidence) .answer .player::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 3px);
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border: solid var(--accent);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
 }
 :global(.researchEvidence) .answer .player:is(:hover, :focus-visible) {
   color: var(--accent);

@@ -12,8 +12,12 @@ import {
   dimensionLabel,
   opponentTable,
 } from "../../explore/groupFinding";
+import { shortDate } from "../../explore/gameScope";
+import SingleHero from "../../explore/SingleHero";
 import PeriodHeadline from "../../explore/PeriodHeadline";
 import { periodSample } from "../../explore/singleSample";
+import { findingStory } from "../../explore/findingStory";
+import { keepUnits } from "../../explore/lineStory";
 import { planGame, featured } from "../../explore/presentation";
 import { requestedColumns } from "../../explore/boardColumns";
 import catalog from "../../../api/statLines.json";
@@ -73,11 +77,11 @@ function datedSpan({ start_date: a, end_date: b }: Sample) {
   if (!a || !b) return null;
   return (
     <>
-      <time>{a}</time>
+      <time dateTime={a}>{shortDate(a)}</time>
       {a !== b && (
         <>
           {" "}
-          to <time>{b}</time>
+          to <time dateTime={b}>{shortDate(b)}</time>
         </>
       )}
     </>
@@ -594,7 +598,20 @@ export default function GameAnswer({
   const opponents = tools && opponentTable(result);
   const group = groupColumn(request, !!opponents);
   function rowLabel(row: ResultRow) {
-    if (opponents) return dimensionLabel(result, row);
+    if (
+      opponents ||
+      (tools &&
+        !request.rank &&
+        by.length === 2 &&
+        by[0] === (subject ?? "player") &&
+        (by[1] === "month" || by[1] === "season") &&
+        (subject === "team"
+          ? request.team_ids?.length === 1 &&
+            request.team_ids[0] === row.team_id
+          : request.player_ids?.length === 1 &&
+            request.player_ids[0] === row.player_id))
+    )
+      return dimensionLabel(result, row);
     const label = identity(row, result),
       date = row.sample.start_date;
     if (
@@ -1215,16 +1232,9 @@ function GameFinding({
         <div className={"periodValues " + plan.kind}>
           {plan.points.map(({ row, label }, i) => (
             <div key={i}>
-              <span>{label}</span>{" "}
-              <b>
-                {r.request.metric === "pts" &&
-                r.request.calculation === "average" &&
-                typeof row.value === "number"
-                  ? row.value.toFixed(1)
-                  : valueText(r, row)}
-              </b>
+              <span>{label}</span> <b>{valueText(r, row)}</b>
               <small>
-                {plan.kind === "breakdown" && rowNoun(r, row.sample) === "game"
+                {rowNoun(r, row.sample) === "game"
                   ? amount(row.sample.performances) + " GP"
                   : plural(row.sample.performances, rowNoun(r, row.sample))}
               </small>
@@ -1280,6 +1290,8 @@ export function GameHeadline({
     first = r.rows[0];
   const partial = (r.display_complete ?? r.complete) === false;
   const finding = planGame(r);
+  const story =
+    style === "Classic" && finding ? findingStory(r, finding) : undefined;
   const cutoff = partial && cutoffNote(r);
   const peers = q.analysis?.within ?? [];
   const within = peers.length && r.drill == null && !!q.rank;
@@ -1351,9 +1363,40 @@ export function GameHeadline({
     lead &&
     (shooting?.inputs(lead).basis ??
       lead.rate_inputs?.[primary.key as ColumnId]?.map(amount).join("/"));
-  const answer = periodSample(r) ? (
-    <PeriodHeadline result={r} style={style} />
+  const game =
+    !partial &&
+    finding?.kind === "game" &&
+    placement(r, first).tied === 1 &&
+    finding.games[0];
+  const scopeNote = story ? (
+    <>
+      <p className="matchSummary">{keepUnits(story.sentence)}</p>
+      {story.scope && <p className="note">{keepUnits(story.scope)}</p>}
+    </>
   ) : (
+    <p>{keepUnits(finding?.scope ?? scope)}</p>
+  );
+  const header =
+    game && game.subject && finding?.kind === "game" ? (
+      <SingleHero
+        who={game.subject}
+        art={rowArt(game.row, q)}
+        tag={finding.heading}
+        readings={[{ value: valueText(r, game.row), unit: displayUnit(r) }]}
+        basis={
+          story
+            ? undefined
+            : [
+                shortDate(dateRange(game.row.sample)),
+                game.opponent && "vs " + game.opponent,
+                game.result === "W" ? "Win" : game.result === "L" ? "Loss" : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")
+        }
+      />
+    ) : undefined;
+  const answer = (
     <>
       <div className="hero researchHero">
         {highlighted && (
@@ -1506,16 +1549,25 @@ export function GameHeadline({
           <p className="note">{ranking.scope}</p>
         </>
       ) : (
-        <p>{finding?.scope ?? scope}</p>
+        scopeNote
       )}
     </>
   );
   return (
     <>
-      {answer}
+      {periodSample(r) ? (
+        <PeriodHeadline result={r} style={style} />
+      ) : header ? (
+        <>
+          {header}
+          {scopeNote}
+        </>
+      ) : (
+        answer
+      )}
       {cutoff && <p>{cutoff}</p>}
       {r.possible_entrants?.length ? (
-        <p className={cutoff ? "note" : undefined}>
+        <p className="note">
           Possible additions include{" "}
           {new Intl.ListFormat("en").format(r.possible_entrants)}.
         </p>

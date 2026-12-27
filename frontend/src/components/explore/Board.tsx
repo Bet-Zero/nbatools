@@ -111,7 +111,7 @@ export default function Board({
     <RetryButton until={retryAt} label="Resume" onClick={() => more()} />
   );
   const q = data.request;
-  const [selected, inspect] = useState<SampleRow>();
+  const [selected, inspect] = useState<SampleRow & { openGames?: boolean }>();
   const [sort, order] = usePresentation(result, "sort", ""),
     [asc, direction] = usePresentation(result, "asc", false);
   const [find, filter] = usePresentation(result, "find", ""),
@@ -184,10 +184,14 @@ export default function Board({
         : cols.map((c) => c.metric),
     single ? pool[0] : undefined,
   );
-  function show(item: SampleRow, button?: HTMLButtonElement) {
+  function show(
+    item: SampleRow,
+    button?: HTMLButtonElement,
+    openGames = false,
+  ) {
     if (button) trigger.current = button;
     history.pushState({ ...history.state, nbaPerson: true }, "");
-    inspect(item);
+    inspect(openGames ? { ...item, openGames } : item);
     if (!single) gameSource.preview(item);
   }
   const total =
@@ -601,7 +605,9 @@ export default function Board({
                               .map((t) => t[0])
                               .slice(0, 2)
                               .join("")
-                          : r.team_abbrs?.join("/") || "";
+                          : (r.team_abbrs?.length ?? 0) > 2
+                            ? r.team_abbrs!.length + " teams"
+                            : r.team_abbrs?.join("/") || "";
                       return (
                         <tr
                           key={item.drill}
@@ -656,7 +662,30 @@ export default function Board({
                               )}
                             </button>
                           </th>
-                          {separateGP && <td>{r.sample.performances}</td>}
+                          {separateGP && (
+                            <td>
+                              {r.sample.performances ? (
+                                <button
+                                  className="openGames"
+                                  type="button"
+                                  aria-label={
+                                    "Game log for " +
+                                    item.label +
+                                    ", " +
+                                    plural(r.sample.performances, "game")
+                                  }
+                                  onClick={(e) =>
+                                    show(item, e.currentTarget, true)
+                                  }
+                                >
+                                  {r.sample.performances}
+                                  <Icon name="forward" size={12} />
+                                </button>
+                              ) : (
+                                0
+                              )}
+                            </td>
+                          )}
                           {cols.map((k, j) => (
                             <td
                               key={k.key}
@@ -862,6 +891,7 @@ export default function Board({
             <Person
               item={selected}
               startStats={single}
+              startGames={selected.openGames}
               cols={cols}
               close={close}
               peers={sorted}

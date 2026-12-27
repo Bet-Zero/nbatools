@@ -49,6 +49,7 @@ type Props = {
   refresh: () => void;
   wording: string;
   startStats?: boolean;
+  startGames?: boolean;
   source: ReturnType<typeof useGameLogs>;
 };
 export default function Person({
@@ -67,12 +68,15 @@ export default function Person({
   wording,
   source,
   startStats,
+  startGames,
 }: Props) {
   const { row, result, label } = item;
   const logKey = item.key ?? label;
   const q = result.request;
   const [full, expand] = useState(false),
-    [view, change] = useState(startStats ? "Stats" : "Overview");
+    [view, change] = useState(
+      startStats ? "Stats" : startGames ? "Game log" : "Overview",
+    );
   const [peer, compare] = useState<number>();
   const others = peers.filter((x) => x.drill !== item.drill);
   const other = (others.find((x) => x.drill === peer) ?? others[0])?.row;

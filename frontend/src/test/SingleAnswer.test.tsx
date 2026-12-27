@@ -144,11 +144,22 @@ function open(r: GameResult, holdPage?: Promise<void>, sampleGames = games) {
 }
 // Each case represents a fresh search session, beyond the previous query window.
 let at = performance.now();
+const methods = HTMLDialogElement.prototype;
+const show = methods.showModal,
+  close = methods.close;
 beforeEach(() => {
+  methods.showModal = function () {
+    this.open = true;
+  };
+  methods.close = function () {
+    this.open = false;
+  };
   at += 61000;
   vi.spyOn(performance, "now").mockReturnValue(at);
 });
 afterEach(() => {
+  methods.showModal = show;
+  methods.close = close;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   clearGameLogs();
@@ -206,40 +217,26 @@ it.each(["games", "average", "count", "rate"] as const)(
 
 it("opens a full line from the list before paging and never invents a percentage", async () => {
   const result = answer("games");
-  const methods = HTMLDialogElement.prototype;
-  const show = methods.showModal,
-    close = methods.close;
-  methods.showModal = function () {
-    this.open = true;
-  };
-  methods.close = function () {
-    this.open = false;
-  };
-  try {
-    const { ui, sent } = open(result);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Full stat line" }),
-    );
-    const stats = ui.container.querySelector(".profileStats");
-    expect(stats).toHaveTextContent("Traditional");
-    expect(stats).toHaveTextContent("SPG1.2");
-    expect(stats).toHaveTextContent("FGM/G6.0");
-    expect(supportingAverage(result.rows[0], "fg_pct")).toBeUndefined();
-    expect(
-      supportingAverage({ ...result.rows[0], line: { stl: null } }, "stl"),
-    ).toBeNull();
-    expect(sent).toHaveLength(1);
-    expect(
-      gameCell(
-        { ...games[0], stats: { minutes: 0, appearance_seconds: 1 } },
-        "minutes",
-      ),
-    ).toBe("0.01667");
-    ui.unmount();
-  } finally {
-    methods.showModal = show;
-    methods.close = close;
-  }
+  const { ui, sent } = open(result);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Full stat line" }),
+  );
+  const stats = ui.container.querySelector(".profileStats");
+  expect(stats).toHaveTextContent("Traditional");
+  expect(stats).toHaveTextContent("SPG1.2");
+  expect(stats).toHaveTextContent("FGM/G6.0");
+  expect(supportingAverage(result.rows[0], "fg_pct")).toBeUndefined();
+  expect(
+    supportingAverage({ ...result.rows[0], line: { stl: null } }, "stl"),
+  ).toBeNull();
+  expect(sent).toHaveLength(1);
+  expect(
+    gameCell(
+      { ...games[0], stats: { minutes: 0, appearance_seconds: 1 } },
+      "minutes",
+    ),
+  ).toBe("0.01667");
+  ui.unmount();
 });
 it.each([
   "subject",
@@ -343,31 +340,17 @@ it.each(["venue", "sort"])(
 it.each(["games", "count"] as const)(
   "honours selected game log columns on a %s answer without an aggregate stat line",
   async (mode) => {
-    const proto = HTMLDialogElement.prototype;
-    const openDialog = proto.showModal,
-      closeDialog = proto.close;
-    proto.showModal = function () {
-      this.open = true;
-    };
-    proto.close = function () {
-      this.open = false;
-    };
-    try {
-      const { ui, sent } = open(answer(mode));
-      await screen.findByText("5 of 6 games");
-      const calls = sent.length;
-      fireEvent.click(screen.getByRole("button", { name: "More options" }));
-      fireEvent.click(screen.getByText(/Table columns/));
-      fireEvent.click(screen.getByRole("button", { name: "Shooting" }));
-      expect(ui.container.querySelector(".log thead")).toHaveTextContent(
-        /FGM.*FGA.*FG%.*3PM/,
-      );
-      expect(sent).toHaveLength(calls);
-      ui.unmount();
-    } finally {
-      proto.showModal = openDialog;
-      proto.close = closeDialog;
-    }
+    const { ui, sent } = open(answer(mode));
+    await screen.findByText("5 of 6 games");
+    const calls = sent.length;
+    fireEvent.click(screen.getByRole("button", { name: "More options" }));
+    fireEvent.click(screen.getByText(/Table columns/));
+    fireEvent.click(screen.getByRole("button", { name: "Shooting" }));
+    expect(ui.container.querySelector(".log thead")).toHaveTextContent(
+      /FGM.*FGA.*FG%.*3PM/,
+    );
+    expect(sent).toHaveLength(calls);
+    ui.unmount();
   },
 );
 
@@ -432,4 +415,32 @@ it("answers a period count with the actual threshold, and rejects a drill for an
     /Sam Wing scored at least 10 points in the third quarter of 6 games/,
   );
   expect(logIds()).toHaveLength(0);
+});
+
+it("keeps a ranked player's games one key away and restores the GP trigger", async () => {
+  const r = answer("average");
+  r.request = {
+    ...r.request,
+    player_ids: undefined,
+    steps: [],
+    rank: "desc",
+    limit: 1,
+    include_ties: true,
+  };
+  r.rows[0].rank = 1;
+  const { sent, logIds } = open(r);
+  const trigger = await screen.findByRole(
+    "button",
+    { name: /Game log for Sam Wing, 6 games/ },
+    { timeout: 5000 },
+  );
+  expect(sent.filter((p) => p.drill != null)).toHaveLength(0);
+  trigger.focus();
+  fireEvent.click(trigger);
+  await waitFor(() =>
+    expect(logIds()).toEqual(games.slice(0, 5).map((g) => g.game_id)),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Back to results" }));
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(sent.filter((p) => p.drill != null)).toHaveLength(1);
 });

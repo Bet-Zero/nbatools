@@ -456,3 +456,48 @@
 .periodDetails .profileNumbers > div {
   overflow-wrap: anywhere;
 }
+
+.contextLog > button {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  align-items: center;
+  min-height: 48px;
+  margin: 2px 0 10px;
+  text-align: left;
+  font-size: 0.9rem;
+}
+.contextLog > button > span:first-child {
+  flex: 1;
+}
+.contextLog > button > span + span {
+  text-align: right;
+}
+.contextLog > button :is(b, svg) {
+  color: var(--ink);
+}
+.contextLog > button small {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.researchHero .periodValues.calendar > div {
+  column-gap: 0.42rem;
+}
+.researchHero .periodValues.calendar span {
+  min-width: 4.7rem;
+}
+.researchHero .periodValues > div > small {
+  white-space: nowrap;
+}
+@container research (min-width: 14.01rem) {
+  .researchCard .researchHero:has(> .portrait) > .portrait {
+    width: 50%;
+    max-width: 50%;
+    right: -5%;
+  }
+  .researchCard .researchHero:has(> .portrait) > .teamWatermark {
+    opacity: 0.15;
+  }
+}

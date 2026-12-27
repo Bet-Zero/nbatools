@@ -57,6 +57,16 @@ export function conditionStat(t: Threshold) {
         ? n + "%"
         : pct.format(n);
   const { min_value: lo, max_value: hi } = t;
+  if (
+    (t.stat === "triple_double" || t.stat === "double_double") &&
+    lo === 1 &&
+    !t.strict_min &&
+    hi == null &&
+    (!t.owner || t.owner === "subject")
+  ) {
+    const tag = compactStat[t.stat];
+    return { words: "a " + tag, tag };
+  }
   const exact = lo != null && lo === hi && !t.strict_min && !t.strict_max;
   const lower = lo == null ? "" : show(lo),
     upper = hi == null ? "" : show(hi);

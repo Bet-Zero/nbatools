@@ -263,7 +263,7 @@ it("keeps the count unit, streak length and actual dates separate from activity 
   };
   rerender(<GameHeadline result={streak} />);
   expect(container).toHaveTextContent(
-    /Longest streak.*3 games.*2025-11-01 to 2025-12-30.*Assists ≥ 7/,
+    /Longest streak.*3 games.*Nov 1, 2025 to Dec 30, 2025.*3 straight games with at least 7 assists/,
   );
   expect(container).not.toHaveTextContent(/current|active/i);
   rerender(
@@ -391,14 +391,11 @@ it("counts every streak and names only the latest verifiable dates, including in
   };
   const { container, rerender } = render(<GameHeadline result={r} />);
   expect(container).toHaveTextContent(
-    /2 streaks.*Latest · 3 games.*2025-12-01 to 2025-12-09.*Rebounds ≥ 10.*Min. 2 games/,
+    /2 streaks.*Latest · 3 games.*Dec 1, 2025 to Dec 9, 2025.*at least 2 straight games with at least 10 rebounds/,
   );
   expect(container).not.toHaveTextContent(/active|current|longest|groups/i);
   expect(
-    Array.from(
-      copyCard(container).querySelectorAll("time"),
-      (t) => t.textContent,
-    ),
+    Array.from(copyCard(container).querySelectorAll("time"), (t) => t.dateTime),
   ).toEqual(["2025-12-01", "2025-12-09"]);
   expect(exportEvidence(r).grid.rows[0][0]).toMatch(/2025-11-01 to 2025-11-09/);
   rerender(<GameHeadline result={{ ...r, has_more: true, group_count: 12 }} />);
@@ -521,7 +518,7 @@ it("shows the best or worst returned performance and game outcome, keeping cutof
   };
   const { container } = render(<GameHeadline result={r} />);
   expect(container).toHaveTextContent(
-    /Lowest single game.*1 AST.*First.*2025-11-01 vs BOS · Loss.*Through rank 3 including ties/,
+    /First.*Lowest single game.*1 AST.*First had 1 assist in a loss against BOS on Nov 1, 2025.*Through rank 3 including ties/,
   );
   expect(container).not.toHaveTextContent(/tied for first|2 tied/);
   expect(exportEvidence(r).grid.columns[1].name).toBe("Game");
@@ -604,7 +601,7 @@ it("identifies both clubs for one combined score, with no implied winner", () =>
   const { container } = render(<GameHeadline result={r} />);
   for (const card of [container, copyCard(container)]) {
     expect(card).toHaveTextContent(
-      /Highest single game.*287 COMBINED PTS.*DET vs UTA.*2025-11-01/,
+      /DET vs UTA.*Highest single game.*287 COMBINED PTS.*DET and UTA combined for 287 points on Nov 1, 2025/,
     );
     expect(card).not.toHaveTextContent(/Win|Loss|0022500001/);
   }
@@ -649,4 +646,71 @@ it("keeps the role, sample and possible position with a known per-game value", (
   proof.eligibility_complete = false;
   rerender(<GameHeadline result={r} />);
   expect(container).not.toHaveTextContent(/Sample leader|23.0 PPG/);
+});
+
+it("gives a fan the scope of a breakdown without calling a selected preview a leader", () => {
+  const r: GameResult = {
+    ...controlled,
+    qualified: { ...controlled.qualified, games: 12, performances: 12 },
+    request: {
+      ...controlled.request,
+      metric: "ast",
+      group_by: ["player", "opponent"],
+    },
+    unit: "APG",
+    group_count: 5,
+    has_more: true,
+    rows: ["NYK", "BOS"].map((label, i) => ({
+      ...controlled.rows[0],
+      label: "First · " + label,
+      group: { player: 10, opponent: i + 1 },
+      value: i ? 14 : 3.65,
+    })),
+  };
+  const { container } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(/3.7.*14.0/);
+    expect(card).toHaveTextContent(
+      /First faced 5 opponents (in|across) 12 games.*2025–26 regular season/,
+    );
+    expect(card).not.toHaveTextContent(/best|leader|rank|highest/i);
+  }
+});
+it("answers a streak condition in words and never claims it is active", () => {
+  const r: GameResult = {
+    ...controlled,
+    unit: "games",
+    request: {
+      ...controlled.request,
+      calculation: "count",
+      minimum: 2,
+      sequence: "runs",
+      steps: [{ stat: "triple_double", min_value: 1 }],
+    },
+  };
+  const { container } = render(<GameHeadline result={r} />);
+  expect(container).toHaveTextContent(
+    /First had 1 streak of at least 2 (consecutive|straight) triple-doubles/,
+  );
+  expect(container).not.toHaveTextContent(/active|current/i);
+});
+it("separates a confirmed conditional leader from an uncertain total in prose and the exported card", () => {
+  const r = partialBoard();
+  r.request = {
+    ...r.request,
+    team_ids: [900],
+    steps: [{ state: "missed", player_id: 100 }],
+  };
+  r.identities = {
+    teams: [{ id: 900, name: "Denver Nuggets", abbr: "DEN" }],
+    players: [{ id: 100, name: "Special Guest" }],
+  };
+  const { container } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /Sample leader led the Denver Nuggets in total points in games Special Guest missed/,
+    );
+    expect(card).toHaveTextContent(/565–757/);
+    expect(card).not.toHaveTextContent(/scored 565/);
+  }
 });

@@ -7,21 +7,25 @@ import FollowUp from "./FollowUp";
 import { sampleTeam } from "./artwork";
 import { gameChanges } from "./refine";
 import WideTable from "./WideTable";
-import LogProgress from "./LogProgress";
+import ExpandableLog from "./ExpandableLog";
 import Icon from "./Icon";
 import SplitHeadline from "./SplitHeadline";
 import usePresentation from "../../hooks/usePresentation";
 import { Settings } from "../../hooks/preferences";
-import { Fragment, useContext, type CSSProperties, useState } from "react";
+import {
+  Fragment,
+  useContext,
+  type CSSProperties,
+  useRef,
+  useState,
+} from "react";
 import type { GameRequest, GameResult } from "../../api/search";
 import { describeScope } from "../../lib/search";
 import Chart from "./Chart";
 import Columns from "./Columns";
 import AnswerQuestion from "./AnswerQuestion";
 import Share from "./Share";
-import { GameLog } from "./Games";
 import useGameLogs from "./useGameLogs";
-import { logMetric } from "./logs";
 import { keepUnits, routineNote } from "./lineStory";
 import { planSplit } from "./presentation";
 import { SplitBasis } from "./SplitMeasures";
@@ -81,7 +85,8 @@ export default function Inline({
     result,
     family === "Compact" ? undefined : cols.map((c) => c.metric),
   );
-  const { logs, expand, view: setView } = gameSource;
+  const { logs, expand } = gameSource;
+  const toggles = useRef(new Map<string, HTMLButtonElement>());
   const sample = rows.reduce((n, item) => n + item.row.sample.performances, 0);
   const team = sampleTeam(plan.primary);
   const teamName = result.identities?.teams.find(
@@ -271,6 +276,10 @@ export default function Inline({
                       >
                         <th>
                           <button
+                            ref={(button) => {
+                              if (button) toggles.current.set(label, button);
+                              else toggles.current.delete(label);
+                            }}
                             aria-expanded={!!log?.open}
                             onClick={(e) => {
                               e.stopPropagation();
@@ -308,28 +317,12 @@ export default function Inline({
                       {log && (
                         <tr hidden={!log.open}>
                           <td colSpan={cols.length + 2} className="inset">
-                            {(log.games || log.partial) && (
-                              <GameLog
-                                columns={gameSource.columns}
-                                view={log.view}
-                                onView={(view) => setView(label, view)}
-                                games={log.games ?? log.partial!}
-                                continuation={gameSource.continuation(item)}
-                                metric={logMetric(item.result)}
-                                result={item.result}
-                                hide={() => expand(item, false)}
-                              />
-                            )}
-                            {!log.games &&
-                              (!log.partial ||
-                                log.error ||
-                                gameSource.pending.includes(label)) && (
-                                <LogProgress
-                                  source={gameSource}
-                                  item={item}
-                                  refresh={refresh}
-                                />
-                              )}
+                            <ExpandableLog
+                              item={item}
+                              source={gameSource}
+                              refresh={refresh}
+                              trigger={() => toggles.current.get(label)}
+                            />
                           </td>
                         </tr>
                       )}

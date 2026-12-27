@@ -1,6 +1,10 @@
 import type { GameResult, GameRequest } from "../../api/search";
+import { singleSample } from "./singleSample";
+import { artSeason } from "../../lib/artwork";
 import { validRequest } from "../../lib/answerLink";
+import { plural } from "../../lib/resultDisplay";
 import { seasonSpan } from "../../lib/search";
+import { clubName, conditionStat } from "./gameScope";
 
 const counts: Record<string, string> = {
   pts: "points",
@@ -21,6 +25,12 @@ export function noGames(r: GameResult) {
   if (
     r.complete !== true ||
     r.display_complete === false ||
+    r.membership_complete === false ||
+    r.rank_complete === false ||
+    r.additional_possible_groups ||
+    r.possible_entrants?.length ||
+    r.has_more ||
+    r.offset ||
     r.context_only ||
     r.excluded ||
     r.group_count ||
@@ -42,6 +52,7 @@ export function noGames(r: GameResult) {
     q.rank ||
     (q.end_season && q.end_season !== q.season) ||
     ![
+      "distinct_players",
       "average",
       "total",
       "games",
@@ -53,6 +64,53 @@ export function noGames(r: GameResult) {
     ].includes(q.calculation)
   )
     return;
+  const scope =
+    seasonSpan(q).replace(/(\d{4})-(\d{2})/g, "$1–$2") +
+    " " +
+    q.season_type.toLowerCase();
+  if (q.calculation === "distinct_players") {
+    const [step] = q.steps;
+    if (
+      q.subject === "team" ||
+      q.player_ids?.length ||
+      q.team_ids?.length ||
+      q.opponent_ids?.length ||
+      q.group_by !== "all" ||
+      q.steps.length !== 1 ||
+      !("stat" in step) ||
+      !counts[step.stat] ||
+      (step.owner && step.owner !== "subject")
+    )
+      return;
+    const next = { ...q, steps: [] };
+    if (!validRequest(next)) return;
+    const { words, tag } = conditionStat(step);
+    const verb =
+      step.stat === "pts"
+        ? "scored"
+        : step.stat === "minutes"
+          ? "played"
+          : "had";
+    return {
+      who: undefined,
+      art: undefined,
+      tag: undefined,
+      unit: "players",
+      title: "0 players",
+      context: tag + " in a game",
+      scope,
+      sentence:
+        "No player " +
+        verb +
+        " " +
+        words +
+        " in a game during the " +
+        scope +
+        ".",
+      next,
+      action: "Remove the " + tag + " filter",
+    };
+  }
   const team = q.subject === "team";
   const ids = team ? q.team_ids : q.player_ids;
   const who = (team ? r.identities?.teams : r.identities?.players)?.find(
@@ -70,7 +128,6 @@ export function noGames(r: GameResult) {
     (t) => t.id === q.opponent_ids?.[0],
   )?.name;
   if (q.opponent_ids?.length && !opponent) return;
-  const scope = seasonSpan(q) + " " + q.season_type.toLowerCase();
   let floor, outcome, location, presence;
   for (const step of q.steps) {
     if (
@@ -119,13 +176,142 @@ export function noGames(r: GameResult) {
   } else if (opponent) {
     next = { ...q, opponent_ids: undefined };
     action = "Remove the opponent filter";
+  } else if (presence) {
+    next = { ...q, steps: q.steps.filter((s) => !("player_id" in s)) };
+    action = "Remove the teammate filter";
   } else return;
   if (!validRequest(next)) return;
+  const name = team ? clubName(who).replace(/^the /, "The ") : who;
+  const against = opponent ? " against " + clubName(opponent) : "";
+  const detail = presence ? " " + presence : "";
+  const purpose =
+    q.calculation === "record"
+      ? "Win–loss record"
+      : q.calculation === "count"
+        ? "Game count"
+        : q.calculation === "games"
+          ? "Game log"
+          : r.unit;
+  const tag = [purpose, presence, floor].filter(Boolean).join(" · ");
+  const sentence =
+    name +
+    " had no " +
+    games +
+    " on record" +
+    against +
+    detail +
+    (floor ? " with " + floor : "") +
+    " during the " +
+    scope +
+    (q.calculation === "record"
+      ? ", so there’s no win–loss record to report."
+      : ".");
+  const side = team
+    ? r.identities?.teams.find((t) => t.id === ids[0])
+    : undefined;
   return {
+    who,
+    art: {
+      season: artSeason(q),
+      team: side?.abbr,
+      teamId: side?.id,
+      person: team ? undefined : ids[0],
+    },
+    tag,
+    unit: games,
+    sentence,
     title: floor ? "0 " + games + " with " + floor : "No matching " + games,
     context,
     scope,
     next,
     action,
+  };
+}
+
+// A complete, opposite sample may already be attached to a genuine zero.
+// It can explain the result, but must never stand in for the requested side.
+export function emptyContext(r: GameResult) {
+  const c = r.counterpart,
+    q = r.request,
+    empty = noGames(r);
+  if (
+    !c ||
+    !r.generation ||
+    r.generation !== c.generation ||
+    r.cutoff !== c.cutoff ||
+    r.definition_version !== c.definition_version ||
+    !empty ||
+    c.complete !== true ||
+    c.excluded ||
+    c.counterpart ||
+    !singleSample(c) ||
+    !Number.isFinite(c.rows[0].value) ||
+    c.rows[0].evidence?.missing?.length ||
+    c.rows[0].sample.games !== c.rows[0].sample.performances ||
+    q.steps.length !== c.request.steps.length
+  )
+    return;
+  const index = q.steps.findIndex((s) => "player_id" in s);
+  const original = q.steps[index],
+    other = c.request.steps[index];
+  if (
+    index < 0 ||
+    !("player_id" in original) ||
+    !("player_id" in other) ||
+    other.player_id !== original.player_id ||
+    (original.state === "without" ? "with" : "without") !==
+      (other.state ?? "with")
+  )
+    return;
+  const neutral = (request: GameRequest) =>
+    JSON.stringify({
+      ...request,
+      steps: request.steps.map((s, i) =>
+        i === index ? { ...s, state: undefined } : s,
+      ),
+    });
+  const name = r.identities?.players.find(
+    (p) => p.id === original.player_id,
+  )?.name;
+  if (
+    !name ||
+    name !==
+      c.identities?.players.find((p) => p.id === original.player_id)?.name ||
+    neutral(q) !== neutral(c.request)
+  )
+    return;
+  const row = c.rows[0];
+  if (empty.who !== (q.subject === "team" ? row.team_name : row.player_name))
+    return;
+  if (
+    q.calculation === "record" &&
+    (row.sample.wins == null ||
+      row.sample.losses == null ||
+      row.sample.wins + row.sample.losses !== row.sample.performances)
+  )
+    return;
+  const n = row.sample.performances;
+  const sentence =
+    original.state === "without" &&
+    q.subject === "team" &&
+    q.steps.length === 1 &&
+    !q.opponent_ids?.length &&
+    row.team_name &&
+    n > 1
+      ? name +
+        " played in all " +
+        plural(n, "game") +
+        " on record for " +
+        clubName(row.team_name) +
+        " during the " +
+        empty.scope +
+        "."
+      : undefined;
+  return {
+    sentence,
+    result: c,
+    row,
+    label: (other.state === "without" ? "Without " : "With ") + name,
+    drill: 0,
   };
 }

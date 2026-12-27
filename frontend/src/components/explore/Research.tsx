@@ -6,7 +6,9 @@ import { shortDate } from "./gameScope";
 import { shootingRank } from "../../lib/shooting";
 import type { SearchStep } from "../../hooks/useSearch";
 import { groupName } from "./studyContext";
-import { noGames } from "./noGames";
+import SingleHero from "./SingleHero";
+import { ContextLog } from "./ExpandableLog";
+import { emptyContext, noGames } from "./noGames";
 import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
 import { Sheet } from "./Controls";
@@ -105,6 +107,7 @@ export default function Research({
   const [panel, open] = useState("");
   const study = "view" in r;
   const empty = !("view" in answer) && noGames(answer);
+  const context = empty && !("view" in answer) && emptyContext(answer);
   // Ungrouped counts and empty focused rankings have no row label.
   // Prefer the name from the preceding edit over a new directory read.
   const emptyRank =
@@ -157,13 +160,17 @@ export default function Research({
   const nested =
     r.drill != null || (study && r.request.stages.at(-1)?.name !== r.view);
   const { prefs, accent } = useContext(Settings);
-  const team = games
-    ? club?.team
-    : "view" in answer
-      ? answer.group_count === 1
-        ? (answer.rows[0]?.context?.team_abbr ?? answer.rows[0]?.labels?.team)
-        : undefined
-      : sampleTeam(answer.rows.map((row) => ({ row })));
+  const team =
+    empty && empty.art
+      ? empty.art.team
+      : games
+        ? club?.team
+        : "view" in answer
+          ? answer.group_count === 1
+            ? (answer.rows[0]?.context?.team_abbr ??
+              answer.rows[0]?.labels?.team)
+            : undefined
+          : sampleTeam(answer.rows.map((row) => ({ row })));
   const colors = {
     "--ink": accent(typeof team === "string" ? team : undefined),
   } as CSSProperties;
@@ -338,14 +345,31 @@ export default function Research({
             ) : answer.matchup && answer.drill == null ? (
               <MatchupHeadline result={answer} />
             ) : empty ? (
-              <section className="emptyReply" data-card-content>
-                <h4>{empty.scope}</h4>
-                <h2>{empty.title}</h2>
-                <p>{empty.context}</p>
-                <button type="button" onClick={() => apply(empty.next)}>
-                  {empty.action}
-                </button>
-              </section>
+              <>
+                {empty.who && empty.art && (
+                  <SingleHero
+                    who={empty.who}
+                    art={empty.art}
+                    tag={empty.tag}
+                    readings={[{ value: "0", unit: empty.unit }]}
+                  />
+                )}
+                <section className="emptyReply" data-card-content>
+                  {!empty.who && <h2>{keepUnits(empty.title)}</h2>}
+                  <p>
+                    {keepUnits(
+                      card === "Classic"
+                        ? (context && context.sentence) || empty.sentence
+                        : [empty.context, empty.scope].join(" · "),
+                    )}
+                  </p>
+                  {!context && (
+                    <button type="button" onClick={() => apply(empty.next)}>
+                      {empty.action}
+                    </button>
+                  )}
+                </section>
+              </>
             ) : (
               <GameHeadline result={answer} style={card} />
             )}
@@ -450,6 +474,14 @@ export default function Research({
           </article>
         </div>
         <div className="researchEvidence">
+          {context && (
+            <div className="explore" style={colors}>
+              <ContextLog
+                item={context}
+                refresh={refresh ?? (() => apply(r.request))}
+              />
+            </div>
+          )}
           {period && (
             <div className="explore" style={colors}>
               <PeriodLog
