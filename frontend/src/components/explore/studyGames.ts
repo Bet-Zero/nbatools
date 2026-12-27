@@ -25,7 +25,7 @@ export function studyLog(r: StudyResult, story?: StudyStory) {
     r.rows.length !== 1
   )
     return;
-  const { stage, games } = spec;
+  const { stage, games, frequency } = spec;
   const row = r.rows[0],
     subject = stage.subject ?? "player";
   const id = row.keys[subject];
@@ -33,7 +33,7 @@ export function studyLog(r: StudyResult, story?: StudyStory) {
     typeof id !== "number" ||
     !Number.isSafeInteger(games) ||
     games <= 0 ||
-    stage.name !== r.view
+    (!frequency && stage.name !== r.view)
   )
     return;
   // Study drills carry the box score inputs. A median or SD still needs
@@ -63,6 +63,10 @@ export function studyLog(r: StudyResult, story?: StudyStory) {
     id,
     subject,
     fields,
+    ...(measures.length && {
+      evidenceFields: [...new Set(measures)].slice(0, 2),
+    }),
+    ...(frequency && { frequency }),
   };
 }
 export type StudyTarget = NonNullable<ReturnType<typeof studyLog>>;
@@ -83,7 +87,7 @@ export async function readAppearances(
   progress: (records: StudyAppearance[]) => void,
   target: () => number,
 ) {
-  const { result: r, id, subject, total, stage } = item;
+  const { result: r, id, subject, total, stage, frequency } = item;
   const { generation, request, view } = r;
   const row = r.rows[0];
   const records = prefix.slice();
@@ -91,7 +95,10 @@ export async function readAppearances(
   do {
     signal.throwIfAborted();
     const offset = records.length;
-    if (offset) checkContinuation(Math.min(total, target()) - offset);
+    if (offset)
+      checkContinuation(
+        (frequency ? total : Math.min(total, target())) - offset,
+      );
     const drill = row.drill_index ?? 0;
     const page = await runSearch(
       { request, generation, view, drill, offset, page_size: logPageSize },
@@ -114,6 +121,7 @@ export async function readAppearances(
       page.support.count !== total ||
       JSON.stringify(page.request) !== JSON.stringify(request) ||
       JSON.stringify(page.rows[0].keys) !== JSON.stringify(row.keys) ||
+      JSON.stringify(page.rows[0].labels) !== JSON.stringify(row.labels) ||
       JSON.stringify(page.rows[0].values) !== JSON.stringify(row.values) ||
       JSON.stringify(page.rows[0].context) !== JSON.stringify(row.context) ||
       JSON.stringify(page.rows[0].evidence) !== JSON.stringify(row.evidence)
@@ -133,13 +141,24 @@ export async function readAppearances(
       const previous = records.at(-1)?.game;
       if (
         !g ||
-        entry.stage !== view ||
+        entry.stage !== stage.name ||
         !matchesBoundary(stage, row, entry) ||
         entry.action ||
         entry.rating ||
         seen.has(g.game_id) ||
         (subject === "player" ? g.player_id : g.team_id) !== id ||
-        (previous && g.game_date > previous.game_date) ||
+        (!frequency && previous && g.game_date > previous.game_date) ||
+        (frequency &&
+          (!g.game_id ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(g.game_date) ||
+            (subject === "player"
+              ? g.player_name !== row.labels.player
+              : g.team_abbr !== row.labels.team) ||
+            (stage.opponent_ids?.length &&
+              !stage.opponent_ids.includes(g.opponent_team_id)) ||
+            entry.context?.[frequency.eligible] !== 1 ||
+            (entry.context?.[frequency.matched] !== 0 &&
+              entry.context?.[frequency.matched] !== 1))) ||
         g.stats?.season !== stage.season ||
         (records.length === 0 &&
           row.values.last_date &&
@@ -152,9 +171,23 @@ export async function readAppearances(
       seen.add(g.game_id);
       records.push({ ...entry, game: g });
     }
-    if (n === total || n >= target()) break;
+    if (n === total || (!frequency && n >= target())) break;
     progress(records.slice());
   } while (records.length < total);
+  // A summary drill is in source identity order. Keep its partial pages for
+  // resume only. Never label an arbitrary prefix as the newest qualifying games.
+  if (frequency) {
+    if (
+      records.filter((x) => x.context?.[frequency.matched] === 1).length !==
+      frequency.hits
+    )
+      mismatch();
+    records.sort(
+      (a, b) =>
+        b.game.game_date.localeCompare(a.game.game_date) ||
+        b.game.game_id.localeCompare(a.game.game_id),
+    );
+  }
   return records;
 }
 

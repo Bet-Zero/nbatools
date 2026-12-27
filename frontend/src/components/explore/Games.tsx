@@ -294,6 +294,7 @@ export function Box({
 }
 
 export function GameLog({
+  matching,
   columns,
   games,
   metric,
@@ -307,6 +308,7 @@ export function GameLog({
   onView,
 }: {
   games: Game[];
+  matching?: Set<Game>;
   metric: string;
   columns?: string[];
   result: GameOrigin;
@@ -361,7 +363,22 @@ export function GameLog({
     !study &&
     result.request.end_season &&
     result.request.end_season !== result.request.season;
-  const list = useMemo(() => orderedGames(games, options), [games, options]);
+  const [includeAll, include] = usePresentation(
+    owner,
+    "showAllEligible",
+    false,
+  );
+  const filters = matching && matching.size > 0 && matching.size < games.length;
+  const list = useMemo(
+    () =>
+      orderedGames(
+        filters && !includeAll
+          ? games.filter((game) => matching.has(game))
+          : games,
+        options,
+      ),
+    [filters, includeAll, matching, games, options],
+  );
   const total = continuation?.total ?? list.length;
   const start = all && !overview && offset < list.length ? offset : 0;
   const visible = list.slice(
@@ -410,6 +427,30 @@ export function GameLog({
   function rows() {
     return (
       <>
+        {filters && (
+          <div className="logSamples" role="group" aria-label="Games to show">
+            {[false, true].map((allGames) => (
+              <button
+                type="button"
+                key={String(allGames)}
+                aria-pressed={includeAll === allGames}
+                onClick={() => {
+                  if (includeAll === allGames) return;
+                  move(0);
+                  expand(false);
+                  include(allGames);
+                }}
+              >
+                {allGames
+                  ? "All games (" + games.length + ")"
+                  : "Matching (" + matching.size + ")"}
+              </button>
+            ))}
+          </div>
+        )}
+        {matching?.size === 0 && (
+          <p className="note">No matches. Showing the games checked.</p>
+        )}
         {paged && (
           <div className="spread logPages">
             <button disabled={!start} onClick={() => move(start - logPageSize)}>
@@ -483,6 +524,9 @@ export function GameLog({
                 <tr
                   key={g.game_id}
                   data-game={g.game_id}
+                  data-match={
+                    filters && includeAll ? matching.has(g) : undefined
+                  }
                   aria-disabled={reordering || undefined}
                   aria-selected={selected === g.game_id}
                   onClick={() => open(start + i)}
@@ -491,6 +535,13 @@ export function GameLog({
                     <button
                       disabled={reordering}
                       aria-label={"Open game " + g.game_id + " " + g.game_date}
+                      aria-description={
+                        filters && includeAll
+                          ? matching.has(g)
+                            ? "Met the condition"
+                            : "Did not meet the condition"
+                          : undefined
+                      }
                       onClick={(e) => {
                         e.stopPropagation();
                         open(start + i);

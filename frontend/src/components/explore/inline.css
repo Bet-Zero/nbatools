@@ -1368,3 +1368,28 @@
   flex: none;
   color: var(--ink);
 }
+
+.logSamples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 3px 0 5px;
+  font-size: 0.8rem;
+}
+.logSamples button {
+  flex: 1 0 max-content;
+  min-height: 34px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+}
+.logSamples [aria-pressed="true"] {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+  font-weight: 650;
+}
+.log tr[data-match="true"] td.featured {
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

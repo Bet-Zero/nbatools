@@ -685,21 +685,23 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
     sample,
     step,
     scope,
-    standalone: story?.tableTitle
-      ? [
-          story.displayName ??
-            Object.values(story.identity?.labels ?? {}).join(" · "),
-          story.heading,
-          story.unit || story.tableTitle,
-          timeframe,
-          story.sentence,
-          story.conditions,
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : scope
-        ? [step, timeframe, scope].filter(Boolean).join(" · ")
-        : undefined,
+    standalone: story?.gameSample?.frequency
+      ? story.sentence
+      : story?.tableTitle
+        ? [
+            story.displayName ??
+              Object.values(story.identity?.labels ?? {}).join(" · "),
+            story.heading,
+            story.unit || story.tableTitle,
+            timeframe,
+            story.sentence,
+            story.conditions,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : scope
+          ? [step, timeframe, scope].filter(Boolean).join(" · ")
+          : undefined,
     ranges,
     timeframe,
   };

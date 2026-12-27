@@ -1,3 +1,4 @@
+import type { GameFrequency } from "./studyFrequency";
 import { ratingOpponents, windowLeader } from "./studySample";
 import { crossingSample } from "./studyBoundary";
 import { individualStory } from "./individualStory";
@@ -32,6 +33,7 @@ export type StudyStory = {
     dates?: string;
     pool?: string;
     slots?: number;
+    frequency?: GameFrequency;
     crossing?: { phrase: string; detail: string };
   };
   identity?: StudyRow;
@@ -619,7 +621,10 @@ export function studyStory(r: StudyResult): StudyStory | undefined {
   )
     return;
   const stage = r.request.stages.at(-1)!;
-  if (stage.kind === "summary") return distinctPlayers(r) ?? seasons(r, stage);
+  if (stage.kind === "summary") {
+    const summary = distinctPlayers(r) ?? seasons(r, stage);
+    if (summary) return summary;
+  }
   if (r.drill != null || r.support) return;
   const individual = individualStory(r);
   if (individual) return individual;

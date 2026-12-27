@@ -8,6 +8,7 @@ type Reading = {
   unit: string;
   missing?: boolean;
   interval?: boolean;
+  frequency?: boolean;
 };
 
 // Identity and spacing survive a change of evidence provider. The caller
@@ -51,6 +52,7 @@ export default function SingleHero({
         {readings.length === 1 ? (
           <div className="heroValue">
             <strong
+              data-rate={first.frequency || undefined}
               className={
                 first.missing
                   ? "wordValue"

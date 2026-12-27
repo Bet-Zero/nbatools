@@ -17,15 +17,13 @@ export type GameOrigin =
       request: Pick<GameRequest, "season" | "season_type">;
       caption: string;
       records: Support[];
+      evidenceFields?: string[];
+      matching?: Set<Game>;
     };
 
 function gameMeasure(result: GameOrigin) {
-  if (
-    "caption" in result ||
-    result.request.matchup ||
-    result.request.basis === "on_off"
-  )
-    return;
+  if ("caption" in result) return result.evidenceFields?.[0];
+  if (result.request.matchup || result.request.basis === "on_off") return;
   return logMetric(result);
 }
 
@@ -241,6 +239,9 @@ export default function GameScore({
     (fullGame ? g.stats?.opp_pts : null) ??
     "…";
   const value = featured(g, gameMeasure(result));
+  const secondary =
+    "caption" in result && featured(g, result.evidenceFields?.[1]);
+  const checked = "caption" in result ? result.matching : undefined;
   const season = artSeason(result.request, g.stats?.season);
   return (
     <>
@@ -286,6 +287,7 @@ export default function GameScore({
             <b>
               {g.player_name ?? g.team_abbr} ·{" "}
               {value ?? (g.wl === "W" ? "Win" : "Loss")}
+              {secondary && <> · {secondary}</>}
             </b>
             {g.participants?.map((p) => (
               <small key={p.side + p.player_id}>
@@ -302,7 +304,13 @@ export default function GameScore({
               </small>
             ))}
           </span>
-          <span>Why it counted</span>
+          <span>
+            {checked
+              ? checked.has(g)
+                ? "Matched"
+                : "No match"
+              : "Why it counted"}
+          </span>
         </summary>
         <div>
           {g.team_abbr} · {g.wl === "W" ? "Win" : "Loss"} · {g.venue}

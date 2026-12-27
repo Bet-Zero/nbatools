@@ -117,6 +117,13 @@ export function thresholdAction(t: Threshold) {
   const { words } = conditionStat(t);
   if (!t.owner || t.owner === "subject") {
     if (t.stat === "pts") return "scored " + words;
+    const shooting = {
+      fg_pct: "from the field",
+      fg3_pct: "from three",
+      ft_pct: "from the line",
+    };
+    if (t.stat === "fg_pct" || t.stat === "fg3_pct" || t.stat === "ft_pct")
+      return "shot " + words.replace(/^.*? of /, "") + " " + shooting[t.stat];
     if (t.stat === "fgm" || t.stat === "fg3m" || t.stat === "ftm")
       return "made " + words.replace(/ made$/, "");
     if (t.stat === "blk") return "blocked " + words.replace(/blocks$/, "shots");

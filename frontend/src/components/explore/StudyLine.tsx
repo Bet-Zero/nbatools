@@ -62,8 +62,45 @@ export default function StudyLine({
   art: Subject;
 }) {
   const { stage: s, dates, games, attempts, crossing } = sample;
-  const phrasing = windowScope(sample);
   const season = s.season.replace("-", "–") + " " + s.season_type.toLowerCase();
+  if (sample.frequency) {
+    return (
+      <>
+        <SingleHero
+          who={who}
+          art={art}
+          tag={story.heading}
+          readings={[
+            {
+              value: story.value!,
+              frequency: style === "Classic",
+              unit: style === "Classic" ? story.unit : "",
+            },
+          ]}
+          basis={style === "Classic" ? undefined : story.sample}
+        />
+        {style === "Classic" ? (
+          <p className="matchSummary">
+            {who} {cardText(sample.frequency.action)} in{" "}
+            <b>{cardText(story.sample!)}</b> {sample.frequency.when} the{" "}
+            {cardText(season)}.
+          </p>
+        ) : (
+          <>
+            {style === "Comparison" && (
+              <div className="differences" aria-hidden="true">
+                <span className="barTrack">
+                  <span style={{ width: sample.frequency.rate * 100 + "%" }} />
+                </span>
+              </div>
+            )}
+            <p className="matchScope">{cardText(season)}</p>
+          </>
+        )}
+      </>
+    );
+  }
+  const phrasing = windowScope(sample);
   const subject =
     s.subject === "team" ? clubName(who).replace(/^the /, "The ") : who;
   const units = story.unit;

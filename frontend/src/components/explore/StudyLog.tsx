@@ -46,7 +46,21 @@ export default function StudyLog({
 }) {
   const key = item.label,
     log = source.logs[key];
-  const records = log?.games ?? log?.partial;
+  // A frequency drill arrives in source order. The hook retains progress
+  // for retries, but the user needs the complete chronology before sorting.
+  const flag = item.frequency?.matched;
+  const records = log?.games ?? (flag ? undefined : log?.partial);
+  const matching = useMemo(
+    () =>
+      flag && records
+        ? new Set(
+            records
+              .filter((record) => record.context?.[flag] === 1)
+              .map((r) => r.game),
+          )
+        : undefined,
+    [flag, records],
+  );
   const games = useMemo(() => records?.map((x) => x.game), [records]);
   const stage = item.stage,
     result: StudyResult = item.result;
@@ -55,9 +69,11 @@ export default function StudyLog({
       generation: result.generation,
       request: stage,
       caption,
+      evidenceFields: item.evidenceFields,
+      matching,
       records: records ?? [],
     }),
-    [result.generation, stage, caption, records],
+    [result.generation, stage, caption, records, item.evidenceFields, matching],
   );
   return (
     <SampleLog
@@ -65,6 +81,7 @@ export default function StudyLog({
       source={source}
       games={games}
       origin={origin}
+      matching={matching}
       metric={item.fields[0]}
       columns={item.fields}
       open={open}
@@ -78,6 +95,7 @@ function SampleLog<I extends LogTarget>({
   item,
   source,
   games,
+  matching,
   origin,
   metric,
   columns,
@@ -88,6 +106,7 @@ function SampleLog<I extends LogTarget>({
   item: I;
   source: ReturnType<typeof useLogPages<I, unknown>>;
   games?: Game[];
+  matching?: Set<Game>;
   origin: GameOrigin;
   metric: string;
   columns?: string[];
@@ -136,6 +155,7 @@ function SampleLog<I extends LogTarget>({
       {games ? (
         <GameLog
           action={button}
+          matching={matching}
           details={details}
           columns={columns}
           metric={metric}
@@ -154,7 +174,7 @@ function SampleLog<I extends LogTarget>({
           {details}
         </>
       )}
-      {source.stale || log?.error || busy ? (
+      {source.stale || log?.error || busy || (!games && log?.partial) ? (
         <LogProgress source={source} item={item} refresh={refresh} />
       ) : (
         !games && <p role="status">Loading games…</p>

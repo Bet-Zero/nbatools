@@ -3,6 +3,7 @@ import { amount, plural } from "../../lib/resultDisplay";
 import { describeStep } from "../../lib/search";
 import { aggregateThreshold, floorLabels } from "../../lib/statLines";
 import { modes } from "../../lib/studies";
+import { frequencyStory } from "./studyFrequency";
 import { confirmedFirst } from "./groupFinding";
 import { labels } from "./split";
 import { studyLabel, studyMeasures, studyValue } from "./studyCard";
@@ -314,6 +315,16 @@ export function sampleStory(
     return;
   const s = r.request.stages.at(-1)!;
   if (s.kind === "match") return contribution(r, row);
+  if (s.kind === "summary") {
+    const [source] = r.request.stages;
+    if (
+      r.request.stages.length === 2 &&
+      source.kind === "games" &&
+      !restricted({ ...source, opponent_ids: undefined })
+    )
+      return frequencyStory(r, source, s);
+    return;
+  }
   const games = row.values.games;
   if (
     s.kind !== "games" ||
