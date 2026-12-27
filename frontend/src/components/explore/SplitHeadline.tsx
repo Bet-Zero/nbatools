@@ -59,6 +59,8 @@ function isScore(c: Column) {
 function metricName(c: Column) {
   if (c.title === "W–L" || c.metric === "win_pct") return "Win percentage";
   if (c.metric === "fta_rate") return "Free throw attempt rate";
+  if (c.fraction || c.percent)
+    return metricLabel(c.metric as Metric).replace(/\s*%$/, " percentage");
   if (isScore(c))
     return (
       (c.title.startsWith("Total ") ? "Total " : "Average ") +
@@ -152,7 +154,8 @@ function Explanation({ plan, column }: { plan: SplitPlan; column: Column }) {
           {label}’s {metric} was{" "}
           <b>
             {amount}
-            {gap.rate ? " percentage points" : ""} {fewer ? "lower" : "higher"}
+            {gap.rate ? " percentage\u00a0points" : ""}{" "}
+            {fewer ? "lower" : "higher"}
           </b>{" "}
           {ending}.
         </>
@@ -287,13 +290,19 @@ function Difference({ plan, classic }: { plan: SplitPlan; classic: boolean }) {
   return (
     <>
       <h4 className="direction">
-        {first === "with" ? "With" : "Without"} {classic ? plan.last : name} vs.{" "}
-        {other}
+        {(gap?.rate || !gap || !gap.delta) && c.title + " · "}
+        <span>
+          {first === "with" ? "With" : "Without"} {classic ? plan.last : name}
+        </span>{" "}
+        <span>vs. {other}</span>
       </h4>
       <div className="heroValue">
         {gap ? (
           <>
-            <strong>{gap.signed}</strong> {gap.delta !== 0 && gap.unit}
+            <strong>{gap.signed}</strong>{" "}
+            {gap.delta !== 0 && (
+              <span className="directionUnit">{gap.unit}</span>
+            )}
           </>
         ) : (
           <b>Difference unavailable</b>
@@ -368,7 +377,8 @@ export default function SplitHeadline({
           </h4>
         ) : (
           <div className="contextCondition">
-            {minimal || !one ? label : condition(label, plan)} ·{" "}
+            {minimal || !one ? label : condition(label, plan)}
+            {delta ? " " : " · "}
             <span className="sampleSize">{count}</span>
           </div>
         )}

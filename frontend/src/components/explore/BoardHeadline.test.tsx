@@ -801,3 +801,61 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
     }
   },
 );
+
+it("distinguishes close ranks and labels the required road losses without technical repetitions", () => {
+  const r = scoring([195 / 18, 215 / 20, 235 / 22], undefined, [
+    "Alex Wing",
+    "Morgan Ball",
+    "Ari Score",
+  ]);
+  r.request = {
+    ...r.request,
+    player_ids: undefined,
+    subject: "player",
+    rank: "desc",
+    metric: "reb",
+    steps: [{ venue: "away" }, { wl: "L" }],
+    analysis: {
+      version: "1",
+      measures: ["avg_reb"],
+      rank_by: "avg_reb",
+      top: 3,
+      minimums: [{ stat: "games", minimum: 15, by: ["player"] }],
+      within: [],
+      having: [],
+    },
+  };
+  r.rows.forEach((row, i) => {
+    row.rank = i + 1;
+    row.sample.performances = [18, 20, 22][i];
+    row.values = { avg_reb: row.value as number };
+  });
+  r.qualified_group_count = 236;
+  const column = requestedColumns(r)[0];
+  expect(r.rows.map(column.show)).toEqual(["10.83", "10.75", "10.7"]);
+  const { container } = headline(r);
+  for (const el of [container, copyCard(container)]) {
+    expect(el).toHaveTextContent(/10.83\s*RPG/);
+    expect(el).toHaveTextContent(/18 road losses/i);
+    expect(el).toHaveTextContent(/Minimum 15 road losses per player/i);
+    expect(el).toHaveTextContent(/Top 3 including ties/i);
+    expect(el).not.toHaveTextContent(/Rank by|overall|no minimum|→/i);
+  }
+});
+
+it("states the number of head-to-head games only when both players have those actual games", () => {
+  const r = scoring([30, 20], 10);
+  r.request.steps = [
+    {
+      op: "or",
+      conditions: [1, 2].map((player_id) => ({ player_id, side: "opponent" })),
+    },
+  ];
+  r.rows.forEach((row) => {
+    row.game_ids = ["a", "b"];
+    row.sample.performances = 2;
+  });
+  expect(headline(r).container).toHaveTextContent("2 head-to-head games");
+  r.rows[1].game_ids = ["a", "c"];
+  expect(headline(r).container).not.toHaveTextContent("2 head-to-head games");
+});

@@ -17,6 +17,7 @@ import { BoardDifference } from "./BoardDifference";
 import { dateSpan } from "./gameScope";
 import { cardText } from "./cardText";
 import { outsideFranchiseEra, lineStory, routineNote } from "./lineStory";
+import { sampleCount } from "./split";
 import { boardLeader, rankAnswer, rankedSample } from "./rankAnswer";
 import Art, { HeroArt } from "./Art";
 import "./boardHeadline.css";
@@ -53,6 +54,7 @@ export function BoardHeadline({
     multiple,
     canCompare,
     verified,
+    meetings,
   } = planBoard(data, total);
   const sample = verified ? rankedSample(data) : undefined;
   const columns = featured(
@@ -60,11 +62,12 @@ export function BoardHeadline({
     multiple,
     style === "Minimal",
   );
-  const ranking = ranked && !multiple && rankAnswer(data, primary.title);
+  const ranking =
+    ranked && !multiple ? rankAnswer(data, primary.title) : undefined;
   const leader = ranked && verified && boardLeader(data, primary, sample);
   const classic = style === "Classic";
   const shortRank =
-    ranking && (!leader || (!classic && style !== "Minimal"))
+    ranking && (!leader || !ranking.games || (!classic && style !== "Minimal"))
       ? ranking
       : undefined;
   const tieCount =
@@ -84,7 +87,7 @@ export function BoardHeadline({
       q.subject !== "team" &&
       !q.steps.some((s) => opposingPair(q, s)));
   const support = describeScope(
-    ranked ? { ...q, rank: null } : q,
+    ranked ? { ...q, rank: null } : meetings ? { ...q, steps: [] } : q,
     data.identities,
     ranked
       ? !q.player_ids?.length && !q.team_ids?.length
@@ -264,7 +267,12 @@ export function BoardHeadline({
                   style === "Context") && (
                   <small className="sampleBasis">
                     {!multiple &&
-                      plural(r.sample.performances, sample?.noun ?? "game")}
+                      (ranking?.games
+                        ? sampleCount(r.sample.performances, ranking.games)
+                        : plural(
+                            r.sample.performances,
+                            sample?.noun ?? "game",
+                          ))}
                     {q.calculation === "record" && typeof r.value === "number"
                       ? (multiple ? "" : " · ") +
                         basketballNumber(r.value, true) +
@@ -372,7 +380,9 @@ export function BoardHeadline({
           columns={classic ? [primary] : columns}
         />
       )}
-      {leader && classic && <p className="matchSummary">{cardText(leader)}</p>}
+      {leader && classic && !shortRank && (
+        <p className="matchSummary">{cardText(leader)}</p>
+      )}
       {shortRank && (
         <p className="matchSummary">{cardText(shortRank.summary)}</p>
       )}
@@ -427,13 +437,21 @@ export function BoardHeadline({
           }
         >
           {cardText(
-            (shortRank?.scope ?? sample?.scope ?? support).replace(
+            (ranking?.scope ?? sample?.scope ?? support).replace(
               /\b(\d{4})-(\d{2})(?!-\d{2})\b/g,
               "$1–$2",
             ),
           )}
+          {meetings && (
+            <> · {cardText(plural(meetings, "head-to-head game"))}</>
+          )}
           {few && !multiple && " · Small sample"}
-          {sample?.noMinimum && " · No minimum games set"}
+          {sample?.noMinimum && (
+            <>
+              {" "}
+              · <span className="scopePart">No minimum games set</span>
+            </>
+          )}
           {shooting?.absence && " · " + shooting.absence}
           {separate && " · Separate appearances"}
         </p>

@@ -100,9 +100,6 @@ export function rankAnswer(result: GameResult, unit: string) {
     plan?.minimums.some((m) => m.by.join() !== who)
   )
     return;
-  const floors = (plan?.minimums ?? []).map(
-    (m) => amount(m.minimum) + " " + floorLabels[m.stat],
-  );
   let venue = "",
     outcome = "";
   const constraints: string[] = [];
@@ -148,10 +145,18 @@ export function rankAnswer(result: GameResult, unit: string) {
     (constraints.length
       ? " with " + new Intl.ListFormat("en").format(constraints)
       : "");
-  if (q.minimum > 1)
-    floors.push(
-      amount(q.minimum) + (q.steps.length ? " such games" : " games"),
-    );
+  const games = q.steps.length
+    ? constraints.length
+      ? "such games"
+      : filter
+    : "games";
+  const floors = (plan?.minimums ?? []).map(
+    (m) =>
+      amount(m.minimum) +
+      " " +
+      (m.stat === "games" ? games : floorLabels[m.stat]),
+  );
+  if (q.minimum > 1) floors.push(amount(q.minimum) + " " + games);
   const scope = [
     seasonSpan(q) + " " + q.season_type.toLowerCase(),
     floors.length ? "Minimum " + floors.join(" and ") + " per " + who : "",
@@ -193,7 +198,7 @@ export function rankAnswer(result: GameResult, unit: string) {
       : " had the " + (q.rank === "asc" ? "lowest " : "highest ") + what) +
     (q.steps.length ? " in " + filter : " among qualifying " + who + "s") +
     ".";
-  return { summary, scope };
+  return { summary, scope, games: constraints.length ? undefined : filter };
 }
 
 // These are explanations of the method. Keep them in What counted and in
@@ -249,7 +254,10 @@ export function rankedSample(result: GameResult) {
         : rookie
           ? "Rookies"
           : undefined;
-  const average = !line && q.calculation === "average" && who === "player";
+  const average =
+    (!line || line.rank_by?.startsWith("avg_")) &&
+    q.calculation === "average" &&
+    who === "player";
   if (!qualified && !average && !sample) return;
   const scope =
     qualified || sample
@@ -316,7 +324,12 @@ export function rankedSample(result: GameResult) {
     support,
     scope,
     notes,
-    noMinimum: average && q.minimum === 1 && !q.min_attempts,
+    noMinimum:
+      average &&
+      q.minimum === 1 &&
+      !q.min_attempts &&
+      !line?.minimums.length &&
+      !tests.length,
     role,
     rookie,
     noun:

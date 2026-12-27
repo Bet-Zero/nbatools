@@ -318,6 +318,16 @@
   max-width: 100%;
   text-wrap: balance;
 }
+.splitCard .splitSupport .sampleSize {
+  display: block;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.splitCard .directionUnit,
+.splitCard .direction span {
+  display: inline-block;
+  max-width: 100%;
+}
 .splitCard .splitSupport .heroValue {
   font-size: 0.8125rem;
 }

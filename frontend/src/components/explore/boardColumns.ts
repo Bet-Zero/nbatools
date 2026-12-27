@@ -14,7 +14,7 @@ import {
   matchupStat,
 } from "../../lib/search";
 import { format } from "../../lib/studyDisplay";
-import { valueText } from "../../lib/resultDisplay";
+import { basketballNumber, valueText } from "../../lib/resultDisplay";
 import {
   display,
   labels,
@@ -70,7 +70,79 @@ export function supportingAverage(r: ResultRow, metric: string) {
     return total / performances;
 }
 
-export function requestedColumns(result: GameResult): Column[] {
+// Preserve tenths for ordinary figures. If two different samples would
+// look tied, increase only that label's precision in the shared column.
+// Never use the formatted string to decide a rank, tie or difference.
+function comparable(column: Column, rows: ResultRow[]) {
+  const fraction = !!column.fraction;
+  const groups = new Map<string, Set<number>>();
+  for (const row of rows) {
+    const value = column.get(row);
+    if (value == null || !Number.isFinite(value)) continue;
+    const label = basketballNumber(value, fraction);
+    const group = groups.get(label) ?? new Set<number>();
+    group.add(value);
+    groups.set(label, group);
+  }
+  const overrides = new Map<number, string>();
+  for (const [label, values] of groups) {
+    if (values.size < 2) continue;
+    for (let digits = 2; digits <= 3; digits++) {
+      const format = new Intl.NumberFormat("en-US", {
+        style: fraction ? "percent" : "decimal",
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      });
+      const labels = [...values].map(format.format);
+      if (new Set(labels).size !== values.size) continue;
+      [...values].forEach((v, i) => {
+        if (labels[i] !== label) overrides.set(v, labels[i]);
+      });
+      break;
+    }
+  }
+  if (!overrides.size) return column;
+  return {
+    ...column,
+    show: (row: ResultRow) => {
+      const value = column.get(row);
+      if (
+        value != null &&
+        overrides.has(value) &&
+        column.show(row) === basketballNumber(value, fraction)
+      )
+        return overrides.get(value)!;
+      return column.show(row);
+    },
+  };
+}
+
+export function requestedColumns(
+  result: GameResult,
+  samples: ResultRow[] = result.rows,
+): Column[] {
+  const cols = measures(result);
+  const q = result.request;
+  if (samples.length < 2 || q.calculation === "record" || result.drill != null)
+    return cols;
+  // A long field can contain hundreds of near-neighbours. Distinguish
+  // the front of a ranking without expanding the entire table.
+  const peers = q.rank
+    ? samples.filter((row) => row.rank != null && row.rank <= 10)
+    : samples;
+  return cols.map((c, i) =>
+    (q.rank && i > 0) ||
+    !(
+      c.fraction ||
+      c.key.startsWith("avg_") ||
+      (c.key === "primary" && q.calculation === "average")
+    )
+      ? c
+      : comparable(c, peers),
+  );
+}
+
+function measures(result: GameResult): Column[] {
   const q = result.request;
   if (
     q.calculation === "games" &&
@@ -218,9 +290,10 @@ export function splitColumns(
   result: GameResult,
   family: string,
   mine: string[],
+  samples = result.rows,
 ) {
   const q = result.request;
-  const requested = requestedColumns(result).map(
+  const requested = requestedColumns(result, samples).map(
     (c): Column => ({
       ...c,
       title: q.analysis

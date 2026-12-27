@@ -424,3 +424,42 @@ it("can show the two available samples with exclusions but never treat them as c
     expect(observedSplit({ ...r, ...patch })).toBeUndefined();
   }
 });
+
+it.each(cards)(
+  "keeps two close rates distinct on the %s card, chart data, and graphic",
+  (card) => {
+    const values = [52 / 114, 48 / 105];
+    const actual = [61 / 143, 32 / 75];
+    for (const [i, pair] of [values, actual].entries()) {
+      const result = fixture(
+        { ...directed, metric: "fg_pct", calculation: "rate" },
+        pair,
+      );
+      result.unit = "FG%";
+      result.rows.forEach((row, j) => {
+        const [numerator, denominator] = (
+          i
+            ? [
+                [61, 143],
+                [32, 75],
+              ]
+            : [
+                [52, 114],
+                [48, 105],
+              ]
+        )[j];
+        Object.assign(row.sample, { numerator, denominator });
+      });
+      const { requested, columns } = planSplit(result);
+      const expected = i === 0 ? ["45.6%", "45.7%"] : ["42.66%", "42.67%"];
+      expect(result.rows.map(requested[0].get)).toEqual(pair);
+      expect(result.rows.map(columns[0].show)).toEqual(expected);
+      const ui = show(card, result);
+      for (const el of [ui, copyCard(ui)]) {
+        expect(el.querySelector(".hero")).toHaveTextContent("FG%");
+        expect(el).toHaveTextContent("percentage points");
+        for (const x of expected) expect(el).toHaveTextContent(x);
+      }
+    }
+  },
+);

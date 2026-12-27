@@ -6,7 +6,10 @@ export function keepUnits(text: string) {
       /(\d\+?) (?=(?:home |road |regular-season |playoff |total |free throw |three-point |field goal |bench )?(?:appearances?|games?|wins?|loss(?:es)?|assists?|points?|minutes?|rebounds?|steals?|blocks?|turnovers?|attempts?|threes?|[A-Z]{2,5})\b)/g,
       "$1\u00a0",
     )
-    .replace(/(at least|at most|more than|less than) (?=\d)/g, "$1\u00a0")
+    .replace(
+      /(at least|at most|more than|less than|Top|Minimum) (?=\d)/g,
+      "$1\u00a0",
+    )
     .replace(/([≥≤<>]) (?=\d)/g, "$1\u00a0");
 }
 

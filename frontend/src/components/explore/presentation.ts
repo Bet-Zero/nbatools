@@ -20,6 +20,7 @@ import {
 } from "./groupFinding";
 import { isComplete } from "../../lib/collection";
 import { firstOperand, splitDifference } from "../../lib/splitDifference";
+import { opposingPair } from "../../lib/search";
 import { splitColumns, type Column } from "./boardColumns";
 import {
   competition,
@@ -77,7 +78,12 @@ export function planSplit(
     : q.split_by_player || dimension
       ? "compare"
       : "single";
-  const { requested, columns } = splitColumns(result, family, mine);
+  const { requested, columns } = splitColumns(
+    result,
+    family,
+    mine,
+    info.rows.map((item) => item.row),
+  );
   const first = firstOperand(q);
   const gap =
     purpose !== "single" && requested.length === 1
@@ -307,7 +313,24 @@ export function planBoard(data: GameResult, total: number) {
     !missing?.length &&
     !data.has_more &&
     (pairRows?.length === 2 || (stacked && shown.length === total));
+  // Head to head describes the same meetings only if the complete
+  // contributing game IDs agree. A matching GP count alone is insufficient.
+  const meetings =
+    duel &&
+    canCompare &&
+    q.steps.length === 1 &&
+    opposingPair(q, q.steps[0]) &&
+    shown.every(
+      (row) =>
+        row.game_ids?.length === row.sample.performances &&
+        new Set(row.game_ids).size === row.game_ids.length,
+    ) &&
+    shown[0].game_ids.length === shown[1].game_ids.length &&
+    shown[0].game_ids.every((id) => shown[1].game_ids.includes(id))
+      ? shown[0].game_ids.length
+      : undefined;
   return {
+    meetings,
     id,
     opponent,
     teammate,
