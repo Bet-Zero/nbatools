@@ -413,7 +413,22 @@ export function boardLeader(
       " " +
       metric +
       " among " +
-      field +
+      (result.complete === true &&
+      q.group_by === (q.subject ?? "player") &&
+      !q.steps.length &&
+      !q.player_ids?.length &&
+      !q.team_ids?.length &&
+      !q.opponent_ids?.length &&
+      !q.min_attempts &&
+      !q.matchup &&
+      !q.period &&
+      !q.sequence &&
+      !q.court_minutes &&
+      q.minimum === 1 &&
+      !q.analysis?.having.length &&
+      !q.analysis?.minimums.length
+        ? "all " + group + "s"
+        : field) +
       "."
     );
   if (

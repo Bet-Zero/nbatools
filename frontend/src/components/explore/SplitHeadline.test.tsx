@@ -463,3 +463,18 @@ it.each(cards)(
     }
   },
 );
+
+it("explains a difference that uses more precision than the displayed operands", () => {
+  const r = fixture({ ...both, metric: "ast" }, [263 / 35, 198 / 35], 65 / 35);
+  r.rows.forEach((row) => {
+    row.sample.performances = 35;
+    row.line = { ast: Number(row.value) };
+  });
+  const shown = show("Classic", r);
+  for (const answer of [shown, copyCard(shown)]) {
+    expect(answer).toHaveTextContent("7.5 APG");
+    expect(answer).toHaveTextContent("5.7 APG");
+    expect(answer).toHaveTextContent("1.86 more assists per game");
+    expect(answer).toHaveTextContent(/unrounded/i);
+  }
+});

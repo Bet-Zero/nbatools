@@ -399,7 +399,7 @@ export function BoardHeadline({
             <p className="matchScope">
               {solo.context.split(" · ").map((part, i) => (
                 <span className="scopePart" key={i}>
-                  {i ? " · " : ""}
+                  {i ? <i aria-hidden="true"> · </i> : ""}
                   {cardText(part)}
                 </span>
               ))}
@@ -410,23 +410,25 @@ export function BoardHeadline({
           )}
           {style === "Context" && (
             <p className="note sampleDetail">
-              {[
-                q.calculation === "average" &&
-                  !q.analysis &&
-                  lead.sample.total != null &&
-                  amount(lead.sample.total) +
-                    " " +
-                    matchupStat(q.metric) +
-                    " total",
-                q.calculation !== "games" &&
-                  solo.record &&
-                  !q.steps.some((s) => "wl" in s) &&
-                  q.calculation !== "record" &&
-                  solo.record + " W–L",
-                solo.years,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              {cardText(
+                [
+                  q.calculation === "average" &&
+                    !q.analysis &&
+                    lead.sample.total != null &&
+                    amount(lead.sample.total) +
+                      " " +
+                      matchupStat(q.metric) +
+                      " total",
+                  q.calculation !== "games" &&
+                    solo.record &&
+                    !q.steps.some((s) => "wl" in s) &&
+                    q.calculation !== "record" &&
+                    solo.record + " W–L",
+                  solo.years,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              )}
             </p>
           )}
         </>

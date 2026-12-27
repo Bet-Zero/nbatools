@@ -140,6 +140,10 @@ function Explanation({ plan, column }: { plan: SplitPlan; column: Column }) {
     ? circumstance[String(higher.row.group?.[dimension])]
     : (directed ? plan.first : gap.delta < 0 ? "without" : "with") + " " + name;
   const scope = outcome === "games" ? "" : "In " + outcome + ", ";
+  // A hundredth in a per-game gap can be meaningful even though the
+  // two ordinary averages use tenths. Keep the source delta intact.
+  const precise =
+    !gap.rate && !gap.small && !isScore(column) && /\.\d[1-9]$/.test(gap.value);
   const label =
     scope && q.subject === "team" ? who?.replace(/^The /, "the ") : who;
   return (
@@ -165,7 +169,8 @@ function Explanation({ plan, column }: { plan: SplitPlan; column: Column }) {
           <b>
             {amount} {fewer ? "fewer" : "more"} {metric.replace(/^total /, "")}
           </b>{" "}
-          {ending}.
+          {ending}
+          {precise ? ", using unrounded averages" : ""}.
         </>
       )}
     </p>

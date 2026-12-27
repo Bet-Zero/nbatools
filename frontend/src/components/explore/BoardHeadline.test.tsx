@@ -859,3 +859,119 @@ it("states the number of head-to-head games only when both players have those ac
   r.rows[1].game_ids = ["a", "c"];
   expect(headline(r).container).not.toHaveTextContent("2 head-to-head games");
 });
+
+it.each(["Context", "Comparison", "Minimal"])(
+  "keeps the sample once on a %s game list",
+  (style) => {
+    const r: GameResult = {
+      ...data,
+      comparison: undefined,
+      request: {
+        ...newRequest(),
+        season: "2025-26",
+        player_ids: [2],
+        rank: null,
+        calculation: "games",
+        steps: [{ last: 3 }],
+      },
+      unit: "games",
+      group_count: 1,
+      rows: [
+        {
+          ...data.rows[0],
+          value: [],
+          sample: {
+            ...data.rows[0].sample,
+            performances: 3,
+            wins: 2,
+            losses: 1,
+          },
+        },
+      ],
+    };
+    const { container } = render(
+      <BoardHeadline
+        result={r}
+        heading="Latest"
+        columns={requestedColumns(r)}
+        style={style}
+        total={1}
+      />,
+    );
+    for (const card of [container, copyCard(container)]) {
+      expect(
+        card.textContent?.replaceAll("\u00a0", " ").match(/Last 3 games/gi),
+      ).toHaveLength(1);
+      expect(card).toHaveTextContent("2025–26 regular season");
+      expect(card).toHaveTextContent("2–1");
+    }
+  },
+);
+it("describes a short requested line without referring to 'these averages'", () => {
+  const result = {
+    ...data,
+    group_count: 1,
+    request: {
+      ...data.request,
+      season: "2025-26",
+      player_ids: [2],
+      opponent_ids: [11],
+      analysis: {
+        ...data.request.analysis!,
+        measures: ["avg_pts" as const, "avg_ast" as const],
+      },
+    },
+    rows: [
+      { ...data.rows[0], values: { ...data.rows[0].values, avg_ast: 2.4 } },
+    ],
+    identities: {
+      players: [],
+      teams: [{ id: 11, name: "Boston Celtics", abbr: "BOS" }],
+    },
+  };
+  const { container } = render(
+    <BoardHeadline
+      result={result}
+      heading="Two measures"
+      columns={requestedColumns(result)}
+      style="Classic"
+      total={1}
+    />,
+  );
+  expect(container.querySelector(".matchSummary")).toHaveTextContent(
+    /Near .*2 games against the Boston Celtics during the 2025–26 regular season/,
+  );
+  expect(container).not.toHaveTextContent(/these averages|these numbers/i);
+});
+
+it("does not suggest a qualifying floor for unfiltered cumulative standings", () => {
+  const all = {
+    ...data,
+    complete: true,
+    request: {
+      ...newRequest(),
+      rank: "desc" as const,
+      metric: "stl" as const,
+      calculation: "total" as const,
+      minimum: 1,
+      subject: "player" as const,
+      group_by: "player" as const,
+    },
+    rows: [{ ...data.rows[0], value: 113, rank: 1, tied: 1 }],
+  };
+  const display = (minimum: number) => (
+    <BoardHeadline
+      result={{ ...all, request: { ...all.request, minimum } }}
+      columns={requestedColumns(all)}
+      heading="STL leaders"
+      total={32}
+      style="Classic"
+    />
+  );
+  const { container, rerender } = render(display(1));
+  expect(container).toHaveTextContent(
+    "Near had the most steals among all players.",
+  );
+  rerender(display(20));
+  expect(container).not.toHaveTextContent("among all players");
+});

@@ -365,6 +365,13 @@ export default function Inline({
                   {teamName ? " for the " + teamName : ""} count.
                 </p>
               )}
+              {plan.gap && q.calculation !== "total" && (
+                <p>
+                  The difference uses unrounded{" "}
+                  {plan.gap.rate ? "rates" : "values"} from the two samples. The
+                  numbers on the card are rounded for display.
+                </p>
+              )}
               {!dimension && (
                 <p>
                   “With” means {name} played for the same team in that game,

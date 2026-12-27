@@ -427,7 +427,9 @@
   right: 3%;
 }
 .answerCard .hero:has(> .singleClub) > .teamWatermark {
-  opacity: 0.11;
+  opacity: 0.075;
+  right: 1%;
+  width: 35%;
 }
 .answerCard .singleHero:has(> .singleClub) {
   padding-right: 34%;
@@ -494,6 +496,27 @@
   }
   .singleHero .heroValue {
     overflow-wrap: normal;
+  }
+  .answerCard .singleHero .singleStats {
+    column-gap: 0.63rem;
+  }
+}
+@container (max-width:11rem) {
+  .answerCard .singleHero:not(.paired, .stacked) .singleStats[data-size="3"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .answerCard .singleHero:not(.paired, .stacked) .singleStats[data-size="3"] b {
+    display: grid;
+    grid-template-columns: minmax(3.15rem, max-content) minmax(0, 1fr);
+    gap: 0.45rem;
+    align-items: baseline;
+  }
+  .answerCard p.matchScope .scopePart {
+    display: block;
+  }
+  .answerCard .matchScope .scopePart i {
+    display: none;
   }
 }
 .answerCard .matchScope .scopePart {
@@ -565,6 +588,9 @@
 }
 .rankedHero .cardSubject .shotBasis {
   font-size: 0.75rem;
+}
+.answerCard .matchScope .scopePart i {
+  font-style: normal;
 }
 .boardHero ~ p.matchSummary,
 .boardHero ~ .matchScope {

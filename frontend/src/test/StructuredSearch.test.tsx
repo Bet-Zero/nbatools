@@ -1883,3 +1883,34 @@ it("scopes a legacy display to confirmed rows and separates the wider qualificat
   expect(note).toBeVisible();
   expect(report(result, "csv")).toContain("Qualification can change");
 });
+
+it("does not mistake absent season boxes for zero performances or diagnose a data outage", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url) => {
+      if (url === "/health") return Response.json({ status: "ok" });
+      if (url === "/freshness")
+        return Response.json({ status: "unknown", seasons: [] });
+      return Response.json(
+        {
+          ok: false,
+          error: "missing_evidence",
+          detail:
+            "No boxes for selected player IDs in this season and competition.",
+          problem: { kind: "evidence" },
+        },
+        { status: 422 },
+      );
+    }),
+  );
+  render(<App />);
+  const input = screen.getByLabelText("Ask an NBA question");
+  fireEvent.change(input, { target: { value: "Sam Wing points in 2025-26" } });
+  fireEvent.submit(input.closest("form")!);
+  const notice = await screen.findByRole("alert");
+  expect(input).toHaveValue("Sam Wing points in 2025-26");
+  expect(notice).toHaveTextContent(/box scores.*season/i);
+  expect(notice).not.toHaveTextContent(
+    /IDs|coverage is incomplete|0 games|0 PPG/i,
+  );
+});

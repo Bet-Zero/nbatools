@@ -107,9 +107,25 @@ export function lineStory(result: GameResult, columns: Column[]) {
     (teams.length > 1 ? "teams" : "team");
   if (gameList) {
     if (record) {
-      lead = (team ? subject : playerTeam) + " went ";
+      const club =
+        !team &&
+        teams.length === 1 &&
+        !q.team_ids?.length &&
+        !scope?.matchup &&
+        q.steps.length === 1 &&
+        scope?.limit === n
+          ? teams[0]
+          : undefined;
+      lead = (club ?? (team ? subject : playerTeam)) + " went ";
       value = record;
-      end = within;
+      end = club
+        ? " in " +
+          subject +
+          (subject.endsWith("s") ? "’" : "’s") +
+          " last " +
+          plural(n, "game") +
+          time
+        : within;
     } else {
       lead = subject + " played ";
       value = games;
@@ -176,12 +192,13 @@ export function lineStory(result: GameResult, columns: Column[]) {
           q.end_season.replace("-", "–") +
           ".";
     } else {
-      const averages = columns.every((c) => c.key.startsWith("avg_"));
+      // The line already carries the requested measures. State what
+      // connects the games, without reading every number back to the fan.
       lead =
         subject +
-        (averages
-          ? " posted these averages across "
-          : " put up these numbers in ");
+        (scope?.limit && !scope.filtered && n === scope.limit
+          ? " played "
+          : " played in ");
       value = games;
       end =
         (!team && !scope?.career && !q.team_ids?.length && !scope?.matchup
@@ -213,7 +230,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     end = within;
   }
   const span = scope?.career
-    ? ["Career", q.season_type].join(" · ")
+    ? q.season_type
     : q.end_season
       ? q.season.replace("-", "–") +
         " through " +
@@ -221,11 +238,14 @@ export function lineStory(result: GameResult, columns: Column[]) {
         " · " +
         q.season_type
       : competition(q);
+  const selection = start(
+    scope?.contextGames ?? games.replace(/^(his|their) last /, "Last "),
+  );
   const context = [
-    start(scope?.contextGames ?? games.replace(/^(his|their) last /, "Last ")),
+    selection !== facet && selection,
+    gameList && record && record + " record",
     scope && span,
     !scope?.career && recorded.trim(),
-    gameList && record,
   ]
     .filter(Boolean)
     .join(" · ");

@@ -65,6 +65,13 @@ export default function SearchFailure({
       />
     );
   }
+  // A season with no appearances for one requested subject is not
+  // evidence of an outage, a zero-valued result or a particular cause.
+  const missingSubject =
+    issue.code === "missing_evidence" &&
+    /^No boxes for selected (team|player) IDs in this season and competition\.$/.exec(
+      issue.message,
+    )?.[1];
   return (
     <section
       role="alert"
@@ -81,9 +88,17 @@ export default function SearchFailure({
       <h2>
         {issue.problem?.kind === "wording"
           ? "Check this wording"
-          : titles[issue.code as keyof typeof titles]}
+          : missingSubject
+            ? "Box scores unavailable"
+            : titles[issue.code as keyof typeof titles]}
       </h2>
-      <p>{issue.message}</p>
+      <p>
+        {missingSubject
+          ? "At least one " +
+            missingSubject +
+            " in your search has no recorded box scores for this season and competition. Try another season."
+          : issue.message}
+      </p>
       {children}
       {onReturn && (
         <button className="notice" onClick={onReturn}>
