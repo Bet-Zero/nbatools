@@ -92,13 +92,19 @@
 }
 .explore .log .logFoot {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 0;
+  grid-template-columns: minmax(max-content, 1fr) minmax(
+      min-content,
+      auto
+    ) minmax(min-content, 1fr);
+  gap: 0 4px;
 }
 .explore .logFoot button {
   margin: 0;
+  text-wrap: balance;
+  overflow-wrap: normal;
 }
 .log .venueChoice {
+  white-space: nowrap;
   display: inline-flex;
   position: relative;
   width: fit-content;
@@ -292,10 +298,6 @@
   grid-column: 3;
   margin-left: auto;
   text-align: right;
-}
-.explore .log .logFoot {
-  grid-template-columns: minmax(0, 1fr) minmax(min-content, auto) minmax(0, 1fr);
-  column-gap: 2px;
 }
 .explore .log .logFoot > button:not(.moreFields) {
   grid-column: 2;

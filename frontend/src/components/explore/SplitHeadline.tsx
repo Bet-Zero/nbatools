@@ -336,7 +336,7 @@ function Difference({ plan, classic }: { plan: SplitPlan; classic: boolean }) {
                     metricName(c)
                       .toLowerCase()
                       .replace(/^total /, "")
-                    .replace(/per game$/, "per\u00a0game") +
+                      .replace(/per game$/, "per\u00a0game") +
                     " " +
                     first +
                     " " +
