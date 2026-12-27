@@ -1,5 +1,11 @@
 import type { GameResult, ResultRow } from "../../api/search";
-import { gap, cardValue, name, type Column } from "./boardColumns";
+import {
+  gap,
+  cardValue,
+  name,
+  explainRounding,
+  type Column,
+} from "./boardColumns";
 import { surname } from "./split";
 
 function shortNames(rows: ResultRow[]) {
@@ -152,7 +158,11 @@ export function BoardDifference({
             {magnitude} more {noun}
             {method === "average" ? " per game" : ""}
           </b>{" "}
-          than {second}.
+          than {second}
+          {explainRounding(rows, col, delta)
+            ? ", using unrounded averages"
+            : ""}
+          .
         </>
       ) : (
         <>

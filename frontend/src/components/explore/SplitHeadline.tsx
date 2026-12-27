@@ -136,14 +136,15 @@ function Explanation({ plan, column }: { plan: SplitPlan; column: Column }) {
   const amount = (gap.small ? "less than " : "") + gap.value;
   const fewer = directed && gap.delta < 0;
   const higher = primary[gap.delta < 0 ? 1 : 0];
-  const ending = dimension
-    ? circumstance[String(higher.row.group?.[dimension])]
-    : (directed ? plan.first : gap.delta < 0 ? "without" : "with") + " " + name;
+  const ending = dimension ? (
+    circumstance[String(higher.row.group?.[dimension])]
+  ) : (
+    <>
+      {directed ? plan.first : gap.delta < 0 ? "without" : "with"}{" "}
+      <span className="playerName">{name}</span>
+    </>
+  );
   const scope = outcome === "games" ? "" : "In " + outcome + ", ";
-  // A hundredth in a per-game gap can be meaningful even though the
-  // two ordinary averages use tenths. Keep the source delta intact.
-  const precise =
-    !gap.rate && !gap.small && !isScore(column) && /\.\d[1-9]$/.test(gap.value);
   const label =
     scope && q.subject === "team" ? who?.replace(/^The /, "the ") : who;
   return (
@@ -170,7 +171,7 @@ function Explanation({ plan, column }: { plan: SplitPlan; column: Column }) {
             {amount} {fewer ? "fewer" : "more"} {metric.replace(/^total /, "")}
           </b>{" "}
           {ending}
-          {precise ? ", using unrounded averages" : ""}.
+          {gap.rounding ? ", using unrounded averages" : ""}.
         </>
       )}
     </p>
@@ -268,7 +269,7 @@ function Sentence({ plan }: { plan: SplitPlan }) {
               .toLowerCase());
   return (
     <p>
-      {subject(plan)}{" "}
+      <span className="playerName">{subject(plan)}</span>{" "}
       {describe ? (
         <>
           {verb} <b>{cardText(c.show(row) + unit)}</b>
@@ -278,7 +279,8 @@ function Sentence({ plan }: { plan: SplitPlan }) {
         "played in"
       )}{" "}
       {cardText(sampleCount(row.sample.performances, outcome))} {selected}{" "}
-      {name} during the {cardText(plan.competition)}.
+      <span className="playerName">{name}</span> during the{" "}
+      {cardText(plan.competition)}.
     </p>
   );
 }
@@ -321,21 +323,24 @@ function Difference({ plan, classic }: { plan: SplitPlan; classic: boolean }) {
             ? "Two verified samples and a measured difference are required."
             : !gap.delta
               ? "Equal " + metricName(c).toLowerCase()
-              : gap.rate || isScore(c)
-                ? (isScore(c) ? metricName(c) : c.title) +
-                  (fewer ? " lower" : " higher") +
-                  " " +
-                  first +
-                  " " +
-                  plan.last
-                : (fewer ? "Fewer " : "More ") +
-                  metricName(c)
-                    .toLowerCase()
-                    .replace(/^total /, "") +
-                  " " +
-                  first +
-                  " " +
-                  plan.last}
+              : gap.rounding
+                ? "From unrounded averages"
+                : gap.rate || isScore(c)
+                  ? (isScore(c) ? metricName(c) : c.title) +
+                    (fewer ? " lower" : " higher") +
+                    " " +
+                    first +
+                    " " +
+                    plan.last
+                  : (fewer ? "Fewer " : "More ") +
+                    metricName(c)
+                      .toLowerCase()
+                      .replace(/^total /, "")
+                    .replace(/per game$/, "per\u00a0game") +
+                    " " +
+                    first +
+                    " " +
+                    plan.last}
         </div>
       )}
     </>

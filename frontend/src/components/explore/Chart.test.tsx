@@ -61,7 +61,7 @@ it("defaults to the requested total and distinguishes it from scoring per game",
   expect(field).toHaveDisplayValue("Total PTS");
   expect(screen.getByText("51")).toBeVisible();
   expect(screen.getByText("19")).toBeVisible();
-  expect(screen.getByText("32.00 Total PTS")).toBeVisible();
+  expect(screen.getByText("32 Total PTS")).toBeVisible();
   fireEvent.change(field, { target: { value: "pts" } });
   expect(field).toHaveDisplayValue("PPG");
   expect(screen.getByText("10.2")).toBeVisible();

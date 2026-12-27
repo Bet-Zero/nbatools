@@ -22,7 +22,12 @@ import {
 import { isComplete } from "../../lib/collection";
 import { firstOperand, splitDifference } from "../../lib/splitDifference";
 import { opposingPair } from "../../lib/search";
-import { splitColumns, type Column } from "./boardColumns";
+import {
+  splitColumns,
+  gapMagnitude,
+  explainRounding,
+  type Column,
+} from "./boardColumns";
 import {
   competition,
   splitConstraints,
@@ -46,19 +51,17 @@ function sourceGap(r: GameResult, c: Column) {
   if (!source || source.key !== c.key || source.fraction !== !!c.fraction)
     return;
   const { delta } = source;
-  const digits = c.title === "PPG" ? 1 : 2;
-  const amount = Math.abs(source.amount);
-  const small = amount > 0 && Number(amount.toFixed(digits)) === 0;
-  const value = small
-    ? (10 ** -digits).toFixed(digits)
-    : r.request.calculation === "total" && Number.isInteger(amount)
-      ? String(amount)
-      : amount.toFixed(digits);
+  const { small, value } = gapMagnitude(
+    c.title,
+    source.amount,
+    c.title.startsWith("Total "),
+  );
   const unit = source.rate ? "percentage points" : c.title;
   const sign = delta < 0 ? "−" : "+";
   return {
     delta,
     rate: source.rate,
+    rounding: explainRounding(r.rows, c, delta),
     small,
     value,
     unit,

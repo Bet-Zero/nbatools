@@ -182,11 +182,11 @@ it("distinguishes ties, sub-display differences, percentage points and unknowns"
     "same points per game",
   );
   expect(show("Comparison", fixture(both, [18.01, 18]))).toHaveTextContent(
-    "less than 0.1 more points per game with Jay Blue",
+    "0.01 more points per game with Jay Blue",
   );
   expect(
     show("Context", fixture(directed, [18, 18], -0.003)),
-  ).toHaveTextContent("−<0.1 PPG");
+  ).toHaveTextContent("−<0.01 PPG");
   const rate = fixture(
     { ...directed, metric: "fg_pct", calculation: "rate" },
     [0.41, 0.45],
@@ -464,7 +464,7 @@ it.each(cards)(
   },
 );
 
-it("explains a difference that uses more precision than the displayed operands", () => {
+it("uses tenths for an ordinary difference and explains a mismatch with the rounded operands", () => {
   const r = fixture({ ...both, metric: "ast" }, [263 / 35, 198 / 35], 65 / 35);
   r.rows.forEach((row) => {
     row.sample.performances = 35;
@@ -474,7 +474,26 @@ it("explains a difference that uses more precision than the displayed operands",
   for (const answer of [shown, copyCard(shown)]) {
     expect(answer).toHaveTextContent("7.5 APG");
     expect(answer).toHaveTextContent("5.7 APG");
-    expect(answer).toHaveTextContent("1.86 more assists per game");
+    expect(answer).toHaveTextContent("1.9 more assists per game");
     expect(answer).toHaveTextContent(/unrounded/i);
   }
+});
+
+it.each(cards)("preserves direction and useful gap precision in %s", (card) => {
+  const negative = fixture(
+    { ...directed, metric: "ast", split_difference: "without_minus_with" },
+    [263 / 35, 198 / 35],
+    65 / 35,
+  );
+  const plan = planSplit(negative);
+  expect(plan.gap).toMatchObject({ signed: "−1.9", delta: -65 / 35 });
+  const shown = show(card, negative);
+  for (const el of [shown, copyCard(shown)]) {
+    expect(el).toHaveTextContent(/−1.9 APG/);
+    expect(el).toHaveTextContent(/unrounded averages/i);
+  }
+  const close = fixture({ ...directed, metric: "reb" }, [8.04, 8], 0.04);
+  expect(planSplit(close).gap?.signed).toBe("+0.04");
+  const exact = fixture({ ...both, metric: "reb" }, [7.5, 5.7], 1.8);
+  expect(show("Classic", exact)).not.toHaveTextContent(/unrounded/);
 });

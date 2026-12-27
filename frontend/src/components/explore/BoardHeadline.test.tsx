@@ -60,7 +60,10 @@ it("labels direction and units, preserves the requested order, and distinguishes
   expect(screen.getByText("Near by less than 0.01")).toBeVisible();
   expect(screen.getAllByText("Tie")).toHaveLength(1);
   expect(gap(cols[0], 4.02)).toBe("+4.0");
-  expect(gap(cols[0], -0.003)).toBe("−<0.1");
+  expect(gap(cols[0], -0.003)).toBe("−<0.01");
+  expect(gap({ title: "APG" }, 65 / 35)).toBe("+1.9");
+  expect(gap({ title: "RPG" }, -0.04)).toBe("−0.04");
+  expect(gap({ title: "OREB/G" }, 1.25)).toBe("+1.3");
   expect(gap(cols[1], null)).toBe("Unavailable");
   expect(gap(cols[1], 0)).toBe("Tie");
   expect(screen.getByText("3 games")).toBeVisible();
@@ -224,7 +227,7 @@ it("does not turn rounding into a tie or collapse identical surnames", () => {
     scoring([12.301, 12.304], -0.003, ["Jalen Williams", "Jaylin Williams"]),
   );
   expect(container).toHaveTextContent(
-    "Jaylin Williams averaged less than 0.1 more points per game than Jalen Williams.",
+    "Jaylin Williams averaged less than 0.01 more points per game than Jalen Williams.",
   );
 });
 it("keeps a three-player list in order and identifies joint leaders dynamically", () => {

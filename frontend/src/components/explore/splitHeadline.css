@@ -383,6 +383,15 @@
 .splitCard .hero .contextCount {
   overflow-wrap: anywhere;
 }
+.splitCard p .playerName {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.splitCard .hero:has(> .portrait) > .contextCount {
+  max-width: 48cqi;
+  text-wrap: balance;
+}
 .splitCard p:not(.note) {
   text-wrap: pretty;
 }
@@ -416,6 +425,9 @@
     width: 26%;
     height: auto;
     bottom: auto;
+  }
+  .answerCard.splitCard .hero:has(> .portrait) > .contextCount {
+    max-width: none;
   }
   .answerCard.splitCard .hero .measureList[data-compact] {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.9rem), 1fr));

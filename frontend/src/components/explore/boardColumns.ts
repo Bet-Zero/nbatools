@@ -335,15 +335,62 @@ export function signed(n: number, precision = 2) {
     (value < small ? "<" + small : value.toFixed(precision))
   );
 }
+const perGame = new Set(
+  Object.values(labels).filter((t) => t.endsWith("/G") || t.endsWith("PG")),
+);
+const hundredths = new Intl.NumberFormat("en-US", {
+  useGrouping: false,
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+// Share the same magnitude across comparisons and charts. A small
+// nonzero difference must not disappear into a displayed tie.
+export function gapMagnitude(
+  title: string,
+  signedAmount: number,
+  whole = false,
+) {
+  const amount = Math.abs(signedAmount);
+  const ordinary = perGame.has(title) && amount >= 0.1;
+  const formatted =
+    whole && Number.isInteger(amount)
+      ? String(amount)
+      : ordinary
+        ? basketballNumber(amount)
+        : hundredths.format(amount);
+  const small = amount > 0 && formatted === "0.00";
+  return { small, value: small ? "0.01" : formatted };
+}
+
+// The source delta is authoritative. Only decide whether a reader
+// adding the displayed gap to the lower average needs an explanation.
+export function explainRounding(rows: ResultRow[], c: Column, delta: number) {
+  if (!perGame.has(c.title) || Math.abs(delta) < 0.1 || rows.length !== 2)
+    return false;
+  const [a, b] = rows.map(c.get);
+  if (a == null || b == null) return false;
+  const tenths = (v: number) => Math.sign(v) * Math.round(Math.abs(v) * 10);
+  return (
+    tenths(Math.min(a, b)) + tenths(Math.abs(delta)) !== tenths(Math.max(a, b))
+  );
+}
+
 export function gap(
   col: Pick<Column, "fraction" | "percent" | "title">,
   delta: number | null | undefined,
 ) {
   if (delta == null) return "Unavailable";
   if (!delta) return "Tie";
-  return col.fraction || col.percent
-    ? signed(delta * (col.fraction ? 100 : 1)) + " pp"
-    : signed(delta, col.title === "PPG" ? 1 : 2);
+  const rate = col.fraction || col.percent;
+  const { value, small } = gapMagnitude(
+    col.title,
+    delta * (col.fraction ? 100 : 1),
+    col.title.startsWith("Total "),
+  );
+  return (
+    (delta < 0 ? "−" : "+") + (small ? "<" : "") + value + (rate ? " pp" : "")
+  );
 }
 export function cardValue(r: ResultRow, c: Column) {
   return c.show(r);
