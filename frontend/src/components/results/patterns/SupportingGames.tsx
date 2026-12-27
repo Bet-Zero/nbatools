@@ -1,9 +1,15 @@
 import { shortDate } from "../../explore/gameScope";
 import { focusGame } from "../../../lib/gameFocus";
 import { BoxLink } from "../../explore/Games";
-import { supportingKeys } from "../../../lib/gameOrder";
+import Art from "../../explore/Art";
+import { artSeason } from "../../../lib/artwork";
+import {
+  supportingKeys,
+  supportingMetric,
+  pairedBox,
+} from "../../../lib/gameOrder";
 import { sortableColumns, type Sorting } from "./sortableColumns";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Game, GameResult } from "../../../api/search";
 import { amount, gameStat } from "../../../lib/resultDisplay";
 import ResultTable, { type ResultTableColumn } from "../primitives/ResultTable";
@@ -73,7 +79,12 @@ export default function SupportingGames({
     if (full) page?.(Math.floor(index / result.page_size) * result.page_size);
   }
   const detailId = useId();
-  const metric = result.request.metric;
+  const pair = pairedBox(result);
+  const boxGame = useMemo(
+    () => (pair ? games.slice(0, 1) : undefined),
+    [pair, games],
+  );
+  const metric = supportingMetric(result);
   const keys = supportingKeys(result, games);
   const showSeconds =
     keys.includes("minutes") &&
@@ -81,11 +92,11 @@ export default function SupportingGames({
   const mixed = result.request.subject !== "team" && !result.rows[0]?.player_id;
   const columns: ResultTableColumn<Game>[] = [
     {
-      key: "date",
+      key: pair ? "team" : "date",
       rowHeader: !!sorting,
       headerClassName: sorting ? styles.identity : undefined,
       cellClassName: sorting ? styles.identity : undefined,
-      header: "Date",
+      header: pair ? "Team" : "Date",
       minWidth: "5rem",
       render: (game) => (
         <>
@@ -97,28 +108,43 @@ export default function SupportingGames({
             aria-label={`Game details for ${game.player_name || game.team_abbr} on ${game.game_date}, ${game.game_id}`}
             onClick={() => setOpen(open === game ? null : game)}
           >
-            <time dateTime={game.game_date}>
-              {shortDate(game.game_date).replace(/, \d{4}$/, "")}{" "}
-              <small className={styles.detail}>
-                {game.game_date.slice(0, 4)}
-              </small>
-            </time>
+            {pair ? (
+              <>
+                <Art
+                  compact
+                  team={game.team_abbr}
+                  teamId={game.team_id}
+                  season={artSeason(result.request, game.stats?.season)}
+                />{" "}
+                {game.team_abbr}
+                <small className={styles.detail}>{game.venue}</small>
+              </>
+            ) : (
+              <time dateTime={game.game_date}>
+                {shortDate(game.game_date).replace(/, \d{4}$/, "")}{" "}
+                <small className={styles.detail}>
+                  {game.game_date.slice(0, 4)}
+                </small>
+              </time>
+            )}
             {mixed && (
               <small className={styles.detail}>{game.player_name}</small>
             )}
           </button>
-          <BoxLink
-            result={result}
-            games={full ?? games}
-            game={game}
-            onReturn={returnTo}
-            pageOnly={
-              !full &&
-              (result.has_more ||
-                result.offset > 0 ||
-                games.length < result.rows[0].sample.performances)
-            }
-          />
+          {!pair && (
+            <BoxLink
+              result={result}
+              games={full ?? games}
+              game={game}
+              onReturn={returnTo}
+              pageOnly={
+                !full &&
+                (result.has_more ||
+                  result.offset > 0 ||
+                  games.length < result.rows[0].sample.performances)
+              }
+            />
+          )}
         </>
       ),
     },
@@ -158,12 +184,14 @@ export default function SupportingGames({
             game.stats?.final_team_pts != null &&
             game.stats.final_opp_pts != null &&
             " " + game.stats.final_team_pts + "–" + game.stats.final_opp_pts}
-          {game.stats?.team_pts != null && game.stats.opp_pts != null && (
-            <small className={styles.detail}>
-              {result.request.period && result.request.period + " "}
-              {game.stats.team_pts}–{game.stats.opp_pts}
-            </small>
-          )}
+          {!pair &&
+            game.stats?.team_pts != null &&
+            game.stats.opp_pts != null && (
+              <small className={styles.detail}>
+                {result.request.period && result.request.period + " "}
+                {game.stats.team_pts}–{game.stats.opp_pts}
+              </small>
+            )}
         </>
       ),
     },
@@ -216,12 +244,22 @@ export default function SupportingGames({
   ];
   return (
     <div ref={root}>
-      <p className={styles.hint}>
-        Select a date for game details.
-        {showSeconds && " Times show reported seconds (s) or minutes (m)."}
-      </p>
+      {boxGame?.length ? (
+        <div className={styles.hint + " spread"}>
+          Select a team for details.{" "}
+          <BoxLink result={result} games={boxGame} game={boxGame[0]} />
+        </div>
+      ) : (
+        <p className={styles.hint}>
+          Select a date for game details.
+          {showSeconds && " Times show reported seconds (s) or minutes (m)."}
+        </p>
+      )}
       <ResultTable
-        columns={sortableColumns(columns, sorting)}
+        columns={sortableColumns(
+          pair ? columns.filter((c) => c.key !== "matchup") : columns,
+          sorting,
+        )}
         scrollOwner={scrollOwner}
         highlightRow={highlight ?? (target ? games.indexOf(target) : undefined)}
         rows={games}
@@ -229,7 +267,9 @@ export default function SupportingGames({
         ariaLabel={
           result.request.period && result.request.period !== "OT"
             ? "Supporting periods"
-            : "Supporting games"
+            : pair
+              ? "Team scores"
+              : "Supporting games"
         }
         rowDetail={
           open
@@ -239,6 +279,7 @@ export default function SupportingGames({
                   <GameDetails
                     id={detailId}
                     game={open}
+                    featured={metric}
                     request={result.request}
                   />
                 ),

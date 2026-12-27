@@ -9,6 +9,7 @@ import SourceRecord from "../study/SourceRecord";
 import Art from "./Art";
 import { artSeason } from "../../lib/artwork";
 import { gameCell, gameLabel, gameValue, logMetric } from "./logs";
+import { pairedBox, combinedClubs } from "../../lib/gameOrder";
 import { playerProof } from "./logColumns";
 
 export type GameOrigin =
@@ -245,6 +246,7 @@ export default function GameScore({
     g.stats?.final_opp_pts ??
     (fullGame ? g.stats?.opp_pts : null) ??
     "…";
+  const paired = !("caption" in result) && pairedBox(result) && result;
   const value = featured(g, gameMeasure(result));
   const secondary =
     "caption" in result && featured(g, result.evidenceFields?.[1]);
@@ -292,8 +294,17 @@ export default function GameScore({
         <summary>
           <span>
             <b>
-              {g.player_name ?? g.team_abbr} ·{" "}
-              {value ?? (g.wl === "W" ? "Win" : "Loss")}
+              {paired ? (
+                <>
+                  {combinedClubs(paired.rows[0], paired)} ·{" "}
+                  {paired.rows[0].answer_value} combined points
+                </>
+              ) : (
+                <>
+                  {g.player_name ?? g.team_abbr} ·{" "}
+                  {value ?? (g.wl === "W" ? "Win" : "Loss")}
+                </>
+              )}
               {secondary && <> · {secondary}</>}
             </b>
             {g.participants?.map((p, i) => {

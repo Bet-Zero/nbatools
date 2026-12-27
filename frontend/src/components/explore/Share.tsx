@@ -1,6 +1,7 @@
 import { shortDate } from "./gameScope";
 import { logColumns } from "./logColumns";
-import { routineNote } from "./lineStory";
+import { routineNote, turnoverDefinition } from "./lineStory";
+import { pairedBox } from "../../lib/gameOrder";
 import { attendanceRange } from "../../lib/studyDisplay";
 import { shootingRank } from "../../lib/shooting";
 import type { SplitPlan } from "./presentation";
@@ -419,6 +420,7 @@ function Selection({
   const notes = visibleNotes.filter(
     (note) =>
       (!routineNote(note) || note.startsWith("NBA TeamGameLogs")) &&
+      !(!("view" in data) && pairedBox(data) && turnoverDefinition(note)) &&
       !(
         interval &&
         /^Check [a-zA-Z_0-9]+ for unresolved inputs and exclusions\.$/.test(

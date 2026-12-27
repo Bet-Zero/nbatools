@@ -3,6 +3,8 @@ import { expect, it, vi } from "vitest";
 import { answer, games, open } from "./singleFixture";
 import { tiedGames, readTiedGames } from "../components/explore/tiedGames";
 import { loadGames } from "../components/explore/logs";
+import SupportingGames from "../components/results/patterns/SupportingGames";
+import GameScore from "../components/explore/GameScore";
 import { GameHeadline } from "../components/results/patterns/GameAnswer";
 import { evidence } from "../components/explore/evidence";
 import { copyCard } from "../components/explore/snapshot";
@@ -345,9 +347,10 @@ it("keeps both teams and the inherited rank on a combined game drill", () => {
     opponent_team_id: 1,
     team_abbr: "BOS",
     opponent_team_abbr: "ATL",
+    venue: "home" as const,
     wl: "L" as const,
     pts: 112,
-    stats: { team_pts: 112, opp_pts: 115 },
+    stats: { pts: 112, team_pts: 112, opp_pts: 115, combined_pts: 227 },
     player_id: null,
     player_name: null,
   };
@@ -361,7 +364,13 @@ it("keeps both teams and the inherited rank on a combined game drill", () => {
     rank: 7,
     tied: 2,
     value: [
-      { ...game, player_id: null, player_name: null, pts: 115 },
+      {
+        ...game,
+        player_id: null,
+        player_name: null,
+        pts: 115,
+        stats: { ...game.stats, pts: 115, combined_pts: 227 },
+      },
       opposing,
     ],
     answer_value: 227,
@@ -370,13 +379,34 @@ it("keeps both teams and the inherited rank on a combined game drill", () => {
   const { container, rerender } = render(<GameHeadline result={r} />);
   for (const el of [container, copyCard(container)]) {
     expect(el).toHaveTextContent(
-      /ATL vs BOS.*Tied for #7.*227.*ATL and BOS combined for 227 points on Nov 27, 2025/,
+      /ATL vs BOS.*Tied for #7.*227.*ATL beat BOS 115–112 on Nov 27, 2025/,
     );
     expect(el).not.toHaveTextContent(/0022500137|Rank 1/);
   }
+  const pair = row.value;
+  if (!Array.isArray(pair)) throw new Error("Missing box lines");
+  const graphic = evidence(r);
+  expect(
+    graphic.grid.columns.filter((c) => c.featured).map((c) => c.name),
+  ).toEqual(["PTS"]);
+  expect(graphic.grid.rows.map((line) => line[3])).toEqual(["115", "112"]);
+  expect(graphic.wording).toMatch(/Tied for #7.*ATL.*BOS.*227/);
+  const display = render(<SupportingGames result={r} games={pair} />);
+  expect(
+    screen.getAllByRole("button", { name: /Full box score/ }),
+  ).toHaveLength(1);
+  expect(display.container).toHaveTextContent(/Team.*PTS.*ATL.*115.*BOS.*112/);
+  expect(display.container).not.toHaveTextContent(/COMBINED_PTS|227/);
+  const box = render(<GameScore result={r} g={pair[0]} teams={[]} />);
+  expect(box.container.querySelector(".gameReason")).toHaveTextContent(
+    /ATL.*BOS.*227 combined points/,
+  );
   opposing.opponent_team_id = 3;
+  expect(
+    evidence(r).grid.columns.find((c) => c.name === "PTS")?.featured,
+  ).toBeFalsy();
   rerender(<GameHeadline result={{ ...r }} />);
-  expect(container).not.toHaveTextContent(/combined for 227/);
+  expect(container).not.toHaveTextContent(/beat BOS|combined for 227/);
 });
 
 it.each([

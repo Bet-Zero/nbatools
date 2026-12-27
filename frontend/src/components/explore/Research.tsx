@@ -522,6 +522,8 @@ export default function Research({
                       ? !!plan?.story || !!plan?.scope
                       : !!periodBounds(answer) ||
                         !!direct ||
+                        (answer.drill != null &&
+                          planGame(answer)?.kind === "game") ||
                         (answer.drill == null &&
                           (!!split ||
                             !!planGame(answer) ||

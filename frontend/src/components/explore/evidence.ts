@@ -1,4 +1,4 @@
-import { gameLabel, rankedMatchup } from "./logs";
+import { gameLabel, rankedMatchup, finalScore } from "./logs";
 import { dateSpan, shortDate } from "./gameScope";
 import { namedMark, observedSample } from "./singleSample";
 import { periodBounds } from "./periodBounds";
@@ -8,7 +8,7 @@ import {
   groupColumn,
   gameRows,
 } from "./groupFinding";
-import type { planStudy } from "./presentation";
+import { planGame, type planStudy } from "./presentation";
 import {
   groupIdentity as identity,
   teammateSplit,
@@ -27,7 +27,12 @@ import type {
   Support,
 } from "../../api/study";
 import catalog from "../../api/statLines.json";
-import { supportingKeys } from "../../lib/gameOrder";
+import {
+  combinedClubs,
+  supportingKeys,
+  supportingMetric,
+  pairedBox,
+} from "../../lib/gameOrder";
 import { describeRequest, shownLog } from "../../lib/search";
 import { readable, studyTitle } from "../../lib/studies";
 import {
@@ -250,6 +255,8 @@ function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
   const log = shownLog(data);
   const shooting = shootingRank(data);
   if (log) {
+    const pair = pairedBox(data);
+    const metric = supportingMetric(data);
     const fields = Array.from(
       new Set([
         ...supportingKeys(data, log.games),
@@ -266,17 +273,27 @@ function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
     return {
       columns: [
         { name: "Date", fixed: true },
-        { name: "Game", fixed: true },
+        { name: pair ? "Team" : "Game", fixed: true },
         { name: "Result", fixed: true },
         ...fields.map((k) => ({
           name: gameLabel(k),
-          featured: k === data.request.metric,
+          featured: k === metric,
         })),
       ],
       rows: log.games.map((g: Game) => [
         g.game_date,
-        (g.player_name || g.team_abbr) + " vs " + g.opponent_team_abbr,
-        g.wl,
+        pair
+          ? g.team_abbr + " · " + g.venue
+          : (g.player_name || g.team_abbr) +
+            (g.venue === "away" ? " @ " : " vs ") +
+            g.opponent_team_abbr +
+            (g.venue === "neutral" ? " (neutral)" : ""),
+        !pair &&
+        (g.stats?.period
+          ? g.stats.final_team_pts != null && g.stats.final_opp_pts != null
+          : g.stats?.team_pts != null && g.stats.opp_pts != null)
+          ? g.wl + " " + finalScore(g)
+          : g.wl,
         ...fields.map((k) =>
           gameStat(
             k,
@@ -558,11 +575,30 @@ export function evidence(
           : ""),
     };
   }
+  const pair = pairedBox(data);
+  const finding = data.drill != null && planGame(data);
+  const selected =
+    finding && finding.kind === "game" && finding.selected
+      ? finding
+      : undefined;
+  const wording = describeRequest(data.request, data.identities);
   return {
     grid: gameGrid(data, rankedGames),
-    wording: describeRequest(data.request, data.identities),
+    wording: selected
+      ? [
+          selected.heading,
+          pair
+            ? combinedClubs(data.rows[0], data) +
+              " · " +
+              data.rows[0].answer_value +
+              " combined points"
+            : displayUnit(data),
+          data.request.rank === "asc" ? "Lowest first" : "Highest first",
+          selected.scope,
+        ].join(" · ")
+      : wording,
     label: shownLog(data)
-      ? "Supporting records" +
+      ? (pair ? "Team scores" : "Supporting records") +
         (data.display_order ? " · Sorted by " + data.display_order : "")
       : data.request.matchup
         ? "Team matchups"

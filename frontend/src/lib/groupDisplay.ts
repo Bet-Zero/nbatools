@@ -5,7 +5,7 @@ import { fileRow } from "./exportEvidence";
 import { countData, isComplete } from "./collection";
 import { groups, shownLog, namesFor, splitPhrase } from "./search";
 import { differencesInOrder, firstOperand } from "./splitDifference";
-import { orderedGames } from "./gameOrder";
+import { combinedClubs, orderedGames } from "./gameOrder";
 
 export type GroupSort = { column: string; label: string; ascending: boolean };
 
@@ -76,26 +76,6 @@ export function teammateSplit(q: GameResult["request"]) {
     ids?.length === 1 &&
     groups(q).join() === (q.subject ?? "player")
   );
-}
-
-// Combined-score rows contain both sides of the same game. Never choose
-// one side as the subject or present a result from one team's perspective.
-export function combinedClubs(row: ResultRow, result?: GameResult) {
-  const q = result?.request;
-  const teams = row.team_abbrs;
-  if (
-    q?.subject === "team" &&
-    q.metric === "combined_pts" &&
-    groups(q).join() === "game" &&
-    row.group?.game &&
-    row.sample.games === 1 &&
-    row.sample.performances === 2 &&
-    row.sample.start_date &&
-    row.sample.start_date === row.sample.end_date &&
-    teams?.length === 2 &&
-    teams[0] !== teams[1]
-  )
-    return teams.join(" vs ");
 }
 
 export function groupIdentity(row: ResultRow, result?: GameResult) {

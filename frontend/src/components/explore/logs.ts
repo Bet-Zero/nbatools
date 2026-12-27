@@ -349,6 +349,7 @@ export const gameLabel = (k: string) =>
       team_pts: "Team PTS",
       opp_pts: "Opp PTS",
       margin: "Margin",
+      combined_pts: "Combined PTS",
       rest: "Rest (days)",
       rest_advantage: "Rest edge (days)",
       plus_minus: "±",

@@ -352,6 +352,12 @@
   min-height: 151px;
   padding-block: 18px 16px;
 }
+.singleHero .matchIdentity h2 > span:has(.clubMark) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22em;
+  vertical-align: bottom;
+}
 .singleHero .matchIdentity h2 {
   text-wrap: pretty;
 }

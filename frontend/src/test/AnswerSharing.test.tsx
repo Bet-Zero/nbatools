@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import App from "../App";
 import GameAnswer from "../components/results/patterns/GameAnswer";
@@ -312,9 +312,12 @@ it("shows a bounded first log inline and describes that same slice in every expo
   expect(screen.getByLabelText("Query result")).toHaveTextContent(
     "1,344 PTS · 351 REB · 120 AST",
   );
-  expect(
-    screen.getByRole("table", { name: "Supporting games" }),
-  ).toHaveTextContent("0022500033");
+  const table = screen.getByRole("table", { name: "Supporting games" });
+  const entry = within(table).getByRole("button", {
+    name: /Game details.*0022500033/,
+  });
+  expect(entry).toHaveTextContent("Apr 10 2026");
+  expect(entry.querySelector("time")).toHaveAttribute("datetime", "2026-04-10");
   for (const kind of ["csv", "txt", "json"] as const) {
     const exported = report(fixture, kind);
     expect(exported).toContain("Only games 1–1 of 38");

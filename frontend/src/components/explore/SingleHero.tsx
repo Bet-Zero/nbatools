@@ -15,12 +15,14 @@ type Reading = {
 // selects and formats the readings and supplies only verified club context.
 export default function SingleHero({
   who,
+  clubs,
   art,
   tag,
   readings,
   basis,
 }: {
   who: string;
+  clubs?: string[] | null;
   art: Subject;
   tag?: string;
   readings: Reading[];
@@ -39,7 +41,21 @@ export default function SingleHero({
         <div className="matchIdentity">
           <h2>
             {!!art.person && art.team && <Art {...art} label={art.team} />}
-            {who}
+            {clubs?.length === 2 ? (
+              <>
+                <span>
+                  <Art compact team={clubs[0]} season={art.season} />
+                  {clubs[0]}
+                </span>
+                {" vs "}
+                <span>
+                  <Art compact team={clubs[1]} season={art.season} />
+                  {clubs[1]}
+                </span>
+              </>
+            ) : (
+              who
+            )}
           </h2>
         </div>
         {tag && <h4>{cardText(tag)}</h4>}

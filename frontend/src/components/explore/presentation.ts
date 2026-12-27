@@ -4,11 +4,8 @@ import { studyMeasures, studyLabel, studyPeriod } from "./studyCard";
 import { linkedPeriod, studyEvidenceTitle, studyStory } from "./studyStory";
 import { poolLabel } from "./studyContext";
 import type { Game, GameResult, ResultRow } from "../../api/search";
-import {
-  chronology,
-  combinedClubs,
-  teammateSplit,
-} from "../../lib/groupDisplay";
+import { combinedClubs, pairedBox } from "../../lib/gameOrder";
+import { chronology, teammateSplit } from "../../lib/groupDisplay";
 import { exclusionNote, namedMark, sameGames } from "./singleSample";
 import { routineNote } from "./lineStory";
 import { groups, describeScope, namesFor } from "../../lib/search";
@@ -346,37 +343,6 @@ export function planBoard(data: GameResult, total: number) {
   };
 }
 
-// The two records of a combined score describe the same game from
-// opposite sides. Keep their inherited rank, never the drill offset.
-function pairedBox(r: GameResult, row: ResultRow) {
-  if (
-    !combinedClubs(row, r) ||
-    !Array.isArray(row.value) ||
-    row.value.length !== 2 ||
-    row.game_ids.length !== 2
-  )
-    return false;
-  const [a, b] = row.value;
-  return (
-    a.team_id !== b.team_id &&
-    a.team_id === b.opponent_team_id &&
-    b.team_id === a.opponent_team_id &&
-    a.wl !== b.wl &&
-    a.team_abbr !== b.team_abbr &&
-    a.pts != null &&
-    b.pts != null &&
-    a.pts + b.pts === row.answer_value &&
-    row.value.every(
-      (g, i) =>
-        !g.player_id &&
-        g.game_id === row.group?.game &&
-        g.game_id === row.game_ids[i] &&
-        g.game_date === row.sample.start_date &&
-        row.team_abbrs?.includes(g.team_abbr),
-    )
-  );
-}
-
 /** Keep ordinary questions recognizable when their evidence needs Research.
  * Specialized incomplete/uncertain cases retain the detailed evidence view. */
 export function planGame(r: GameResult, performance?: Game) {
@@ -459,7 +425,7 @@ export function planGame(r: GameResult, performance?: Game) {
     row.sample.start_date === row.sample.end_date &&
     Array.isArray(row.value) &&
     Number.isFinite(row.answer_value) &&
-    (pairedBox(r, row) ||
+    (pairedBox(r) ||
       (by.join() === subject + ",game" &&
         row.group[subject] ===
           (subject === "team" ? row.team_id : row.player_id) &&

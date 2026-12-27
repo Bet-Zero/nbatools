@@ -407,3 +407,25 @@
   background: color-mix(in srgb, var(--ink) 12%, transparent);
   font-weight: 700;
 }
+
+/* Only the columns pan. A game opened from either edge stays in view. */
+.table:has(.gameDetails) {
+  container-type: inline-size;
+}
+.table td .gameDetails {
+  position: sticky;
+  left: 0;
+  width: min(100%, 100cqi - 1rem);
+  box-sizing: border-box;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.table .gameDetails :is(h3, h4, .facts dt),
+.table .identity time small.detail,
+.hint {
+  font-size: 0.8125rem;
+}
+.table .gameDetails .facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+}

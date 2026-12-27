@@ -94,12 +94,14 @@ export default function GameDetails({
   id,
   game,
   request,
+  featured = request.metric,
 }: {
   id?: string;
   game: Game;
   request: GameRequest;
+  featured?: Metric;
 }) {
-  const { period, metric, basis = "game", steps } = request;
+  const { period, basis = "game", steps } = request;
   const stats: BoxStats = {
     pts: game.pts,
     reb: game.reb,
@@ -110,7 +112,7 @@ export default function GameDetails({
   if (team) delete stats.plus_minus;
   const main = [
     ...new Set([
-      metric,
+      featured,
       ...steps.flatMap(requestedStats),
       team ? "margin" : "minutes",
       "appearance_seconds",

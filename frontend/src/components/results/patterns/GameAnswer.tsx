@@ -64,6 +64,7 @@ import {
   displayUnit,
 } from "../../../lib/resultDisplay";
 import { format as formatValue } from "../../../lib/studyDisplay";
+import { pairedBox } from "../../../lib/gameOrder";
 import SupportingGames from "./SupportingGames";
 import ResultActions from "../../ResultActions";
 import RawJsonToggle from "../../RawJsonToggle";
@@ -1091,7 +1092,9 @@ export default function GameAnswer({
                 {opened
                   ? request.period && request.period !== "OT"
                     ? "Supporting periods"
-                    : "Supporting games"
+                    : pairedBox(result)
+                      ? "Team scores"
+                      : "Supporting games"
                   : request.analysis
                     ? tools && ranked && request.analysis.rank_by
                       ? catalog[request.analysis.rank_by].label + " rankings"
@@ -1111,7 +1114,8 @@ export default function GameAnswer({
                             : group + " results"}
               </h2>
               {headerTools}
-              {(!tools || countData(result).total > 1) && (
+              {(!tools ||
+                (countData(result).total > 1 && !pairedBox(result))) && (
                 <span>
                   {offset + 1}–{offset + count} of{" "}
                   {amount(countData(result).total)}
@@ -1542,6 +1546,7 @@ export function GameHeadline({
     ) : game && game.subject && finding?.kind === "game" ? (
       <SingleHero
         who={game.subject}
+        clubs={game.clubs}
         art={
           tied
             ? {
@@ -1567,6 +1572,7 @@ export function GameHeadline({
                   ? []
                   : [
                       shortDate(dateRange(game.row.sample)),
+                      game.score?.label,
                       game.opponent && "vs " + game.opponent,
                       game.result === "W"
                         ? "Win"

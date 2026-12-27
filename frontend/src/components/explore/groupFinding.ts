@@ -9,11 +9,8 @@ import { isComplete } from "../../lib/collection";
 import { bounds } from "../../lib/studyDisplay";
 import { rankedSample } from "./rankAnswer";
 import { requestedColumns } from "./boardColumns";
-import {
-  combinedClubs,
-  groupIdentity,
-  teammateSplit,
-} from "../../lib/groupDisplay";
+import { combinedClubs, pairedBox } from "../../lib/gameOrder";
+import { groupIdentity, teammateSplit } from "../../lib/groupDisplay";
 import { displayUnit, placement, plural } from "../../lib/resultDisplay";
 import {
   calculationLabel,
@@ -88,8 +85,29 @@ export function gameDetails(r: GameResult, row: ResultRow, performance?: Game) {
         ? "L"
         : undefined);
   const clubs = combinedClubs(row, r);
+  const sides =
+    clubs && pairedBox(r) && Array.isArray(row.value) ? row.value : undefined;
+  const first = sides?.find((g) => g.wl === "W"),
+    otherSide = sides?.find((g) => g.wl === "L");
   return {
     row,
+    clubs: clubs ? row.team_abbrs : undefined,
+    score:
+      first && otherSide
+        ? {
+            winner: first.team_abbr,
+            loser: otherSide.team_abbr,
+            points: first.pts + "–" + otherSide.pts,
+            label:
+              first.team_abbr +
+              " " +
+              first.pts +
+              " · " +
+              otherSide.team_abbr +
+              " " +
+              otherSide.pts,
+          }
+        : undefined,
     subject: clubs ?? row.player_name ?? row.team_name,
     opponent: clubs ? undefined : opponent,
     result: clubs ? undefined : result,

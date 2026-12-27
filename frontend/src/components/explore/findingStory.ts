@@ -23,7 +23,7 @@ const named = (who: string, team: boolean) =>
 
 function performance(r: GameResult, plan: Extract<Finding, { kind: "game" }>) {
   const { request: q } = r;
-  const { row, subject, opponent, result } = plan.games[0];
+  const { row, subject, opponent, result, score } = plan.games[0];
   const value = valueText(r, row);
   const ties = plan.selected ? 1 : placement(r, row).tied;
   if (ties > 1 && !plan.named)
@@ -39,6 +39,8 @@ function performance(r: GameResult, plan: Extract<Finding, { kind: "game" }>) {
     );
   if (!subject || !row.sample.start_date) return;
   const date = " on " + shortDate(row.sample.start_date) + ".";
+  if (score)
+    return score.winner + " beat " + score.loser + " " + score.points + date;
   if (
     q.metric === "combined_pts" &&
     row.sample.performances === 2 &&
