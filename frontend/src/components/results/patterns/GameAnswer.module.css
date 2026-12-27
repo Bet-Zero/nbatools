@@ -221,8 +221,9 @@
 }
 .table table tbody .identity time,
 .table table tbody .identity time + small {
-  font-size: var(--font-micro);
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
+  text-wrap: balance;
 }
 .table table:has(.identity) {
   border-collapse: separate;
@@ -388,7 +389,18 @@
 }
 .table .identity time {
   display: block;
+  white-space: normal;
+}
+.table table tbody .identity .gameDetail {
+  color: var(--text-secondary);
+  font-weight: var(--weight-medium);
+  overflow-wrap: normal;
+}
+.table table tbody .identity .gameDetail span {
   white-space: nowrap;
+}
+.table table td.placement small.detail {
+  font-size: 0.75rem;
 }
 .feature {
   color: var(--ink);

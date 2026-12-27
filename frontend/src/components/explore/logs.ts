@@ -1,3 +1,4 @@
+import { readTiedGames, type TiedTarget } from "./tiedGames";
 import catalog from "../../api/statLines.json";
 import {
   singleSample,
@@ -38,12 +39,13 @@ export function logReader(parent?: GameResult) {
   };
   let pending: Pair | undefined;
   return async (
-    item: SampleRow,
+    item: SampleRow | TiedTarget,
     signal: AbortSignal,
     saved?: Game[],
     progress?: (batch: Game[]) => void,
     target?: () => number,
   ) => {
+    if ("total" in item) return readTiedGames(item, signal);
     const peer =
       item.result === parent
         ? parent.counterpart
@@ -293,6 +295,35 @@ export function finalScore(g: Game) {
   const other = s?.period ? s.final_opp_pts : s?.opp_pts;
   return (own ?? "—") + "–" + (other ?? "—");
 }
+// Match on the original ID, since the ranked table can be reordered
+// independently of the verified newest-first game log.
+export function rankedMatchup(row: ResultRow, games?: Game[]) {
+  if (!games || !row.group?.game || row.game_ids.length !== 1) return;
+  const g = games.find((game) => game.game_id === row.group!.game);
+  if (
+    !g ||
+    !g.opponent_team_abbr ||
+    g.game_id !== row.game_ids[0] ||
+    g.game_date !== row.sample.start_date ||
+    (row.player_id != null
+      ? g.player_id !== row.player_id
+      : g.team_id !== row.team_id)
+  )
+    return;
+  const score =
+    g.stats?.team_pts != null && g.stats?.opp_pts != null
+      ? " " + finalScore(g)
+      : "";
+  return (
+    (g.venue === "away" ? "@ " : "vs ") +
+    g.opponent_team_abbr +
+    (g.venue === "neutral" ? " (neutral)" : "") +
+    " · " +
+    g.wl +
+    score
+  );
+}
+
 export const gameLabel = (k: string) =>
   (
     ({

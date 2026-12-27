@@ -715,7 +715,13 @@ export function GameLog({
           <div className="spread">
             <strong>
               {period && period + " · "}
-              {details ? "Stat line" : "Game log"}
+              {details
+                ? !study &&
+                  result.rows?.[0]?.group?.game &&
+                  result.rows.length > 1
+                  ? "Ranking"
+                  : "Stat line"
+                : "Game log"}
             </strong>
             <small aria-live="polite">
               {!details && paged && start + 1 + "–"}

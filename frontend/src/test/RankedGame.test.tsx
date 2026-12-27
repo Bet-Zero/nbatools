@@ -90,8 +90,10 @@ it("leaves a real tie in the table and names the player just once in the header"
     /Sam Wing scored 14 points in each of 2 games/,
   );
   expect(ui.container).toHaveTextContent(/Nov 27, 2025.*Nov 26, 2025/);
+  // If the lookup has the wrong number of games the original ranking remains available.
+  await waitFor(() => expect(sent).toHaveLength(2));
   expect(logIds()).toEqual([]);
-  expect(sent).toHaveLength(1);
+  expect(await screen.findByText("Tied games")).toBeVisible();
   const grid = evidence(r).grid;
   expect(grid.columns.map((c) => c.name)).not.toContain("GP");
   expect(grid.rows).toHaveLength(2);
@@ -157,3 +159,89 @@ it.each(["group", "rank", "value", "outcome", "subject"] as const)(
     ).rejects.toMatchObject({ code: "generation_changed" });
   },
 );
+
+it("opens a verified tie newest first in one lookup while keeping each original drill and rank", async () => {
+  const r = peak(2);
+  r.rows.reverse();
+  const tied = games
+    .slice(0, 2)
+    .map((g) => ({ ...g, pts: 14, stats: { ...g.stats, pts: 14 } }));
+  const { ui, logIds, sent } = open(r);
+  const fetch = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (
+      url !== "/structured-query" ||
+      !JSON.parse(String(init.body)).request.game_ids
+    )
+      return fetch(url, init);
+    const page = JSON.parse(String(init.body));
+    sent.push(page);
+    return Response.json({
+      ok: true,
+      result: {
+        ...r,
+        ...page,
+        group_count: 1,
+        rows: [
+          {
+            ...r.rows[1],
+            rank: null,
+            tied: null,
+            group: { player: 42 },
+            sample: {
+              ...r.rows[1].sample,
+              games: 2,
+              performances: 2,
+              wins: 2,
+              total: 28,
+              start_date: tied[1].game_date,
+            },
+            value: tied,
+            game_ids: tied.map((g) => g.game_id),
+          },
+        ],
+      },
+    });
+  });
+  await screen.findByRole("button", { name: "Save query" }, { timeout: 4000 });
+  await waitFor(() => expect(logIds()).toEqual(tied.map((g) => g.game_id)));
+  expect(sent[1]).toMatchObject({
+    request: {
+      player_ids: [42],
+      rank: null,
+      game_ids: r.rows.map((x) => x.group!.game),
+    },
+    generation: r.generation,
+    drill: 0,
+  });
+  expect(ui.container.querySelector(".log")).toHaveTextContent(
+    /2 of 2 games.*BOS.*115–112/,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Ranked games" }));
+  expect(await screen.findByText("Tied games")).toBeVisible();
+  expect(ui.container).toHaveTextContent("Nov 26, 2025");
+  const first = screen.getAllByRole("button", {
+    name: /View games for Sam Wing/,
+  })[0];
+  expect(first).toHaveTextContent(/Nov 26, 2025.*@ BOS.*W 115–112/);
+  const sheet = evidence(r, undefined, undefined, tied).grid;
+  expect(sheet.columns[1].paired).toBe(true);
+  expect(sheet.rows[0][1]).toBe("Sam Wing\n2025-11-26\n@ BOS · W 115–112");
+  expect(sheet.rows[1][1]).toMatch(/2025-11-27.*@ BOS.*W 115–112/s);
+  fireEvent.click(screen.getByRole("button", { name: "Back to games" }));
+  expect(logIds()).toEqual(tied.map((g) => g.game_id));
+  expect(sent).toHaveLength(2);
+});
+
+it("keeps the chosen tied game and opponent on its drill, with a box score", async () => {
+  const r = peak(2);
+  r.drill = 0;
+  r.rows = [{ ...r.rows[0], value: [games[0]] }];
+  const { container } = render(<GameHeadline result={r} />);
+  const card = copyCard(container);
+  expect(card).toHaveTextContent(
+    /Sam Wing.*Tied for.*1.*14 PTS.*Sam Wing scored 14 points in a win against BOS on Nov 27, 2025/,
+  );
+  expect(card).not.toHaveTextContent("0022500137");
+  expect(container.querySelector("img[data-team=ATL]")).toBeInTheDocument();
+});

@@ -1,3 +1,4 @@
+import type { TiedTarget } from "./tiedGames";
 import { sameGames } from "./singleSample";
 import {
   useCallback,
@@ -69,7 +70,7 @@ function initialLog(item?: SampleRow): Record<string, Log> {
 export default function useGameLogs(
   result: SearchResult,
   columns?: string[],
-  initial?: SampleRow,
+  initial?: SampleRow | TiedTarget,
 ) {
   // Research also mounts the study reader. Its state belongs to the
   // opposite branch of this union, even when no game log is active.
@@ -82,7 +83,7 @@ export default function useGameLogs(
     read,
     initial,
     columns,
-    initialLog(initial),
+    initialLog(initial && !("total" in initial) ? initial : undefined),
   );
 }
 

@@ -25,7 +25,7 @@ function performance(r: GameResult, plan: Extract<Finding, { kind: "game" }>) {
   const { request: q } = r;
   const { row, subject, opponent, result } = plan.games[0];
   const value = valueText(r, row);
-  const ties = placement(r, row).tied;
+  const ties = plan.selected ? 1 : placement(r, row).tied;
   if (ties > 1 && !plan.named)
     return (
       plural(ties, "performance") +

@@ -40,12 +40,16 @@ export function singleSample(r: GameResult, allowPeriod = false) {
   );
 }
 
-function verifiedSample(r: GameResult) {
+export function verifiedDrill(r: GameResult) {
+  return singleSubject(r) && !r.request.period && verifiedSample(r, 0);
+}
+
+function verifiedSample(r: GameResult, drill?: number) {
   const evidence = r.rows[0]?.evidence;
   return (
     !r.offset &&
     !r.has_more &&
-    r.drill == null &&
+    (r.drill ?? undefined) === drill &&
     r.complete !== false &&
     r.display_complete !== false &&
     r.membership_complete !== false &&

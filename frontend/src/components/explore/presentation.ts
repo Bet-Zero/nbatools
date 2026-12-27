@@ -9,7 +9,7 @@ import {
   combinedClubs,
   teammateSplit,
 } from "../../lib/groupDisplay";
-import { exclusionNote, namedGames } from "./singleSample";
+import { exclusionNote, namedGames, sameGames } from "./singleSample";
 import { routineNote } from "./lineStory";
 import { groups, describeScope, namesFor } from "../../lib/search";
 import { displayUnit, placement } from "../../lib/resultDisplay";
@@ -409,6 +409,42 @@ export function planGame(r: GameResult, performance?: Game) {
       : q.player_ids?.length === 1 && q.player_ids[0] === row.player_id);
   const scope = (kind?: "calendar" | "game" | "streak") =>
     describeScope(q, r.identities, identified, !identified, kind);
+  // A drill inherits the source rank. Row zero of a drill need not be first
+  // in the population, and a single game must not speak for the entire tie.
+  if (
+    !partial &&
+    gameRank &&
+    r.drill != null &&
+    !q.sequence &&
+    !q.period &&
+    by.join() === subject + ",game" &&
+    r.rows.length === 1 &&
+    !r.offset &&
+    !r.has_more &&
+    row.group?.game &&
+    row.group[subject] === (subject === "team" ? row.team_id : row.player_id) &&
+    row.sample.performances === 1 &&
+    row.sample.games === 1 &&
+    row.sample.start_date &&
+    row.sample.start_date === row.sample.end_date &&
+    Array.isArray(row.value) &&
+    row.value.length === 1 &&
+    Number.isFinite(row.answer_value) &&
+    sameGames(r, row, row.game_ids, row.value)
+  ) {
+    const { position, tied, certain, tiesCertain } = placement(r, row);
+    if (position && certain && tiesCertain)
+      return {
+        kind: "game" as const,
+        who,
+        scope: scope("game"),
+        selected: true,
+        named: false,
+        heading: (tied > 1 ? "Tied for #" : "Rank #") + position,
+        games: [gameDetails(r, row)],
+        detail: "",
+      };
+  }
   const time = chronology(r);
   if (time && r.rows.length > 1) {
     const points =
@@ -467,6 +503,7 @@ export function planGame(r: GameResult, performance?: Game) {
           : (q.rank === "asc" ? "Lowest" : "Highest") + " single game") +
         (ties > 1 ? " · " + ties + " tied" : ""),
       named,
+      selected: false,
       games: leaders
         .slice(0, 3)
         .map((x) =>

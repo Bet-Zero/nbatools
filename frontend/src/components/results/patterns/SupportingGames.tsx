@@ -1,3 +1,4 @@
+import { shortDate } from "../../explore/gameScope";
 import { focusGame } from "../../../lib/gameFocus";
 import { BoxLink } from "../../explore/Games";
 import { supportingKeys } from "../../../lib/gameOrder";
@@ -84,8 +85,8 @@ export default function SupportingGames({
       rowHeader: !!sorting,
       headerClassName: sorting ? styles.identity : undefined,
       cellClassName: sorting ? styles.identity : undefined,
-      header: "Date · ID",
-      minWidth: sorting ? "min(6.6rem, 35vw)" : "0",
+      header: "Date",
+      minWidth: "5rem",
       render: (game) => (
         <>
           <button
@@ -96,8 +97,12 @@ export default function SupportingGames({
             aria-label={`Game details for ${game.player_name || game.team_abbr} on ${game.game_date}, ${game.game_id}`}
             onClick={() => setOpen(open === game ? null : game)}
           >
-            <time dateTime={game.game_date}>{game.game_date}</time>
-            <small className={styles.detail}>{game.game_id}</small>
+            <time dateTime={game.game_date}>
+              {shortDate(game.game_date).replace(/, \d{4}$/, "")}{" "}
+              <small className={styles.detail}>
+                {game.game_date.slice(0, 4)}
+              </small>
+            </time>
             {mixed && (
               <small className={styles.detail}>{game.player_name}</small>
             )}
@@ -120,15 +125,16 @@ export default function SupportingGames({
     {
       key: "matchup",
       header: "Game",
-      nowrap: false,
-      minWidth: "0",
+      minWidth: "5rem",
       render: (game) => (
         <>
-          {game.team_abbr} {game.venue === "away" ? "@" : "vs"}{" "}
-          {game.opponent_team_abbr}
+          <span style={{ whiteSpace: "nowrap" }}>
+            {game.team_abbr} {game.venue === "away" ? "@" : "vs"}{" "}
+            {game.opponent_team_abbr}
+          </span>
           <small className={styles.detail}>
             {[
-              game.venue,
+              game.venue === "neutral" && "Neutral",
               game.stats?.role,
               game.stats?.round,
               game.stats?.network,

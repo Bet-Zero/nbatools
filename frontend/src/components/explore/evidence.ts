@@ -1,4 +1,4 @@
-import { gameLabel } from "./logs";
+import { gameLabel, rankedMatchup } from "./logs";
 import { dateSpan, shortDate } from "./gameScope";
 import { observedSample } from "./singleSample";
 import { periodBounds } from "./periodBounds";
@@ -246,7 +246,7 @@ function studyGrid(
     ]),
   };
 }
-function gameGrid(data: GameResult): Grid {
+function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
   const log = shownLog(data);
   const shooting = shootingRank(data);
   if (log) {
@@ -380,7 +380,17 @@ function gameGrid(data: GameResult): Grid {
         (r.answer_value === undefined ? r.value : r.answer_value) ===
           r.sample.performances,
     );
-  const showSample = !countsSample && !gameRows(data);
+  const performances = gameRows(data);
+  const showSample = !countsSample && !performances;
+  function gameName(r: ResultRow) {
+    const label = identity(r, data);
+    if (!performances || group !== "Game") return label;
+    const date = r.sample.start_date!;
+    const headline = label.endsWith(" · " + date)
+      ? label.slice(0, -date.length - 3) + "\n" + date
+      : label;
+    return [headline, rankedMatchup(r, rankedGames)].filter(Boolean).join("\n");
+  }
   const sample =
     split || games
       ? "GP"
@@ -397,7 +407,7 @@ function gameGrid(data: GameResult): Grid {
     })),
     columns: [
       ...(q.rank ? [{ name: "#", fixed: true }] : []),
-      { name: group, fixed: true },
+      { name: group, fixed: true, paired: performances && group === "Game" },
       ...(!showSample
         ? []
         : [{ name: observed ? "Confirmed GP" : sample, fixed: true }]),
@@ -424,7 +434,7 @@ function gameGrid(data: GameResult): Grid {
         ? team(r.team_id)
         : opponents
           ? dimensionLabel(data, r)
-          : identity(r, data)) +
+          : gameName(r)) +
         (q.sequence && r.sample.start_date && r.sample.end_date
           ? "\n" + dateSpan(r.sample.start_date, r.sample.end_date)
           : "") +
@@ -516,6 +526,7 @@ export function evidence(
   data: SearchResult,
   playerName?: string,
   plan?: ReturnType<typeof planStudy>,
+  rankedGames?: Game[],
 ) {
   if ("view" in data) {
     const shooting = shootingRank(data);
@@ -548,7 +559,7 @@ export function evidence(
     };
   }
   return {
-    grid: gameGrid(data),
+    grid: gameGrid(data, rankedGames),
     wording: describeRequest(data.request, data.identities),
     label: shownLog(data)
       ? "Supporting records" +

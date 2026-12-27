@@ -146,6 +146,7 @@ export default function GameDetails({
         {game.team_abbr} vs {game.opponent_team_abbr} ·{" "}
         {period ? periods[period] : sources[basis]}
       </h3>
+      <small>Game ID {game.game_id}</small>
       {selected}
       {other.length > 0 && (
         <details>

@@ -23,6 +23,7 @@ import {
   periodSample,
   streakSample,
 } from "../../explore/singleSample";
+import { rankedMatchup } from "../../explore/logs";
 import { findingStory } from "../../explore/findingStory";
 import { cardText } from "../../explore/cardText";
 import { planGame, featured } from "../../explore/presentation";
@@ -555,6 +556,7 @@ function title(result: GameResult, card = false) {
 
 interface Props {
   hideTable?: boolean;
+  rankedGames?: Game[];
   scrollOwner?: object;
   selection?: GameResult;
   tableTools?: ReactNode;
@@ -571,6 +573,7 @@ interface Props {
 export default function GameAnswer({
   result,
   hideTable,
+  rankedGames,
   scrollOwner,
   tableTools,
   headerTools,
@@ -627,6 +630,14 @@ export default function GameAnswer({
       return dimensionLabel(result, row);
     const label = identity(row, result),
       date = row.sample.start_date;
+    const detail = rankedMatchup(row, rankedGames);
+    if (detail && date)
+      return (
+        <>
+          <time dateTime={date}>{shortDate(date)}</time>
+          <small className={styles.gameDetail}>{cardText(detail)}</small>
+        </>
+      );
     if (
       tools &&
       row.group?.game &&
@@ -674,11 +685,13 @@ export default function GameAnswer({
     headerClassName: tools ? styles.identity : undefined,
     cellClassName: tools ? styles.identity : undefined,
     header: group,
-    minWidth: tools
-      ? request.rank && complete === false
-        ? "min(6rem,30vw)"
-        : "min(7rem, 35vw)"
-      : "7rem",
+    minWidth: rankedGames
+      ? "min(8.5rem, 48vw)"
+      : tools
+        ? request.rank && complete === false
+          ? "min(6rem,30vw)"
+          : "min(7rem, 35vw)"
+        : "7rem",
     nowrap: false,
     render: (row, i) =>
       lineup || !row.sample.performances ? (
@@ -697,7 +710,8 @@ export default function GameAnswer({
           aria-label={
             "View games for " +
             identity(row, result) +
-            (request.sequence ? " " + dateRange(row.sample) : "")
+            (request.sequence ? " " + dateRange(row.sample) : "") +
+            (rankedGames ? " " + (rankedMatchup(row, rankedGames) ?? "") : "")
           }
         >
           {rowLabel(row)}
@@ -1338,6 +1352,18 @@ function GameFinding({
 
 /** The short form keeps the exact result, relevant scope and the consequence
  * of any uncertainty in the card. Definitions and source notes stay nearby. */
+function tiedDates(r: GameResult) {
+  const dates = r.rows.map(({ sample }) => sample.start_date!).sort();
+  if (dates.length > 3) return "Latest on " + shortDate(dates.at(-1)!);
+  const oneSeason =
+    !r.request.end_season || r.request.end_season === r.request.season;
+  return new Intl.ListFormat("en").format(
+    dates.map((date) =>
+      oneSeason ? shortDate(date).replace(/, \d{4}$/, "") : shortDate(date),
+    ),
+  );
+}
+
 export function GameHeadline({
   result: r,
   style = "Classic",
@@ -1439,9 +1465,13 @@ export function GameHeadline({
   const game =
     !partial &&
     finding?.kind === "game" &&
-    (placement(r, first).tied === 1 || finding.named) &&
+    (placement(r, first).tied === 1 || finding.named || finding.selected) &&
     finding.games[0];
-  const tied = game && placement(r, first).tied > 1;
+  const tied =
+    game &&
+    finding?.kind === "game" &&
+    finding.named &&
+    placement(r, first).tied > 1;
   const shootingLine =
     game &&
     !tied &&
@@ -1498,11 +1528,7 @@ export function GameHeadline({
         readings={[{ value: valueText(r, game.row), unit: displayUnit(r) }]}
         basis={
           tied
-            ? finding.games
-                .map((x) => shortDate(dateRange(x.row.sample)))
-                .concat(finding.detail)
-                .filter(Boolean)
-                .join(" · ")
+            ? tiedDates(r)
             : [
                 shootingLine,
                 ...(story

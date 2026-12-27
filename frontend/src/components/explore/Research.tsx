@@ -1,3 +1,4 @@
+import { tiedGames } from "./tiedGames";
 import { GameListShare } from "./Share";
 import useGameLogs, { useLogPages } from "./useGameLogs";
 import { readAppearances, studyLog, studyClub } from "./studyGames";
@@ -132,12 +133,16 @@ export default function Research({
   const plan = "view" in answer ? planStudy(answer, overview) : undefined;
   const games = "view" in answer ? studyLog(answer, plan?.story) : undefined;
   const confirmed = "view" in answer ? undefined : observedSample(answer);
+  const ties = "view" in answer ? undefined : tiedGames(answer);
   const performance = "view" in answer ? undefined : gameSample(answer);
   const direct =
     !("view" in answer) &&
     (confirmed ?? performance ?? periodSample(answer) ?? streakSample(answer));
   const shareable = confirmed ?? performance;
-  const subjectLogs = useGameLogs(result, undefined, direct || undefined);
+  const gameLog = direct || ties;
+  const subjectLogs = useGameLogs(result, undefined, gameLog);
+  const ranked = ties ?? performance;
+  const rankedGames = ranked && subjectLogs.logs[ranked.label]?.games;
   const list =
     confirmed && confirmed.result.request.calculation === "games"
       ? confirmed
@@ -418,9 +423,7 @@ export default function Research({
               <GameHeadline
                 result={answer}
                 style={card}
-                performance={
-                  performance && subjectLogs.logs[performance.label]?.games?.[0]
-                }
+                performance={performance && rankedGames?.[0]}
               />
             )}
             {card === "Context" &&
@@ -490,6 +493,7 @@ export default function Research({
                   collection={table.collection}
                   result={table.selection}
                   originalPage={r}
+                  rankedGames={rankedGames}
                   logs={
                     shareable
                       ? {
@@ -559,10 +563,10 @@ export default function Research({
               />
             </div>
           )}
-          {direct && (
+          {gameLog && (
             <div className="explore" style={colors}>
               <SubjectLog
-                item={direct}
+                item={gameLog}
                 source={subjectLogs}
                 open={showStats}
                 show={() => toggleStats(!showStats)}
@@ -662,7 +666,14 @@ export default function Research({
             </>
           ) : (
             <GameAnswer
-              hideTable={!!list || (!!direct && !showStats)}
+              rankedGames={rankedGames}
+              hideTable={
+                !!list ||
+                (!!direct && !showStats) ||
+                (!!ties &&
+                  !showStats &&
+                  (!!rankedGames || subjectLogs.pending.includes(ties.label)))
+              }
               scrollOwner={result}
               selection={
                 !("view" in table.selection) && table.full

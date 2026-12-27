@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { TiedTarget } from "./tiedGames";
 import type { StudyResult } from "../../api/study";
 import type { StudyTarget, StudyAppearance } from "./studyGames";
 import type { GameLogs, useLogPages, LogTarget } from "./useGameLogs";
@@ -18,13 +19,14 @@ export function SubjectLog({
   item,
   source,
   ...details
-}: Details & { item: SampleRow; source: GameLogs }) {
+}: Details & { item: SampleRow | TiedTarget; source: GameLogs }) {
   const log = source.logs[item.label];
   return (
     <SampleLog
       {...details}
       source={source}
       item={item}
+      ranking={"total" in item}
       origin={item.result}
       games={log?.games ?? log?.partial}
       metric={logMetric(item.result)}
@@ -97,6 +99,7 @@ function SampleLog<I extends LogTarget>({
   games,
   matching,
   origin,
+  ranking,
   metric,
   columns,
   open,
@@ -108,6 +111,7 @@ function SampleLog<I extends LogTarget>({
   games?: Game[];
   matching?: Set<Game>;
   origin: GameOrigin;
+  ranking?: boolean;
   metric: string;
   columns?: string[];
 }) {
@@ -120,13 +124,19 @@ function SampleLog<I extends LogTarget>({
       aria-expanded={open}
       onClick={show}
     >
-      {open ? "Hide stats" : "Full stat line"}{" "}
+      {ranking
+        ? open
+          ? "Back to games"
+          : "Ranked games"
+        : open
+          ? "Hide stats"
+          : "Full stat line"}{" "}
       <Icon name={open ? "up" : "down"} size={14} />
     </button>
   );
   const busy = source.pending.includes(key);
   const totals =
-    open && !("caption" in origin) && !origin.request.analysis
+    open && !ranking && !("caption" in origin) && !origin.request.analysis
       ? Object.entries(origin.rows[0].sample.totals ?? {}).filter(
           ([key, v]) => Object.hasOwn(labels, key) && typeof v === "number",
         )
@@ -181,10 +191,12 @@ function SampleLog<I extends LogTarget>({
         />
       ) : (
         <>
-          <div className="spread">
-            <strong>{open ? "Stat line" : "Game log"}</strong>
-            {button}
-          </div>
+          {!ranking && (
+            <div className="spread">
+              <strong>{open ? "Stat line" : "Game log"}</strong>
+              {button}
+            </div>
+          )}
           {details}
         </>
       )}
