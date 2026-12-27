@@ -79,7 +79,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     value = "",
     end = "";
   const simple = scope && scope.before;
-  const subject = start(scope?.who ?? who);
+  const subject = start(scope?.who ?? (team ? clubName(who) : who));
   const games = scope?.games ?? plural(n, "qualifying game");
   const period = scope?.when ?? "";
   const time = period ? " " + period + "." : ".";
@@ -240,7 +240,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
 export function keepUnits(text: string) {
   return text
     .replace(
-      /(\d) (?=(?:home |road |regular-season |playoff )?(?:games?|wins?|loss(?:es)?|assists?|points?|minutes?|rebounds?|steals?|blocks?|turnovers?|attempts?|threes?|[A-Z]{2,5})\b)/g,
+      /(\d\+?) (?=(?:home |road |regular-season |playoff |total |free throw |three-point |field goal |bench )?(?:appearances?|games?|wins?|loss(?:es)?|assists?|points?|minutes?|rebounds?|steals?|blocks?|turnovers?|attempts?|threes?|[A-Z]{2,5})\b)/g,
       "$1\u00a0",
     )
     .replace(/(at least|at most|more than|less than) (?=\d)/g, "$1\u00a0")

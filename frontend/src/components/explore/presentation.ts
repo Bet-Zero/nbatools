@@ -280,7 +280,7 @@ export function planBoard(data: GameResult, total: number) {
       : undefined;
   const rows = (
     ranked ? data.rows.filter((r) => r.rank === 1) : (pairRows ?? data.rows)
-  ).slice(0, stacked ? 6 : 5);
+  ).slice(0, stacked ? 6 : ranked && (lead.tied ?? 0) > 4 ? 2 : 5);
   const shown = rows.length ? rows : [lead];
   const duel = pair && shown.length === 2;
   const multiple = shown.length > 1;

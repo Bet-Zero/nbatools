@@ -53,7 +53,7 @@ it("labels direction and units, preserves the requested order, and distinguishes
       result={data}
       heading="Comparison"
       total={2}
-      style="Classic"
+      style="Comparison"
     />,
   );
   expect(screen.getByText("West by 10.00 percentage points")).toBeVisible();
@@ -107,12 +107,12 @@ it("labels only reciprocal opposing appearances as meetings, keeping samples in 
       columns={requestedColumns(data)}
       heading="Comparison"
       total={2}
-      style="Classic"
+      style="Comparison"
     />,
   );
   expect(screen.getByText("West by 10.00 percentage points")).toBeVisible();
   expect(screen.getByText(/Both appeared/)).toHaveTextContent(
-    "2020-21 through 2023-24",
+    "2020–21 through 2023–24",
   );
   expect(screen.getByText(/Small sample/)).toHaveTextContent("Near and West");
   expect(
@@ -676,4 +676,88 @@ it("keeps the appearance count with a role leaderboard and makes small samples v
     expect(v).toHaveTextContent("No minimum games");
     expect(v).not.toHaveTextContent(/Role bench|Roles use trusted/);
   }
+});
+
+it("leads a Classic multi-stat comparison with the requested finding and preserves each line", () => {
+  const { container } = render(
+    <BoardHeadline
+      result={data}
+      columns={requestedColumns(data)}
+      heading="Comparison"
+      total={2}
+      style="Classic"
+    />,
+  );
+  expect(container.querySelector(".matchSummary")).toHaveTextContent(
+    "Near and West tied in PPG.",
+  );
+  expect(container.querySelectorAll(".paired .singleStats b")).toHaveLength(6);
+});
+it("describes first place only when the placement and ties are known", () => {
+  const ranked = {
+    ...data,
+    complete: true,
+    request: {
+      ...newRequest(),
+      rank: "desc" as const,
+      metric: "pts" as const,
+      calculation: "average" as const,
+    },
+    rows: [{ ...data.rows[0], value: 23, rank: 1, tied: 1 }],
+  };
+  const props = {
+    columns: requestedColumns(ranked),
+    heading: "Scoring leaders",
+    total: 1,
+    style: "Classic",
+  };
+  const { container, rerender } = render(
+    <BoardHeadline result={ranked} {...props} />,
+  );
+  expect(container).toHaveTextContent(
+    "Near led qualifying players with 23.0 points per game.",
+  );
+  rerender(
+    <BoardHeadline
+      result={{ ...ranked, complete: false, rank_complete: false }}
+      {...props}
+    />,
+  );
+  expect(container).not.toHaveTextContent(/led qualifying|#1/);
+});
+
+it("states the tie and attempts before the table without presenting an arbitrary first winner", () => {
+  const result = {
+    ...data,
+    complete: true,
+    unit: "FT%",
+    request: {
+      ...newRequest(),
+      rank: "desc" as const,
+      calculation: "rate" as const,
+      metric: "ft_pct" as const,
+    },
+    rows: data.rows.map((row, i) => ({
+      ...row,
+      value: 1,
+      rank: 1,
+      tied: 8,
+      sample: { ...row.sample, numerator: i + 1, denominator: i + 1 },
+    })),
+  };
+  const { container } = render(
+    <BoardHeadline
+      result={result}
+      columns={requestedColumns(result)}
+      heading="FT% leaders"
+      total={8}
+      style="Classic"
+    />,
+  );
+  expect(container).toHaveTextContent("8 tied for first");
+  expect(container).toHaveTextContent(
+    "The leaders each shot 100.0% from the line.",
+  );
+  expect(container).toHaveTextContent("No minimum attempts for FT%");
+  expect(container).not.toHaveTextContent(/West led|Near led/);
 });

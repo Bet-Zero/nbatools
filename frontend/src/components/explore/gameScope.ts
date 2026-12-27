@@ -125,6 +125,38 @@ export function sampleParts(steps: Step[], r: Pick<GameResult, "identities">) {
             : "neutral-site";
     } else if (
       "player_id" in step &&
+      step.conditions?.length &&
+      (!step.state || step.state === "with") &&
+      !step.reason &&
+      step.side !== "opponent"
+    ) {
+      const person = namesFor([step.player_id], "players", r.identities);
+      const actions: string[] = [];
+      const limits: string[] = [];
+      for (const c of step.conditions) {
+        if ("stat" in c) {
+          const { tag, words } = conditionStat(c);
+          actions.push(
+            (c.stat === "pts"
+              ? "scored "
+              : c.stat === "minutes"
+                ? "played "
+                : "had ") + words,
+          );
+          limits.push(tag);
+        } else if (
+          c.field === "role" &&
+          (c.value === "bench" || c.value === "starter")
+        ) {
+          const label = c.value === "bench" ? "came off the bench" : "started";
+          actions.push(label);
+          limits.push(label);
+        } else return;
+      }
+      details.push("when " + person + " " + together.format(actions));
+      tags.push(person + " · " + limits.join(" · "));
+    } else if (
+      "player_id" in step &&
       !step.conditions?.length &&
       !step.reason
     ) {

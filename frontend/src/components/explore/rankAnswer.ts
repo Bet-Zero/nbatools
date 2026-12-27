@@ -1,4 +1,7 @@
-import type { GameResult } from "../../api/search";
+import type { Column } from "./boardColumns";
+import { shot } from "./lineStory";
+import { clubName } from "./gameScope";
+import type { GameResult, Metric } from "../../api/search";
 import { metricLabels } from "../../api/search";
 import { describeScope, seasonSpan } from "../../lib/search";
 import {
@@ -6,7 +9,7 @@ import {
   floorLabels,
   qualificationNote,
 } from "../../lib/statLines";
-import { amount } from "../../lib/resultDisplay";
+import { amount, placement } from "../../lib/resultDisplay";
 import { surname } from "./split";
 
 /** Say who can cross a cutoff only when we have the whole displayed field.
@@ -199,6 +202,7 @@ const defaultUnit =
   "Ranking per game. Ask for totals to rank cumulative production. No official leaderboard eligibility rule is applied.";
 const roleNotes = new Set([
   "Ranking individual players per appearance in the selected role.",
+  "Ranking individual players by totals in the selected role.",
   "Roles use trusted starters on each game date.",
 ]);
 const rookieNotes = new Set([
@@ -246,7 +250,7 @@ export function rankedSample(result: GameResult) {
           ? "Rookies"
           : undefined;
   const average = !line && q.calculation === "average" && who === "player";
-  if (!qualified && !average) return;
+  if (!qualified && !average && !sample) return;
   const scope =
     qualified || sample
       ? [
@@ -260,7 +264,7 @@ export function rankedSample(result: GameResult) {
             result.identities,
             !q.team_ids?.length && !q.player_ids?.length,
           ),
-          sample,
+          role && result.rows[0]?.tied === 1 ? undefined : sample,
           ...(line?.minimums.map(
             (m) => amount(m.minimum) + "+ " + floorLabels[m.stat],
           ) ?? []),
@@ -313,6 +317,8 @@ export function rankedSample(result: GameResult) {
     scope,
     notes,
     noMinimum: average && q.minimum === 1 && !q.min_attempts,
+    role,
+    rookie,
     noun:
       role === "bench"
         ? "bench appearance"
@@ -320,4 +326,118 @@ export function rankedSample(result: GameResult) {
           ? "start"
           : "game",
   };
+}
+
+// Board receives league, filtered and role rankings. An unfamiliar filter
+// changes the qualifying field, not the meaning of rank 1. Keep the actual
+// filter order in the adjoining scope, even when it cannot fit the sentence.
+export function boardLeader(
+  result: GameResult,
+  column: Column,
+  sample?: ReturnType<typeof rankedSample>,
+) {
+  const q = result.request,
+    lead = result.rows.find((x) => x.rank === 1);
+  if (
+    !lead ||
+    !q.rank ||
+    result.context_only ||
+    result.drill != null ||
+    q.analysis?.within.length ||
+    !Number.isFinite(column.get(lead))
+  )
+    return;
+  const { position, certain, tied, tiesCertain } = placement(result, lead);
+  if (
+    position !== 1 ||
+    !certain ||
+    !tiesCertain ||
+    lead.evidence?.uncertain_measures.length
+  )
+    return;
+  const team = q.subject === "team";
+  const who =
+    team && lead.team_name
+      ? clubName(lead.team_name).replace(/^the /, "The ")
+      : surname(lead.player_name ?? undefined);
+  if (!who) return;
+  const label = column.title === "W–L" ? "win percentage" : column.title;
+  const group = team ? "team" : "player";
+  const field =
+    sample?.role === "bench"
+      ? "players off the bench"
+      : sample?.role === "starter"
+        ? "starters"
+        : sample?.rookie
+          ? "rookies"
+          : "qualifying " + group + "s";
+  const score = column.show(lead);
+  const shotType = shot[column.metric];
+  if (tied > 1) {
+    if (shotType && (column.fraction || column.percent))
+      return "The leaders each shot " + score + " " + shotType + ".";
+    if (column.title === "W–L")
+      return "The leaders finished with the same win percentage.";
+    return "The leaders each finished with " + score + " " + label + ".";
+  }
+  const high = q.rank === "desc";
+  const best = high ? "highest" : "lowest",
+    most = high ? "most" : "fewest";
+  const metric = metricLabels[column.metric as Metric]?.toLowerCase();
+  const total =
+    column.key.startsWith("total_") ||
+    (!q.analysis && q.calculation === "total");
+  const average =
+    column.key.startsWith("avg_") ||
+    (!q.analysis && q.calculation === "average");
+  if (metric && total)
+    return (
+      who +
+      " " +
+      (column.metric === "pts" ? "scored" : "had") +
+      " the " +
+      most +
+      " " +
+      metric +
+      " among " +
+      field +
+      "."
+    );
+  if (
+    metric &&
+    average &&
+    !column.fraction &&
+    !column.percent &&
+    column.metric !== "plus_minus"
+  ) {
+    return high
+      ? who + " led " + field + " with " + score + " " + metric + " per game."
+      : who +
+          " averaged the fewest " +
+          metric +
+          " per game among " +
+          field +
+          ".";
+  }
+  if (shotType && (column.fraction || column.percent))
+    return (
+      who +
+      " shot " +
+      score +
+      " " +
+      shotType +
+      ", the " +
+      best +
+      " percentage among " +
+      field +
+      "."
+    );
+  const rate =
+    (
+      {
+        ts_pct: "true shooting percentage",
+        efg_pct: "effective field goal percentage",
+      } as Record<string, string>
+    )[column.metric] ?? label;
+  return who + " had the " + best + " " + rate + " among " + field + ".";
 }

@@ -81,6 +81,15 @@ export function BoardDifference({
   }
   if (!comparison || rows.length !== 2) return null;
   const delta = comparison.differences[col.key];
+  if (columns.length === 1) {
+    if (rows.some((row) => !Number.isFinite(col.get(row)))) return null;
+    if (delta == null || !Number.isFinite(delta))
+      return (
+        <p className="matchSummary">
+          There’s no verified difference in {label} for {names.join(" and ")}.
+        </p>
+      );
+  }
   if (columns.length === 1 && delta != null && Number.isFinite(delta)) {
     const [higher, lower] = delta >= 0 ? names : names.slice().reverse();
     const first = (q.subject === "team" ? "The " : "") + higher;

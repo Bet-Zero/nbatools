@@ -26,7 +26,8 @@ import { plural } from "../../lib/resultDisplay";
 import { describeScope, matchupStat } from "../../lib/search";
 import { Settings } from "../../hooks/preferences";
 import BoardTools from "./BoardTools";
-import { boardOpponent } from "./presentation";
+import { boardOpponent, planBoard } from "./presentation";
+import { BoardDifference } from "./BoardDifference";
 import { findRow } from "./leader";
 import type { SampleRow } from "./logs";
 import Person from "./Person";
@@ -269,7 +270,9 @@ export default function Board({
   const ranked = !!q.rank;
   const shooting = shootingRank(data);
   const team =
-    !ranked && total === 1 && leader.team_abbrs?.length === 1
+    ((!ranked && total === 1) ||
+      (ranked && leader.rank === 1 && leader.tied === 1 && data.complete)) &&
+    leader.team_abbrs?.length === 1
       ? leader.team_abbrs[0]
       : undefined;
   const canCompare = !ranked && total >= 2 && total <= 6 && !data.has_more;
@@ -308,6 +311,10 @@ export default function Board({
     };
   };
   const opponent = boardOpponent(data, total);
+  const comparison =
+    data.comparison && requested.length > 1
+      ? planBoard(data, total)
+      : undefined;
   const heading = ranked
     ? q.rank === "asc"
       ? "Lowest " + primary.title
@@ -791,6 +798,17 @@ export default function Board({
                     Top {q.analysis.top} ranks including cutoff ties ·{" "}
                     {data.extra_ties ?? 0} extra rows
                   </p>
+                )}
+                {data.comparison && <p>Differences use unrounded results.</p>}
+                {comparison?.canCompare && (
+                  <>
+                    <h4>Differences</h4>
+                    <BoardDifference
+                      result={data}
+                      rows={comparison.shown}
+                      columns={requested}
+                    />
+                  </>
                 )}
                 {data.comparison && (
                   <>

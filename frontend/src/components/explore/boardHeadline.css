@@ -486,3 +486,99 @@
   max-width: 100%;
   white-space: pre-wrap;
 }
+
+/* A portrait in a comparison has its own reserved cell. It must not
+   inherit the half-width positioning of artwork in a single-subject hero. */
+.boardHero:is(.paired, .stacked) .matchArt > .portrait {
+  inset: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  object-position: center bottom;
+}
+.boardHero.paired .matchArt > .portrait {
+  height: calc(100% - 5px);
+  top: 5px;
+}
+.boardHero.stacked .matchArt > .portrait {
+  object-fit: cover;
+  object-position: center top;
+}
+.boardHero:is(.paired, .stacked) .matchArt > .teamWatermark {
+  opacity: 0.1;
+}
+.boardHero.stacked .cardSubject:has(.singleStats) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.boardHero.stacked .cardSubject:has(.singleStats) .singleStats {
+  grid-column: 2/-1;
+  column-gap: 16px;
+}
+.boardHero.stacked .cardSubject:has(.singleStats) .matchArt {
+  grid-row: 1/3;
+}
+.boardHero.stacked .singleStats b {
+  font-size: 0.75rem;
+}
+.boardHero.stacked .singleStats b span {
+  font:
+    bold 1.15rem "DM Sans",
+    var(--font-sans);
+  letter-spacing: -0.035em;
+}
+.rankedHero .cardSubject h4 {
+  margin-block: 10px 5px;
+}
+.rankedHero .cardSubject .heroValue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.25rem;
+}
+.rankedHero .cardSubject .heroValue strong {
+  letter-spacing: -0.06em;
+}
+.rankedHero .cardSubject .sampleBasis {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.rankedHero:has(> .portrait) > .portrait {
+  width: 53%;
+  max-width: 53%;
+  right: -4%;
+}
+.rankedHero .cardSubject .shotBasis {
+  font-size: 0.75rem;
+}
+.boardHero ~ p.matchSummary,
+.boardHero ~ .matchScope {
+  text-wrap: pretty;
+}
+@container (max-width:16rem) {
+  .answerCard
+    .boardHero.rankedHero:has(> .portrait, > .uniform, > .singleClub) {
+    padding-right: 12px;
+  }
+  .boardHero.rankedHero:has(> .portrait, > .uniform, > .singleClub)
+    > :is(.portrait, .uniform, .singleClub) {
+    max-width: 26%;
+    width: 26%;
+    height: auto;
+    right: 0;
+    top: 5px;
+    bottom: auto;
+  }
+  .boardHero.rankedHero .matchIdentity {
+    padding-right: 24%;
+    min-height: 18cqi;
+  }
+  .boardHero.stacked:has(.matchArt) .cardSubject {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .boardHero.stacked .cardSubject .heroValue {
+    max-width: 100%;
+    grid-column: 1/-1;
+    text-align: left;
+  }
+}

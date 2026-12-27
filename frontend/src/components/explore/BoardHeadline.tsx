@@ -14,8 +14,9 @@ import { amount, plural } from "../../lib/resultDisplay";
 import { Settings } from "../../hooks/preferences";
 import { name, cardValue, type Column } from "./boardColumns";
 import { BoardDifference } from "./BoardDifference";
-import { lineStory, routineNote } from "./lineStory";
-import { rankAnswer, rankedSample } from "./rankAnswer";
+import { dateSpan } from "./gameScope";
+import { keepUnits, lineStory, routineNote } from "./lineStory";
+import { boardLeader, rankAnswer, rankedSample } from "./rankAnswer";
 import Art, { HeroArt } from "./Art";
 import "./boardHeadline.css";
 
@@ -59,6 +60,17 @@ export function BoardHeadline({
     style === "Minimal",
   );
   const ranking = ranked && !multiple && rankAnswer(data, primary.title);
+  const leader = ranked && verified && boardLeader(data, primary, sample);
+  const classic = style === "Classic";
+  const shortRank =
+    ranking && (!leader || (!classic && style !== "Minimal"))
+      ? ranking
+      : undefined;
+  const tieCount =
+    ranked && leader && (lead.tied ?? 0) > 1 ? lead.tied : undefined;
+  const small = shown.filter((r) => r.sample.performances < 5);
+  const few =
+    (q.analysis || (ranked && q.calculation === "average")) && small.length > 0;
   const solo = lineStory(data, requested);
   const tell = style === "Classic" && solo;
   const line = !!q.analysis || q.calculation === "games";
@@ -71,10 +83,12 @@ export function BoardHeadline({
       q.subject !== "team" &&
       !q.steps.some((s) => opposingPair(q, s)));
   const support = describeScope(
-    q,
+    ranked ? { ...q, rank: null } : q,
     data.identities,
-    !ranked && !!listed && total === listed.length && total <= 6,
-    undefined,
+    ranked
+      ? !q.player_ids?.length && !q.team_ids?.length
+      : !!listed && total === listed.length && total <= 6,
+    ranked ? false : undefined,
     opponent ? "opponent" : undefined,
   );
   const values = shown
@@ -93,13 +107,18 @@ export function BoardHeadline({
     values.length === shown.length;
   const scaleLabel = (x: number) =>
     primary.fraction ? (100 * x).toFixed(1) + "%" : x.toFixed(1);
+  const field = plural(
+    data.qualified_group_count ?? data.group_count,
+    q.subject === "team" ? "team" : "player",
+  );
   const title = ranked
     ? heading +
       " · " +
-      plural(
-        data.qualified_group_count ?? data.group_count,
-        q.subject === "team" ? "team" : "player",
-      )
+      (tieCount
+        ? tieCount +
+          " tied for first" +
+          (tieCount > shown.length ? " · " + shown.length + " shown" : "")
+        : field)
     : missing?.length
       ? "Partial comparison"
       : heading;
@@ -153,6 +172,7 @@ export function BoardHeadline({
         <div
           className={
             "hero boardHero" +
+            (ranked && !multiple ? " rankedHero" : "") +
             (duel ? " paired" : "") +
             (stacked || (ranked && shown.length > 1) ? " stacked" : "")
           }
@@ -167,7 +187,7 @@ export function BoardHeadline({
           {shown.length === 1 && (
             <HeroArt {...rowArt(lead, q)} name={name(lead)} />
           )}
-          {(ranked || !!missing?.length) && <h4>{title}</h4>}
+          {((ranked && multiple) || !!missing?.length) && <h4>{title}</h4>}
           {duel && (
             <span className="versus" aria-hidden="true">
               VS
@@ -221,6 +241,15 @@ export function BoardHeadline({
                     </small>
                   )}
                 </div>
+                {ranked && !multiple && (
+                  <h4>
+                    {lead.rank === 1 && leader
+                      ? tieCount
+                        ? tieCount + " tied for first"
+                        : "#1 · " + field
+                      : heading}
+                  </h4>
+                )}
                 {opponent && <h4>Against {opponent}</h4>}
                 {showMeasure && (
                   <div className="heroValue">
@@ -288,7 +317,7 @@ export function BoardHeadline({
                   r.sample.start_date &&
                   r.sample.end_date && (
                     <small>
-                      {r.sample.start_date} – {r.sample.end_date}
+                      {dateSpan(r.sample.start_date, r.sample.end_date)}
                     </small>
                   )}
               </div>
@@ -298,14 +327,6 @@ export function BoardHeadline({
             <small className="scale">
               {primary.title === "W–L" ? "Win %" : primary.title} · Common scale{" "}
               {scaleLabel(low)} to {scaleLabel(high)}
-            </small>
-          )}
-          {ranked && (lead.tied ?? 0) > 1 && (
-            <small className="scale">
-              {lead.tied} tied for first
-              {lead.tied! > shown.length
-                ? " · See table for all displayed leaders"
-                : ""}
             </small>
           )}
           {!ranked && shown.length < total && (
@@ -321,10 +342,40 @@ export function BoardHeadline({
           {pair || total === 1 ? "No difference calculated." : ""}
         </p>
       ) : null}
+      {multiple &&
+        !ranked &&
+        !missing?.length &&
+        classic &&
+        (!canCompare ||
+          shown.some((r) => !Number.isFinite(primary.get(r)))) && (
+          <p className="matchSummary">
+            {shown.some((r) => !Number.isFinite(primary.get(r)))
+              ? "A verified " +
+                primary.title +
+                " is unavailable for " +
+                shown
+                  .filter((r) => !Number.isFinite(primary.get(r)))
+                  .map(name)
+                  .join(" and ") +
+                "."
+              : "Each " +
+                (q.subject === "team" ? "team’s" : "player’s") +
+                " " +
+                primary.title +
+                " is based on the games shown for them."}
+          </p>
+        )}
       {canCompare && style !== "Minimal" && (
-        <BoardDifference result={data} rows={shown} columns={columns} />
+        <BoardDifference
+          result={data}
+          rows={shown}
+          columns={classic ? [primary] : columns}
+        />
       )}
-      {ranking && <p className="matchSummary">{ranking.summary}</p>}
+      {leader && classic && <p className="matchSummary">{keepUnits(leader)}</p>}
+      {shortRank && (
+        <p className="matchSummary">{keepUnits(shortRank.summary)}</p>
+      )}
       {solo ? (
         <>
           {tell && (
@@ -372,26 +423,27 @@ export function BoardHeadline({
       ) : (
         <p
           className={
-            ranking || multiple || style === "Minimal" ? "note matchScope" : ""
+            ranked || multiple || style === "Minimal" ? "note matchScope" : ""
           }
         >
-          {ranking ? ranking.scope : (sample?.scope ?? support)}
+          {keepUnits(
+            (shortRank?.scope ?? sample?.scope ?? support).replace(
+              /\b(\d{4})-(\d{2})(?!-\d{2})\b/g,
+              "$1–$2",
+            ),
+          )}
+          {few && !multiple && " · Small sample"}
           {sample?.noMinimum && " · No minimum games set"}
           {shooting?.absence && " · " + shooting.absence}
           {separate && " · Separate appearances"}
         </p>
       )}
-      {(q.analysis || (ranked && q.calculation === "average")) &&
-        shown.some((r) => r.sample.performances < 5) && (
-          <p className="note">
-            Small sample · Fewer than five games for{" "}
-            {shown
-              .filter((r) => r.sample.performances < 5)
-              .map(name)
-              .join(" and ")}
-            .
-          </p>
-        )}
+      {few && multiple && (
+        <p className="note">
+          Small sample · Fewer than five games for{" "}
+          {small.map(name).join(" and ")}.
+        </p>
+      )}
       {q.analysis?.top != null &&
         ((!ranking && !sample?.scope) || !!data.extra_ties) && (
           <p className="note">
@@ -410,7 +462,6 @@ export function BoardHeadline({
                   q.steps.some((s) => "stat" in s && s.stat === "tov")))) &&
             n !== sampleNote &&
             !(
-              sample &&
               shooting?.absence &&
               n ===
                 "No attempt minimum was requested. Small samples can lead the ranking."
