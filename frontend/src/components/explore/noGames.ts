@@ -3,8 +3,9 @@ import { singleSample } from "./singleSample";
 import { artSeason } from "../../lib/artwork";
 import { validRequest } from "../../lib/answerLink";
 import { plural } from "../../lib/resultDisplay";
+import { sampleCount } from "./split";
 import { seasonSpan } from "../../lib/search";
-import { clubName, conditionStat } from "./gameScope";
+import { clubName, conditionStat, sampleParts, windowCount } from "./gameScope";
 
 const counts: Record<string, string> = {
   pts: "points",
@@ -16,6 +17,136 @@ const counts: Record<string, string> = {
   tov: "turnovers",
   minutes: "minutes",
 };
+
+function questionUnit(r: GameResult) {
+  const mode = r.request.calculation;
+  return mode === "record"
+    ? "Win–loss record"
+    : mode === "count"
+      ? "Game count"
+      : mode === "games"
+        ? "Game log"
+        : (r.unit ?? "").replace(" / overtime game", " / OT game");
+}
+// The final predicate is an explicit edit target. Remove it only on
+// request, leaving the population and its original window untouched.
+function emptyWindow(
+  r: GameResult,
+  who: string,
+  scope: string,
+  opponent?: string,
+) {
+  const q = r.request;
+  const index = q.steps.findIndex((s) => "last" in s);
+  const limit = q.steps[index];
+  const atEnd = index === q.steps.length - 1;
+  const edit = atEnd ? index - 1 : index + 1;
+  const last = q.steps[edit];
+  if (
+    !limit ||
+    !("last" in limit) ||
+    !last ||
+    "last" in last ||
+    (atEnd ? index !== 1 : edit !== q.steps.length - 1)
+  )
+    return;
+  const team = q.subject === "team";
+  const before = sampleParts(q.steps.slice(0, index), r);
+  const after = sampleParts([last], r);
+  if (
+    !before ||
+    !after ||
+    (q.period &&
+      (q.steps.length !== 2 ||
+        !("wl" in last || "venue" in last || "ids" in last)))
+  )
+    return;
+  const selection = windowCount(q, limit.last, before.noun);
+  const window = [
+    "Looking back up to " + selection,
+    opponent && "against " + clubName(opponent),
+    before.suffix,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (window.includes("#") || after.suffix.includes("#")) return;
+  const next = { ...q, steps: q.steps.filter((_, i) => i !== edit) };
+  if (!validRequest(next)) return;
+  const game = after.noun;
+  const rival =
+    "ids" in last &&
+    last.side === "opponent" &&
+    after.suffix.slice("against ".length);
+  const name = team ? clubName(who) : who;
+  const outcome = rival
+    ? "did not face " + rival
+    : ["had no " + game, "on record", after.suffix].filter(Boolean).join(" ");
+  const action = "Remove the " + (rival ? "opponent" : after.tag) + " filter";
+  const tag = questionUnit(r);
+  const title = "No matching " + game;
+  if (atEnd) {
+    const limitLabel =
+      "Up to " +
+      (before.suffix
+        ? sampleCount(limit.last, "qualifying " + game)
+        : selection);
+    const extra = [
+      q.period &&
+        (team
+          ? "in " + (q.period === "OT" ? "overtime" : q.period)
+          : "with " +
+            (q.period === "OT" ? "an overtime" : "a " + q.period) +
+            " appearance"),
+      opponent && "against " + clubName(opponent),
+      before.suffix,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const label = name.replace(/^the /, "The ");
+    return {
+      unit: game,
+      action,
+      title,
+      next,
+      tag: tag + " · " + limitLabel,
+      sentence:
+        label +
+        " had no " +
+        game +
+        (extra ? " " + extra : "") +
+        " on record during the " +
+        scope +
+        ".",
+      context: ["No " + game, extra].filter(Boolean).join(" "),
+    };
+  }
+  const within = [
+    "among " + (team ? "their" : "his") + " most recent",
+    !team && !q.period && before.noun === "games"
+      ? "appearances"
+      : selection.replace(/^\d+ /, ""),
+    opponent && "against " + clubName(opponent),
+    before.suffix,
+    "(up to " + limit.last + ")",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const none = rival
+    ? "No meetings with " + rival
+    : "stat" in last
+      ? "No " + after.tag + " games"
+      : "No " + game + " " + after.suffix;
+  return {
+    tag,
+    unit: game,
+    next,
+    action,
+    sentence:
+      window + ", " + name + " " + outcome + " during the " + scope + ".",
+    title,
+    context: after.suffix ? none + " " + within : window,
+  };
+}
 
 /** A confirmed empty sample is not a zero average. Say which condition
  * failed only when there is one subject and the filters can be read literally.
@@ -38,9 +169,10 @@ export function noGames(r: GameResult) {
     r.rows.length ||
     r.drill != null ||
     q.analysis ||
+    q.split_difference ||
     q.matchup ||
     q.sequence ||
-    q.period ||
+    (q.period && !q.steps.some((s) => "last" in s)) ||
     q.split_by_player ||
     q.court_minutes ||
     (q.basis && q.basis !== "game") ||
@@ -71,6 +203,7 @@ export function noGames(r: GameResult) {
   if (q.calculation === "distinct_players") {
     const [step] = q.steps;
     if (
+      q.period ||
       q.subject === "team" ||
       q.player_ids?.length ||
       q.team_ids?.length ||
@@ -128,6 +261,20 @@ export function noGames(r: GameResult) {
     (t) => t.id === q.opponent_ids?.[0],
   )?.name;
   if (q.opponent_ids?.length && !opponent) return;
+  const side = team
+    ? r.identities?.teams.find((t) => t.id === ids[0])
+    : undefined;
+  const art = {
+    season: artSeason(q),
+    team: side?.abbr,
+    teamId: side?.id,
+    person: team ? undefined : ids[0],
+  };
+  if (q.steps.some((s) => "last" in s)) {
+    const window = emptyWindow(r, who, scope, opponent);
+    if (window) return { ...window, art, who, scope };
+    return;
+  }
   let floor, outcome, location, presence;
   for (const step of q.steps) {
     if (
@@ -184,14 +331,7 @@ export function noGames(r: GameResult) {
   const name = team ? clubName(who).replace(/^the /, "The ") : who;
   const against = opponent ? " against " + clubName(opponent) : "";
   const detail = presence ? " " + presence : "";
-  const purpose =
-    q.calculation === "record"
-      ? "Win–loss record"
-      : q.calculation === "count"
-        ? "Game count"
-        : q.calculation === "games"
-          ? "Game log"
-          : r.unit;
+  const purpose = questionUnit(r);
   const tag = [purpose, presence, floor].filter(Boolean).join(" · ");
   const sentence =
     name +
@@ -206,17 +346,9 @@ export function noGames(r: GameResult) {
     (q.calculation === "record"
       ? ", so there’s no win–loss record to report."
       : ".");
-  const side = team
-    ? r.identities?.teams.find((t) => t.id === ids[0])
-    : undefined;
   return {
     who,
-    art: {
-      season: artSeason(q),
-      team: side?.abbr,
-      teamId: side?.id,
-      person: team ? undefined : ids[0],
-    },
+    art,
     tag,
     unit: games,
     sentence,

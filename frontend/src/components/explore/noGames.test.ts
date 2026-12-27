@@ -169,3 +169,104 @@ it("allows only the complementary verified teammates' games beside an empty answ
     ).toBeUndefined();
   }
 });
+
+it("answers a confirmed zero after a lookback and removes only the trailing condition", () => {
+  const request: GameResult["request"] = {
+    ...result.request,
+    steps: [{ last: 10 }, { stat: "reb", min_value: 13 }],
+  };
+  const reply = noGames({ ...result, unit: "PPG", request });
+  expect(reply?.who).toBe("Tyrese Maxey");
+  expect(reply?.unit).toBe("games");
+  expect(reply?.tag).toContain("PPG");
+  expect(reply?.sentence).toMatch(
+    /looking back up to 10 games, Tyrese Maxey had no games.*at least 13 rebounds.*2025–26/i,
+  );
+  expect(reply?.next).toEqual({ ...request, steps: [{ last: 10 }] });
+  expect(reply?.action).toContain("13+ REB");
+  expect(reply?.context).toMatch(
+    /no 13\+ REB games among .*recent appearances.*up to 10/i,
+  );
+  for (const bad of [
+    { complete: false },
+    { membership_complete: false },
+    { additional_possible_groups: 1 },
+    { excluded: 1 },
+    { rank_complete: false },
+  ])
+    expect(
+      noGames({ ...result, request, ...bad } as GameResult),
+    ).toBeUndefined();
+});
+
+it("keeps each opponent on the requested side of the cutoff in a zero answer", () => {
+  const q: GameResult["request"] = {
+    ...result.request,
+    steps: [{ side: "opponent", ids: [4] }, { last: 5 }, { wl: "L" }],
+  };
+  const before = noGames({ ...result, request: q });
+  expect(before?.sentence).toMatch(
+    /up to 5 games against the Denver Nuggets, Tyrese Maxey had no losses/,
+  );
+  expect(before?.unit).toBe("losses");
+  expect(before?.next.steps).toEqual(q.steps.slice(0, 2));
+  const after = noGames({
+    ...result,
+    request: { ...q, steps: [q.steps[1], q.steps[0]] },
+  });
+  expect(after?.sentence).toMatch(
+    /up to 5 games, Tyrese Maxey did not face the Denver Nuggets/,
+  );
+  expect(after?.context).toMatch(
+    /no meetings with the Denver Nuggets among .*recent appearances.*up to 5/i,
+  );
+  expect(after?.next.steps).toEqual([{ last: 5 }]);
+  expect(
+    noGames({ ...result, identities: undefined, request: q }),
+  ).toBeUndefined();
+});
+
+it("keeps overtime and the requested average intact when no qualifying outcome was recorded", () => {
+  const request: GameResult["request"] = {
+    ...result.request,
+    period: "OT",
+    steps: [{ last: 2 }, { wl: "W" }],
+  };
+  const reply = noGames({ ...result, request, unit: "PTS / overtime game" });
+  expect(reply?.sentence).toMatch(/up to 2 OT games, Tyrese Maxey had no wins/);
+  expect(reply?.next).toEqual({ ...request, steps: [{ last: 2 }] });
+  expect(reply?.action).toMatch(/wins/i);
+  expect(reply?.unit).toBe("wins");
+});
+
+it("does not turn a season without any OT wins into a last-four total or zero PPG", () => {
+  const request: GameResult["request"] = {
+    ...result.request,
+    period: "OT",
+    steps: [{ wl: "W" }, { last: 4 }],
+  };
+  const reply = noGames({ ...result, request, unit: "PTS / overtime game" });
+  expect(reply?.sentence).toMatch(
+    /Tyrese Maxey had no wins with an overtime appearance.*2025–26/,
+  );
+  expect(reply?.tag).toContain("PTS / OT game");
+  expect(reply?.tag).toMatch(/up to 4 OT wins/i);
+  expect(reply?.context).toMatch(/no wins with an overtime appearance/i);
+  expect(reply?.unit).toBe("wins");
+  expect(reply?.next).toEqual({ ...request, steps: [{ last: 4 }] });
+  expect(reply?.action).toMatch(/wins/i);
+});
+
+it("does not label a threshold followed by a cap as a test of the latest games overall", () => {
+  const request: GameResult["request"] = {
+    ...result.request,
+    steps: [{ stat: "ast", min_value: 25 }, { last: 10 }],
+  };
+  const reply = noGames({ ...result, request, unit: "PPG" });
+  expect(reply?.sentence).toMatch(
+    /Tyrese Maxey had no games.*at least 25 assists.*2025–26/,
+  );
+  expect(reply?.tag).toMatch(/up to 10 qualifying games/i);
+  expect(reply?.next).toEqual({ ...request, steps: [{ last: 10 }] });
+  expect(reply?.action).toMatch(/25\+ AST/);
+});
