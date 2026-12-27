@@ -333,6 +333,8 @@ it("distinguishes a verified rate from the uncertain position of that player at 
   }
   expect(plan.standalone).toContain("Conservative rank range 1–6");
   expect(evidence(r, undefined, plan).grid.rows[0][0]).toBe("Bounds 1–6");
+  delete r.request.stages[0].having;
+  expect(planStudy(r).standalone).toContain("outside the top 2");
   row.evidence.uncertain_measures = ["scaled"];
   expect(planStudy(r).story).toBeUndefined();
   row.evidence.uncertain_measures = [];

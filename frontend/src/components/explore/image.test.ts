@@ -93,7 +93,10 @@ it("carries rank evidence across column panels and allows for long status labels
   expect(first.columns).toHaveLength(7);
   expect(second.rows[0]).toEqual([...grid.rows[0].slice(0, 4), "-0.6"]);
   const size = panelSize(first);
-  expect(size.cells[0]).toBeGreaterThanOrEqual(80);
+  expect(size.cells[0]).toBeGreaterThanOrEqual(120);
+  expect(
+    panelSize({ ...first, rows: [["Bounds 1–62"]] }).cells[0],
+  ).toBeGreaterThanOrEqual(104);
   expect(size.width).toBeGreaterThan(600);
   expect(panelSize({ ...first, rows: [["12="]] }).cells[0]).toBeLessThan(60);
 });

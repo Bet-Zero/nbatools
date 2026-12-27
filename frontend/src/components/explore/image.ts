@@ -100,8 +100,16 @@ export function panelSize(grid: Grid) {
       const longest = Math.max(...c.name.split(/\s+/).map((w) => w.length));
       return longest >= 10 ? Math.min(144, 20 + 8 * longest) : 0;
     }
-    if (c.name === "#")
+    if (c.name === "#") {
+      // Keep both ends of a provisional position on one line. The browser
+      // otherwise breaks at the dash and leaves the upper bound on its own.
+      const range = Math.max(
+        0,
+        ...grid.rows.map((r) => (/\d–\d/.test(r[i]) ? r[i].length : 0)),
+      );
+      if (range) return Math.max(86, 16 + 8 * range);
       return grid.rows.some((r) => /[a-z]/i.test(r[i])) ? 86 : 46;
+    }
     return widths[c.name] || 76;
   });
   return {

@@ -232,6 +232,11 @@ export function rankedRate(
         range.join("–") +
         (e.ties_complete ? "" : " · Ties uncertain")
       : undefined;
+  const placement = !top
+    ? "behind this player"
+    : top === 1
+      ? "outside first place"
+      : "outside the " + (order === "asc" ? "bottom " : "top ") + top;
   const coverage = partial
     ? (r.notes.some((n) => n.includes("Unverified rounded zeros"))
         ? "Some minutes are unverified. "
@@ -243,7 +248,7 @@ export function rankedRate(
             ? r.additional_possible_groups === 1
               ? " who may miss the minimum."
               : ". Some may miss the minimum."
-            : ", even if they fall short of the cutoff.")
+            : ", even if they finish " + placement + ".")
         : "The field could change.")
     : undefined;
   return {
