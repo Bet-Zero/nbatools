@@ -1,4 +1,5 @@
 import { Settings, usePreferences } from "../../hooks/preferences";
+import { answer } from "../../test/singleFixture";
 import { copyCard } from "./snapshot";
 import { render, screen } from "@testing-library/react";
 import { it, expect } from "vitest";
@@ -208,6 +209,24 @@ function headline(result: GameResult) {
     />,
   );
 }
+
+it.each([
+  ["fg3m", "made at least 5 threes"],
+  ["ftm", "made at least 5 free throws"],
+  ["fga", "attempted at least 5 field goals"],
+  ["fg3a", "attempted at least 5 threes"],
+  ["blk", "blocked at least 5 shots"],
+  ["fg_pct", "shot at least 50% from the field"],
+] as const)(
+  "describes the action in a count of games filtering %s",
+  (stat, verb) => {
+    const r = answer("count");
+    r.request.steps = [{ stat, min_value: stat === "fg_pct" ? 0.5 : 5 }];
+    const { container } = headline(r);
+    for (const el of [container, copyCard(container)])
+      expect(el).toHaveTextContent("Sam Wing " + verb + " in 6 games");
+  },
+);
 
 it("explains a difference from the signed unrounded answer even when table order changes", () => {
   const result = scoring([1980 / 70, 348 / 16], 1980 / 70 - 348 / 16);

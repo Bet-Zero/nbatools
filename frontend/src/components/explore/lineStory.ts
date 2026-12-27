@@ -3,7 +3,13 @@ import { amount, plural, individualEvent } from "../../lib/resultDisplay";
 import { describeLine, attemptField, floorLabels } from "../../lib/statLines";
 import { describeScope } from "../../lib/search";
 import { name, cardValue, type Column } from "./boardColumns";
-import { clubName, dateSpan, gameScope, shootingPhrase } from "./gameScope";
+import {
+  clubName,
+  dateSpan,
+  gameScope,
+  shootingPhrase,
+  thresholdAction,
+} from "./gameScope";
 import { competition } from "./split";
 
 import { observedSample, singleSample } from "./singleSample";
@@ -245,24 +251,15 @@ export function lineStory(result: GameResult, columns: Column[]) {
     value = plural(event.count, event.name);
     end = within;
   } else if (counting) {
-    const stat = q.steps.find((step) => "stat" in step);
+    const stats = q.steps.filter((step) => "stat" in step);
     if (
       simple &&
-      stat &&
-      simple.stats.length >= 1 &&
+      stats.length &&
       !simple.details.length &&
       !scope.limit &&
-      q.steps.every((t) => !("stat" in t) || !t.owner || t.owner === "subject")
+      stats.every((t) => !t.owner || t.owner === "subject")
     ) {
-      lead =
-        subject +
-        (simple.stats.length === 1 && stat.stat === "pts"
-          ? " scored "
-          : simple.stats.length === 1 && stat.stat === "minutes"
-            ? " played "
-            : " had ") +
-        list.format(simple.stats) +
-        " in ";
+      lead = subject + " " + list.format(stats.map(thresholdAction)) + " in ";
       value =
         amount(n) +
         (observed ? " confirmed " : " ") +

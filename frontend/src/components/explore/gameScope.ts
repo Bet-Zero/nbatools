@@ -79,7 +79,7 @@ export function shootingPhrase(
     figure:
       value +
       " " +
-      (value === "1" ? label.replace(/s$/, "") : label) +
+      (/(?:^| )1$/.test(value) ? label.replace(/s$/, "") : label) +
       (basis === "average" ? " per game" : ""),
   };
 }
@@ -147,6 +147,7 @@ export function conditionStat(t: Threshold) {
       "division_rank",
     ].includes(t.stat);
   return {
+    range,
     words: amountFirst
       ? range + " " + team + unit
       : team + unit + " of " + range,
@@ -157,8 +158,10 @@ export function conditionStat(t: Threshold) {
 // Use a verb only when the threshold belongs to the named subject.
 // The same games can define a streak or the numerator of a frequency.
 export function thresholdAction(t: Threshold) {
-  const { words } = conditionStat(t);
+  const { words, range } = conditionStat(t);
   if (!t.owner || t.owner === "subject") {
+    const shots = range && shootingPhrase(t.stat, range, "total");
+    if (shots) return shots.verb.trimStart() + shots.figure;
     if (t.stat === "pts") return "scored " + words;
     const shooting = {
       fg_pct: "from the field",
@@ -167,8 +170,6 @@ export function thresholdAction(t: Threshold) {
     };
     if (t.stat === "fg_pct" || t.stat === "fg3_pct" || t.stat === "ft_pct")
       return "shot " + words.replace(/^.*? of /, "") + " " + shooting[t.stat];
-    if (t.stat === "fgm" || t.stat === "fg3m" || t.stat === "ftm")
-      return "made " + words.replace(/ made$/, "");
     if (t.stat === "blk") return "blocked " + words.replace(/blocks$/, "shots");
     if (t.stat === "minutes") return "played " + words;
   }
@@ -209,14 +210,8 @@ export function sampleParts(steps: Step[], r: Pick<GameResult, "identities">) {
       const limits: string[] = [];
       for (const c of step.conditions) {
         if ("stat" in c) {
-          const { tag, words } = conditionStat(c);
-          actions.push(
-            (c.stat === "pts"
-              ? "scored "
-              : c.stat === "minutes"
-                ? "played "
-                : "had ") + words,
-          );
+          const { tag } = conditionStat(c);
+          actions.push(thresholdAction(c));
           limits.push(tag);
         } else if (
           c.field === "role" &&
