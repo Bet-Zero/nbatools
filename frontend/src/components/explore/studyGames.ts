@@ -1,3 +1,4 @@
+import { matchesBoundary } from "./studyBoundary";
 import { runSearch } from "../../api/client";
 import { checkContinuation } from "../../api/collectionBudget";
 import { ApiRequestError } from "../../api/requestError";
@@ -114,6 +115,7 @@ export async function readAppearances(
       JSON.stringify(page.request) !== JSON.stringify(request) ||
       JSON.stringify(page.rows[0].keys) !== JSON.stringify(row.keys) ||
       JSON.stringify(page.rows[0].values) !== JSON.stringify(row.values) ||
+      JSON.stringify(page.rows[0].context) !== JSON.stringify(row.context) ||
       JSON.stringify(page.rows[0].evidence) !== JSON.stringify(row.evidence)
     )
       mismatch();
@@ -132,6 +134,7 @@ export async function readAppearances(
       if (
         !g ||
         entry.stage !== view ||
+        !matchesBoundary(stage, row, entry) ||
         entry.action ||
         entry.rating ||
         seen.has(g.game_id) ||

@@ -372,3 +372,46 @@ it("leads with the number of players meeting aggregate thresholds, preserving al
   r.rows[0].evidence.uncertain_measures.push("total");
   expect(studyStory(r)).toBeUndefined();
 });
+
+it("gives a verified personal milestone the same player average and immediate evidence as an ordinary window", () => {
+  const r = example(crossing, [{ games: 4, avg_ast: 7.25 }]);
+  for (const s of r.request.stages) {
+    if (s.kind === "games") {
+      s.player_ids = [1];
+      s.end_season = undefined;
+      s.season = "2025-26";
+    }
+    if (s.kind === "games" && s.boundary) s.boundary.op = "gt";
+  }
+  r.stages.forEach((step) => {
+    step.complete = true;
+    step.membership_complete = true;
+    step.rank_complete = true;
+  });
+  const row = r.rows[0];
+  row.evidence.eligibility_complete = true;
+  Object.assign(row.values, {
+    first_date: "2026-01-15",
+    last_date: "2026-01-26",
+  });
+  row.context.boundary_date = "2026-01-13";
+  const story = studyStory(r);
+  expect(story?.gameSample?.games).toBe(4);
+  const { container } = render(
+    <StudyHeadline result={r} wording="Private question" style="Classic" />,
+  );
+  for (const card of [container, copyCard(container)]) {
+    expect(card.querySelector(".singleHero")).toHaveTextContent(
+      /Rae Hill.*2025–26.*7.3\s*APG/,
+    );
+    expect(card).toHaveTextContent(
+      /Rae Hill averaged 7.3 assists in 4 games after reaching 250 rebounds on Jan 13, 2026/,
+    );
+    expect(card).not.toHaveTextContent("Private question");
+  }
+  row.context.boundary_date = "2026-01-15";
+  expect(studyStory(r)?.gameSample).toBeUndefined();
+  row.context.boundary_date = "2026-01-13";
+  r.stages[0].complete = false;
+  expect(studyStory(r)?.gameSample).toBeUndefined();
+});

@@ -166,3 +166,70 @@ it("shows the actual makes and attempts when a study supplies a pooled percentag
   });
   expect(log?.fields).toEqual(["fg3m", "fg3a", "pts"]);
 });
+
+it.each(["valid", "lost", "date", "wrong player", "qualifier included"])(
+  "checks the actual date link for each appearance after a milestone (%s)",
+  async (mode) => {
+    const linked = {
+      ...stage,
+      boundary: {
+        stage: "cut",
+        on: { player: "player" },
+        column: "reached",
+        op: "gt" as const,
+      },
+    };
+    const date = mode === "qualifier included" ? "2026-03-02" : "2026-02-01";
+    const r: StudyResult = {
+      ...parent,
+      request: { ...parent.request, stages: [linked] },
+      rows: [{ ...parent.rows[0], context: { boundary_date: date } }],
+    };
+    const records = [appearance(1), appearance(2)].map((item, i) => ({
+      ...item,
+      links:
+        i && mode === "lost"
+          ? []
+          : [
+              {
+                stage: "cut",
+                row: {
+                  ...r.rows[0],
+                  keys: { player: i && mode === "wrong player" ? 13 : subject },
+                  values: {
+                    reached: i && mode === "date" ? "2026-01-31" : date,
+                  },
+                  evidence: {
+                    eligibility_complete: true,
+                    membership_complete: true,
+                    uncertain_measures: [],
+                    value_ranges: {},
+                    verified_rank: null,
+                    verified_tied: null,
+                    position_complete: null,
+                    ties_complete: null,
+                    rank_range: null,
+                  },
+                },
+              },
+            ],
+    }));
+    vi.mocked(runSearch).mockResolvedValueOnce({
+      ...r,
+      drill: 0,
+      offset: 0,
+      has_more: false,
+      support: { records, count: 2, links: [], linked_groups: 0 },
+    } as StudyResult);
+    const work = readAppearances(
+      { ...item, stage: linked, result: r },
+      new AbortController().signal,
+      [],
+      () => {},
+      () => 2,
+    );
+    if (mode === "valid") await expect(work).resolves.toHaveLength(2);
+    else
+      await expect(work).rejects.toMatchObject({ code: "generation_changed" });
+  },
+);

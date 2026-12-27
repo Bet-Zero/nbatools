@@ -10,6 +10,10 @@ export function keepUnits(text: string) {
       /(at least|at most|more than|less than|Top|Minimum) (?=\d)/g,
       "$1\u00a0",
     )
+    .replace(
+      /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(?:, \d{4})?\b/g,
+      (date) => date.replaceAll(" ", "\u00a0"),
+    )
     .replace(/([≥≤<>]) (?=\d)/g, "$1\u00a0");
 }
 

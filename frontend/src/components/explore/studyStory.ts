@@ -1,4 +1,5 @@
 import { ratingOpponents, windowLeader } from "./studySample";
+import { crossingSample } from "./studyBoundary";
 import { individualStory } from "./individualStory";
 import { missedGames } from "../../lib/missedGames";
 import { playerCount } from "../../lib/playerCount";
@@ -31,6 +32,7 @@ export type StudyStory = {
     dates?: string;
     pool?: string;
     slots?: number;
+    crossing?: { phrase: string; detail: string };
   };
   identity?: StudyRow;
   displayName?: string;
@@ -378,7 +380,10 @@ function milestone(r: StudyResult, s: GameStage): StudyStory | undefined {
   )
     return;
   const inclusive = bound.op === "ge" || bound.op === "le";
+  const sample = crossingSample(r, run, s, row, date, mark);
   return {
+    gameSample: sample,
+    tableTitle: sample ? "Milestone and games" : undefined,
     identity: row,
     heading: direction + " reaching " + mark,
     unit,

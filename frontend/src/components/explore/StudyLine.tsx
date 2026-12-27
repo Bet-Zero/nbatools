@@ -61,7 +61,7 @@ export default function StudyLine({
   style: string;
   art: Subject;
 }) {
-  const { stage: s, dates, games, attempts } = sample;
+  const { stage: s, dates, games, attempts, crossing } = sample;
   const phrasing = windowScope(sample);
   const season = s.season.replace("-", "–") + " " + s.season_type.toLowerCase();
   const subject =
@@ -111,15 +111,18 @@ export default function StudyLine({
             ? " totaled "
             : " recorded ";
   const inSample = multi ? "" : (isRate ? " " + shot[units] : "") + " in ";
-  const end =
-    " " +
-    (scope.startsWith("his ") || scope.startsWith("their ") ? "of" : "during") +
-    " the " +
-    season +
-    (windowLine ? " from " + dates?.replace(/\s*–\s*/, " to ") : "") +
-    ".";
+  const end = crossing
+    ? " " + crossing.phrase + "."
+    : " " +
+      (scope.startsWith("his ") || scope.startsWith("their ")
+        ? "of"
+        : "during") +
+      " the " +
+      season +
+      (windowLine ? " from " + dates?.replace(/\s*–\s*/, " to ") : "") +
+      ".";
   const figure = multi ? scope : value + (isRate || record ? "" : " " + stat);
-  const tag = story.heading;
+  const tag = crossing && style === "Classic" ? season : story.heading;
   return (
     <>
       <SingleHero
@@ -142,7 +145,10 @@ export default function StudyLine({
         </p>
       )}
       {story.conditions && <p className="note">{cardText(story.conditions)}</p>}
-      {story.sentence && (
+      {crossing && style !== "Classic" && (
+        <p className="note">{cardText(crossing.detail)}</p>
+      )}
+      {!crossing && story.sentence && (
         <p className="note">
           {sample.pool && style !== "Context"
             ? "Final " +
