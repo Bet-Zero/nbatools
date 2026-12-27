@@ -7,7 +7,12 @@ import {
   valueText,
 } from "../../lib/resultDisplay";
 import { groups, seasonSpan } from "../../lib/search";
-import { clubName, conditionStat, shortDate } from "./gameScope";
+import {
+  clubName,
+  conditionStat,
+  shortDate,
+  thresholdAction,
+} from "./gameScope";
 import type { planGame } from "./presentation";
 import { shot } from "./lineStory";
 
@@ -79,9 +84,11 @@ function streak(
 ) {
   const { request: q } = r;
   const [s] = q.steps;
+  const two = q.steps.length === 2 && q.steps.find((t) => "wl" in t);
+  const stat = q.steps.find((t) => "stat" in t);
   if (
     !p.who ||
-    q.steps.length !== 1 ||
+    (q.steps.length !== 1 && !(two && stat)) ||
     q.opponent_ids?.length ||
     (q.team_ids?.length && q.subject !== "team") ||
     q.min_attempts ||
@@ -92,17 +99,27 @@ function streak(
   )
     return;
   const who = named(p.who, q.subject === "team");
-  const threshold = "stat" in s ? conditionStat(s).words : undefined;
+  const threshold = stat ? conditionStat(stat).words : undefined;
   const event =
     threshold === "a triple-double" || threshold === "a double-double"
       ? threshold.slice(2)
       : "";
-  const outcome = "wl" in s ? (s.wl === "W" ? "win" : "loss") : "";
+  const decision = two || ("wl" in s ? s : undefined);
+  const outcome = decision ? (decision.wl === "W" ? "win" : "loss") : "";
   if (!threshold && !outcome) return;
   const noun = outcome || event || "game";
-  const test = threshold && !event ? " with " + threshold : "";
+  const test = threshold && (!event || outcome) ? " with " + threshold : "";
   const length = p.kind === "streaks" ? q.minimum : Number(r.rows[0].value);
   if (!length) return;
+  if (p.kind === "streak" && stat && !event && !decision)
+    return (
+      who +
+      " " +
+      thresholdAction(stat) +
+      " in " +
+      amount(length) +
+      (length === 1 ? " game" : " straight games")
+    );
   const run =
     (length > 1 ? " straight " : " ") +
     (length === 1 ? noun : noun === "loss" ? "losses" : noun + "s") +
@@ -220,6 +237,7 @@ export function findingStory(r: GameResult, plan: Finding) {
     if (sentence)
       return {
         sentence: sentence + " during the " + format(season) + ".",
+        runSeason: format(season),
         scope:
           plan.kind === "streak" && q.minimum > 1
             ? "Minimum " + plural(q.minimum, "game") + " per streak"

@@ -616,3 +616,63 @@ it("keeps the bounded presentation out of ordinary logs and rejects uncertain me
     expect(periodSample(other)).toBeUndefined();
   }
 });
+
+function streak() {
+  const r = answer("count");
+  r.request.sequence = "longest";
+  r.request.steps = [{ stat: "ast", min_value: 6 }];
+  r.rows[0].group = { player: 42, run: games[0].game_id };
+  r.rows[0].answer_value = 6;
+  return r;
+}
+it("opens the streak itself in the same player layout, with the condition column first", async () => {
+  const r = streak();
+  const { ui, logIds, sent } = open(r);
+  const card = await waitFor(() => {
+    const hero = ui.container.querySelector(".answerCard .singleHero");
+    expect(hero).toBeVisible();
+    return hero!;
+  });
+  expect(card).toHaveTextContent(
+    /Sam Wing.*Longest streak.*6\+ AST.*6 games.*Nov 22.*Nov 27, 2025/i,
+  );
+  expect(ui.container.querySelector(".matchSummary")).toHaveTextContent(
+    /Sam Wing.*at least 6 assists in 6 straight games during the 2025–26 regular season/,
+  );
+  await waitFor(() =>
+    expect(logIds()).toEqual(games.slice(0, 5).map((g) => g.game_id)),
+  );
+  expect(ui.container.querySelector(".singleLog")).toHaveTextContent(
+    /Result.*AST.*PTS/,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Full stat line" }));
+  expect(screen.getByText("Streak totals")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Hide stats" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show all 6 games" }));
+  expect(logIds()).toEqual(games.map((g) => g.game_id));
+  expect(sent).toHaveLength(2);
+});
+it("never silently swaps a streak drill for a different run by the same player", async () => {
+  const r = streak();
+  const wrong = {
+    ...r,
+    drill: 0,
+    page_size: 50,
+    rows: [
+      {
+        ...r.rows[0],
+        value: games,
+        group: { ...r.rows[0].group, run: games[1].game_id },
+      },
+    ],
+  };
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ ok: true, result: wrong }),
+  );
+  await expect(
+    loadGames(
+      { result: r, drill: 0, row: r.rows[0], label: "Run" },
+      new AbortController().signal,
+    ),
+  ).rejects.toMatchObject({ code: "generation_changed" });
+});

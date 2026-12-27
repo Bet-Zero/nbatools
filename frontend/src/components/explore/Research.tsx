@@ -1,8 +1,8 @@
 import { useLogPages } from "./useGameLogs";
 import { readAppearances, studyLog, studyClub } from "./studyGames";
-import StudyLog, { PeriodLog } from "./StudyLog";
+import StudyLog, { SubjectLog } from "./StudyLog";
 import { periodBounds } from "./periodBounds";
-import { periodSample } from "./singleSample";
+import { periodSample, streakSample } from "./singleSample";
 import { shortDate } from "./gameScope";
 import { shootingRank } from "../../lib/shooting";
 import type { SearchStep } from "../../hooks/useSearch";
@@ -123,7 +123,8 @@ export default function Research({
   const overview = study ? studyIdentities(r, label) : undefined;
   const plan = "view" in answer ? planStudy(answer, overview) : undefined;
   const games = "view" in answer ? studyLog(answer, plan?.story) : undefined;
-  const period = !("view" in answer) && periodSample(answer);
+  const direct =
+    !("view" in answer) && (periodSample(answer) ?? streakSample(answer));
   const evidence = useLogPages(
     study ? result : result.rows,
     readAppearances,
@@ -194,6 +195,14 @@ export default function Research({
             <Icon name="follow" size={16} /> Follow up
           </button>
         </div>
+        {panel === "counted" &&
+          direct &&
+          direct.result.request.sequence === "longest" && (
+            <p>
+              If streaks tie for longest, the games shown are from the most
+              recent one.
+            </p>
+          )}
         {panel === "counted" && plan?.story?.gameSample && definition && (
           <p>{plan.standalone}</p>
         )}
@@ -384,6 +393,14 @@ export default function Research({
                       {r.matchup.eligible} counted · {r.matchup.finals} finals ·{" "}
                       {r.matchup.unresolved} unresolved
                     </>
+                  ) : direct && r.request.sequence ? (
+                    <>
+                      {r.matched.performances} games met the{" "}
+                      {r.request.steps.length === 1
+                        ? "condition"
+                        : "conditions"}{" "}
+                      overall
+                    </>
                   ) : (
                     <>
                       {r.qualified.performances} qualifying of{" "}
@@ -431,7 +448,7 @@ export default function Research({
                     "view" in answer
                       ? !!plan?.story || !!plan?.scope
                       : !!periodBounds(answer) ||
-                        !!periodSample(answer) ||
+                        !!direct ||
                         (answer.drill == null &&
                           (!!split ||
                             !!planGame(answer) ||
@@ -485,10 +502,10 @@ export default function Research({
               />
             </div>
           )}
-          {period && (
+          {direct && (
             <div className="explore" style={colors}>
-              <PeriodLog
-                item={period}
+              <SubjectLog
+                item={direct}
                 open={showStats}
                 show={() => toggleStats(!showStats)}
                 refresh={refresh ?? (() => apply(r.request))}
@@ -585,7 +602,7 @@ export default function Research({
             </>
           ) : (
             <GameAnswer
-              hideTable={!!period && !showStats}
+              hideTable={!!direct && !showStats}
               scrollOwner={result}
               selection={
                 !("view" in table.selection) && table.full

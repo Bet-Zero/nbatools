@@ -111,6 +111,20 @@ export function conditionStat(t: Threshold) {
   };
 }
 
+// Use a verb only when the threshold belongs to the named subject.
+// The same games can define a streak or the numerator of a frequency.
+export function thresholdAction(t: Threshold) {
+  const { words } = conditionStat(t);
+  if (!t.owner || t.owner === "subject") {
+    if (t.stat === "pts") return "scored " + words;
+    if (t.stat === "fgm" || t.stat === "fg3m" || t.stat === "ftm")
+      return "made " + words.replace(/ made$/, "");
+    if (t.stat === "blk") return "blocked " + words.replace(/blocks$/, "shots");
+    if (t.stat === "minutes") return "played " + words;
+  }
+  return "had " + words;
+}
+
 // Only combine predicates within the same window. A last-N step is an
 // operation on the population built so far, not a movable description.
 export function sampleParts(steps: Step[], r: Pick<GameResult, "identities">) {

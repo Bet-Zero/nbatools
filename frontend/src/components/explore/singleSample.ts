@@ -2,6 +2,9 @@ import type { GameResult, Game, ResultRow } from "../../api/search";
 
 // A single row of a leaderboard or an unfinished split is not a solo answer.
 export function singleSubject(r: GameResult) {
+  return !r.request.sequence && matchesSubject(r);
+}
+function matchesSubject(r: GameResult) {
   const { request: q, rows } = r,
     row = rows[0];
   const team = q.subject === "team",
@@ -20,7 +23,6 @@ export function singleSubject(r: GameResult) {
     row.sample.performances > 0 &&
     !q.rank &&
     !q.matchup &&
-    !q.sequence &&
     !q.court_minutes &&
     !q.split_by_player &&
     !q.analysis?.within.length &&
@@ -33,16 +35,20 @@ export function singleSubject(r: GameResult) {
 }
 
 export function singleSample(r: GameResult, allowPeriod = false) {
+  return (
+    singleSubject(r) && (!r.request.period || allowPeriod) && verifiedSample(r)
+  );
+}
+
+function verifiedSample(r: GameResult) {
   const evidence = r.rows[0]?.evidence;
   return (
-    singleSubject(r) &&
     !r.offset &&
     !r.has_more &&
     r.drill == null &&
     r.complete !== false &&
     r.display_complete !== false &&
     r.membership_complete !== false &&
-    (!r.request.period || allowPeriod) &&
     (!evidence ||
       (evidence.eligibility_complete &&
         evidence.membership_complete &&
@@ -106,6 +112,10 @@ export function sameSample(parent: GameResult, page: GameResult) {
     !page.additional_possible_groups &&
     !page.possible_entrants?.length &&
     parent.definition_version === page.definition_version &&
+    (!parent.request.sequence ||
+      (a.group?.run &&
+        a.group.run === b.group?.run &&
+        a.answer_value === b.answer_value)) &&
     a.player_name === b.player_name &&
     a.team_name === b.team_name &&
     JSON.stringify(a.team_abbrs) === JSON.stringify(b.team_abbrs) &&
@@ -139,4 +149,35 @@ export function periodSample(r: GameResult) {
   )
     return;
   return { result: r, row, drill: row.drill_index ?? 0, label: q.period };
+}
+
+// Runs are the only sequence type whose single result can safely use the
+// ordinary game log. Do not treat a list, window or number of runs as games.
+export function streakSample(r: GameResult) {
+  const {
+    request: q,
+    rows: [row],
+  } = r;
+  if (
+    (q.sequence !== "current" && q.sequence !== "longest") ||
+    q.calculation !== "count" ||
+    q.period ||
+    q.analysis ||
+    !matchesSubject(r) ||
+    !verifiedSample(r) ||
+    r.complete !== true ||
+    r.rank_complete === false ||
+    row.evidence?.missing?.length ||
+    r.excluded ||
+    (row.tied ?? 1) !== 1 ||
+    row.value !== row.answer_value ||
+    row.value !== row.sample.games ||
+    row.sample.games !== row.sample.performances ||
+    !row.sample.start_date ||
+    !row.sample.end_date ||
+    !row.group?.run ||
+    row.group.run !== row.game_ids[0]
+  )
+    return;
+  return { result: r, row, drill: row.drill_index ?? 0, label: "Streak" };
 }

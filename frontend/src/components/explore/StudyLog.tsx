@@ -14,7 +14,10 @@ import "./player.css";
 
 type Details = { open: boolean; show: () => void; refresh: () => void };
 
-export function PeriodLog({ item, ...details }: Details & { item: SampleRow }) {
+export function SubjectLog({
+  item,
+  ...details
+}: Details & { item: SampleRow }) {
   const source = useGameLogs(item.result, undefined, item);
   const log = source.logs[item.label];
   return (
@@ -112,7 +115,9 @@ function SampleLog<I extends LogTarget>({
   const details = open ? (
     totals.length ? (
       <section className="periodDetails">
-        <h3>{!("caption" in origin) && origin.request.period} totals</h3>
+        <h3>
+          {!("caption" in origin) && (origin.request.period || "Streak")} totals
+        </h3>
         <div className="profileNumbers">
           {totals.map(([k, v]) => (
             <div key={k}>

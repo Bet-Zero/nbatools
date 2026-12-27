@@ -480,7 +480,7 @@
   .answerCard .hero.singleHero:has(> .portrait, > .uniform, > .singleClub) {
     padding-right: 12px;
   }
-  .answerCard .singleHero > :is(.portrait, .uniform, .singleClub) {
+  .answerCard .hero.singleHero > :is(.portrait, .uniform, .singleClub) {
     max-width: 26%;
     width: 26%;
     height: 28cqi;
@@ -490,7 +490,7 @@
     top: 5px;
     bottom: auto;
   }
-  .singleHero .matchIdentity {
+  .singleHero:has(> .portrait, > .uniform, > .singleClub) .matchIdentity {
     padding-right: 26%;
     min-height: 28cqi;
   }
@@ -499,6 +499,34 @@
   }
   .answerCard .singleHero .singleStats {
     column-gap: 0.63rem;
+  }
+}
+/* With enlarged text, let the surname use the whole second line.
+   A permanently reserved column breaks even ordinary names mid-word. */
+@container (max-width: 12rem) {
+  .answerCard .hero.singleHero > :is(.portrait, .uniform, .singleClub) {
+    position: relative;
+    top: auto;
+    float: right;
+    height: 1.2rem;
+    width: 21%;
+    object-position: center;
+  }
+  .answerCard .singleHero .matchIdentity {
+    padding-right: 0;
+    min-height: 0;
+  }
+  .answerCard .singleHero .matchIdentity h2 {
+    display: block;
+    font-size: 1rem;
+    letter-spacing: -0.04em;
+  }
+  .singleHero .matchIdentity h2 :is(.clubMark, .crest) {
+    margin-right: 0.22em;
+    vertical-align: middle;
+  }
+  .singleHero .matchIdentity h2 .crest {
+    vertical-align: 0.1em;
   }
 }
 @container (max-width:11rem) {

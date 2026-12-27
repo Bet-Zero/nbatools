@@ -1,5 +1,10 @@
 import catalog from "../../api/statLines.json";
-import { singleSample, sameSample, sameGames } from "./singleSample";
+import {
+  singleSample,
+  streakSample,
+  sameSample,
+  sameGames,
+} from "./singleSample";
 import { basketballNumber, gameStat } from "../../lib/resultDisplay";
 import { ApiRequestError } from "../../api/requestError";
 import { runSearch } from "../../api/client";
@@ -94,7 +99,7 @@ export async function loadGames(
   // sample can enter the reusable log cache, charts, filters or exports.
   signal.throwIfAborted();
   const prior = !saved.length && matchingLog(result, row);
-  const single = singleSample(result, true);
+  const single = singleSample(result, true) || !!streakSample(result);
   if (prior && (!single || sameGames(result, row, row.game_ids, prior)))
     return prior;
   if (

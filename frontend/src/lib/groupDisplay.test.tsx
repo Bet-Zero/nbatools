@@ -263,7 +263,7 @@ it("keeps the count unit, streak length and actual dates separate from activity 
   };
   rerender(<GameHeadline result={streak} />);
   expect(container).toHaveTextContent(
-    /Longest streak.*3 games.*Nov 1, 2025 to Dec 30, 2025.*3 straight games with at least 7 assists/,
+    /Longest streak.*3 games.*Nov 1, 2025 to Dec 30, 2025.*at least 7 assists in 3 straight games/,
   );
   expect(container).not.toHaveTextContent(/current|active/i);
   rerender(

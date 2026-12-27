@@ -12,11 +12,11 @@ import {
   dimensionLabel,
   opponentTable,
 } from "../../explore/groupFinding";
-import { shortDate } from "../../explore/gameScope";
+import { shortDate, dateSpan, sampleParts } from "../../explore/gameScope";
 import SingleHero from "../../explore/SingleHero";
 import PeriodHeadline from "../../explore/PeriodHeadline";
 import { periodBounds, creditWarning } from "../../explore/periodBounds";
-import { periodSample } from "../../explore/singleSample";
+import { periodSample, streakSample } from "../../explore/singleSample";
 import { findingStory } from "../../explore/findingStory";
 import { cardText } from "../../explore/cardText";
 import { planGame, featured } from "../../explore/presentation";
@@ -1303,8 +1303,11 @@ export function GameHeadline({
     first = r.rows[0];
   const partial = (r.display_complete ?? r.complete) === false;
   const finding = planGame(r);
-  const story =
-    style === "Classic" && finding ? findingStory(r, finding) : undefined;
+  const narrative =
+    finding && (style === "Classic" || finding.kind === "streak")
+      ? findingStory(r, finding)
+      : undefined;
+  const story = style === "Classic" ? narrative : undefined;
   const cutoff = partial && cutoffNote(r);
   const peers = q.analysis?.within ?? [];
   const within = peers.length && r.drill == null && !!q.rank;
@@ -1329,6 +1332,13 @@ export function GameHeadline({
   const singleGame = Array.isArray(q.group_by) && q.group_by.includes("game");
   const bounded = periodBounds(r);
   const exactPeriod = periodSample(r);
+  const run = finding?.kind === "streak" && finding.who && streakSample(r);
+  const runCondition = run && sampleParts(q.steps, r)?.tag;
+  const runScope =
+    runCondition &&
+    narrative &&
+    "runSeason" in narrative &&
+    [narrative.runSeason, narrative.scope].filter(Boolean).join(" · ");
   const periodTotal = !!period && !!first && r.group_count === 1;
   const scope = describeScope(
     q,
@@ -1389,10 +1399,28 @@ export function GameHeadline({
       {story.scope && <p className="note">{cardText(story.scope)}</p>}
     </>
   ) : (
-    <p>{cardText(finding?.scope ?? scope)}</p>
+    <p>{cardText(runScope || finding?.scope || scope)}</p>
   );
   const header =
-    game && game.subject && finding?.kind === "game" ? (
+    run && finding?.kind === "streak" && finding.who ? (
+      <SingleHero
+        who={finding.who}
+        art={rowArt(run.row, q)}
+        tag={[
+          q.sequence === "current" ? "Streak at last game" : finding.heading,
+          (story || runScope) && runCondition,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        readings={[
+          {
+            value: String(run.row.sample.games),
+            unit: run.row.sample.games === 1 ? "game" : "games",
+          },
+        ]}
+        basis={dateSpan(run.row.sample.start_date, run.row.sample.end_date)}
+      />
+    ) : game && game.subject && finding?.kind === "game" ? (
       <SingleHero
         who={game.subject}
         art={rowArt(game.row, q)}
