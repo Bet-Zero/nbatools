@@ -1,4 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../App";
 import { shareUrl } from "../lib/answerLink";
@@ -108,6 +115,7 @@ function answer(
 }
 function open(r: GameResult, holdPage?: Promise<void>, sampleGames = games) {
   const sent: SearchPage[] = [];
+  const signals: RequestInit["signal"][] = [];
   window.history.replaceState(null, "", shareUrl(r));
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (url === "/health") return Response.json({ status: "ok" });
@@ -116,7 +124,8 @@ function open(r: GameResult, holdPage?: Promise<void>, sampleGames = games) {
     if (url !== "/structured-query") throw Error("Unexpected API call");
     const page: SearchPage = JSON.parse(String(init.body));
     sent.push(page);
-    if (page.offset && holdPage) await holdPage;
+    signals.push(init.signal);
+    if (page.drill != null && holdPage) await holdPage;
     const records = sampleGames.slice(page.offset ?? 0);
     return Response.json({
       ok: true,
@@ -143,7 +152,7 @@ function open(r: GameResult, holdPage?: Promise<void>, sampleGames = games) {
     [...ui.container.querySelectorAll("tr[data-game]")].map((n) =>
       n.getAttribute("data-game"),
     );
-  return { ui, sent, logIds };
+  return { ui, sent, signals, logIds };
 }
 // Each case represents a fresh search session, beyond the previous query window.
 let at = performance.now();
@@ -161,6 +170,7 @@ beforeEach(() => {
   vi.spyOn(performance, "now").mockReturnValue(at);
 });
 afterEach(() => {
+  cleanup();
   methods.showModal = show;
   methods.close = close;
   vi.restoreAllMocks();
@@ -676,3 +686,99 @@ it("never silently swaps a streak drill for a different run by the same player",
     ),
   ).rejects.toMatchObject({ code: "generation_changed" });
 });
+
+function delayedDrill(kind: "average" | "games" = "games") {
+  let finish!: () => void;
+  const held = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  return { ...open(answer(kind), held), finish };
+}
+
+async function panel() {
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Full stat line" }),
+  );
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Sam Wing" }),
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Game log" }));
+  return dialog;
+}
+
+it("protects row identities in the main log during a filter started in another view", async () => {
+  const { ui, sent, finish, logIds } = delayedDrill();
+  const main = await screen.findByRole("button", {
+    name: /Open game 0022500137/,
+  });
+  const dialog = await panel();
+  fireEvent.change(dialog.getByLabelText("Filter log by venue"), {
+    target: { value: "home" },
+  });
+  await waitFor(() => expect(sent).toHaveLength(2));
+  fireEvent.click(dialog.getByRole("button", { name: "Back to results" }));
+  await waitFor(() => expect(ui.container.querySelector(".person")).toBeNull());
+  expect(main).toBeDisabled();
+  fireEvent.click(main.closest("tr")!);
+  expect(window.history.state?.nbaBox).toBeFalsy();
+  finish();
+  await screen.findByText("No games in this view.");
+  expect(logIds()).toHaveLength(0);
+  expect(sent).toHaveLength(2);
+});
+
+it("restores the answer's history entry if a box loses its page to a generation change", async () => {
+  const mismatch = games.map((g, i) => (i === 5 ? { ...g, player_id: 77 } : g));
+  const { ui, sent } = open(answer("games"), undefined, mismatch);
+  const last = await screen.findByRole("button", {
+    name: /Open game 0022500133/,
+  });
+  const entry = window.history.state;
+  fireEvent.click(last);
+  expect(window.history.state?.nbaBox).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Next game" }));
+  await screen.findByRole("button", { name: "Run on latest data" });
+  expect(ui.container.querySelector(".finalBox")).toBeNull();
+  await waitFor(() => expect(window.history.state).toEqual(entry));
+  expect(sent.filter((p) => "request" in p)).toHaveLength(2);
+  expect(sent.filter((p) => "box" in p)).toHaveLength(1);
+});
+
+it("stops just the optional Share selection while its first games are loading on the page", async () => {
+  const { sent, signals, finish, logIds } = delayedDrill("average");
+  await waitFor(() => expect(sent).toHaveLength(2));
+  fireEvent.click(screen.getByRole("button", { name: "Share" }));
+  const sheet = within(
+    await screen.findByRole("dialog", { name: "Share answer" }),
+  );
+  const include = sheet.getByLabelText("Include");
+  fireEvent.change(include, { target: { value: "0" } });
+  fireEvent.click(sheet.getByRole("button", { name: "Stop" }));
+  expect(signals[1]?.aborted).toBe(false);
+  expect(sheet.getByLabelText("Include")).toHaveValue("-1");
+  fireEvent.click(sheet.getByRole("button", { name: "Close" }));
+  finish();
+  await waitFor(() => expect(logIds()).toHaveLength(5));
+  expect(sent).toHaveLength(2);
+});
+
+it.each(["Stats", "Back to panel", "Back to results", "Stop"])(
+  "releases the panel's file request on %s and retains the first page",
+  async (button) => {
+    const { ui, signals, sent, finish } = delayedDrill();
+    const dialog = await panel();
+    fireEvent.click(dialog.getByRole("button", { name: "Full view" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Share game log" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    fireEvent.click(dialog.getByRole("button", { name: button }));
+    await waitFor(() => expect(signals[1]?.aborted).toBe(true));
+    finish();
+    await waitFor(() =>
+      expect(ui.container.querySelector(".singleLog [role=alert]")).toBeNull(),
+    );
+    expect(
+      ui.container.querySelectorAll(".singleLog tr[data-game]"),
+    ).toHaveLength(5);
+    expect(sent).toHaveLength(2);
+  },
+);

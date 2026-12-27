@@ -22,7 +22,7 @@ import {
 import type { GameRequest, Metric } from "../../api/search";
 import { describeScope, seasonSpan } from "../../lib/search";
 import { plural } from "../../lib/resultDisplay";
-import type useGameLogs from "./useGameLogs";
+import { useFileLog, type GameLogs } from "./useGameLogs";
 import {
   gameLabel,
   gameValue,
@@ -50,7 +50,7 @@ type Props = {
   wording: string;
   startStats?: boolean;
   startGames?: boolean;
-  source: ReturnType<typeof useGameLogs>;
+  source: GameLogs;
 };
 export default function Person({
   item,
@@ -84,6 +84,11 @@ export default function Person({
   const pending = useRef<() => void>(undefined);
   const [preview, filter] = useState(false);
   const [sharing, share] = useState(false);
+  const { start, stop } = useFileLog();
+  function stopShare() {
+    stop();
+    share(false);
+  }
   const [hidden, hide] = useState(false);
   const metric = logMetric(result);
   const { accent } = useContext(Settings);
@@ -133,14 +138,20 @@ export default function Person({
         close();
         const next = pending.current;
         if (next) requestAnimationFrame(() => next());
-      } else expand(!!history.state.full);
+      } else {
+        if (!history.state.full) {
+          stop();
+          share(false);
+        }
+        expand(!!history.state.full);
+      }
     }
     window.addEventListener("popstate", restore);
     return () => {
       el.close();
       window.removeEventListener("popstate", restore);
     };
-  }, [close]);
+  }, [close, stop]);
   function leave(run: () => void) {
     pending.current = run;
     history.go(full ? -2 : -1);
@@ -176,7 +187,7 @@ export default function Person({
   function tab(k: string) {
     change(k);
     hide(false);
-    share(false);
+    stopShare();
   }
   return (
     <dialog
@@ -395,7 +406,7 @@ export default function Person({
                     {!preview && (
                       <button
                         onClick={() => {
-                          if (!games) collect();
+                          if (!games) start(source, item);
                           share(true);
                         }}
                       >
@@ -431,7 +442,7 @@ export default function Person({
                       games={games}
                       view={logView}
                       wording={wording}
-                      close={() => share(false)}
+                      close={stopShare}
                     />
                   </article>
                 )}
@@ -442,6 +453,8 @@ export default function Person({
                 item={item}
                 source={source}
                 refresh={() => leave(refresh)}
+                resume={sharing ? () => start(source, item) : undefined}
+                stop={sharing ? stopShare : undefined}
               />
             )}
           </div>

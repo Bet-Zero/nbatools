@@ -9,7 +9,7 @@ import "./share.css";
 import { useCoverage } from "../../hooks/coverage";
 import { artSeason, useArtwork } from "../../lib/artwork";
 import LogProgress from "./LogProgress";
-import type { GameLogs } from "./useGameLogs";
+import { useFileLog, type GameLogs } from "./useGameLogs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SearchResult } from "../../api/study";
 import type { Game, GameResult } from "../../api/search";
@@ -703,22 +703,6 @@ export function ShareGames({
   );
 }
 
-// A share selection may need an entire log while the page underneath
-// needs only its next batch. Release just that selection on change or exit.
-function useFileLog() {
-  const release = useRef<(() => void) | undefined>(undefined);
-  useEffect(() => () => release.current?.(), []);
-  function stop() {
-    release.current?.();
-    release.current = undefined;
-  }
-  function start(source: GameLogs, item: SampleRow) {
-    stop();
-    release.current = source.collect(item);
-  }
-  return { start, stop };
-}
-
 /** Reuse the in-place log, including its ordering and pending request.
  * A preview may illustrate the card but must never become a "full" file. */
 export function GameListShare({
@@ -930,6 +914,11 @@ export default function Share({
               item={sample}
               source={logs.source}
               resume={() => file.start(logs.source, sample)}
+              stop={() => {
+                file.stop();
+                choose(-1);
+                filter(false);
+              }}
               refresh={logs.refresh}
             />
           </>

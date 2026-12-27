@@ -6,11 +6,13 @@ export default function LogProgress<I extends LogTarget>({
   source,
   item,
   resume,
+  stop,
   refresh,
 }: {
   source: ReturnType<typeof useLogPages<I, unknown>>;
   item: I;
   resume?: () => void;
+  stop?: () => void;
   refresh: () => void;
 }) {
   const key = item.key ?? item.label;
@@ -41,7 +43,7 @@ export default function LogProgress<I extends LogTarget>({
   return (
     <p role="status">
       {progress || "Loading games… "}
-      <button onClick={() => source.cancel(key)}>Stop</button>
+      <button onClick={stop ?? (() => source.cancel(key))}>Stop</button>
     </p>
   );
 }

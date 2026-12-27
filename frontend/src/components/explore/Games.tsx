@@ -135,6 +135,17 @@ export function Box({
       window.removeEventListener("popstate", pop);
     };
   }, [close]);
+  // A rejected continuation can remove the entire log, including this
+  // dialog. Retire only our own still-current history entry. A normal Back
+  // already did that, and a development effect replay leaves the node mounted.
+  useEffect(() => {
+    const dialog = ref.current!;
+    const entry = history.state;
+    return () => {
+      if (!dialog.isConnected && entry?.nbaBox && history.state === entry)
+        history.back();
+    };
+  }, []);
   useEffect(() => {
     const abort = new AbortController();
     const step = direction.current;
@@ -332,19 +343,12 @@ export function GameLog({
   const root = useRef<HTMLElement>(null);
   const opened = useRef("");
   const viewed = useRef("");
-  const [reordering, lockRows] = useState(false);
+  const reordering = continuation?.reordering;
   const change = async (next: Partial<LogView>) => {
     // Sorting a prefix could make an older performance look like a leader.
     // Apply the requested ordering only after every game is verified.
     if (continuation) {
-      // While the full population loads, the visible dates still belong
-      // to the old view. A box opened by index could change or disappear.
-      lockRows(true);
-      try {
-        if (!(await continuation.load(true))) return;
-      } finally {
-        lockRows(false);
-      }
+      if (!(await continuation.load(true))) return;
     }
     move(0);
     (onView ?? setLocal)({ ...options, ...next });

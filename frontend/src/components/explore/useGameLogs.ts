@@ -1,5 +1,12 @@
 import { sameGames } from "./singleSample";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Game, GameResult } from "../../api/search";
 import { ApiRequestError } from "../../api/requestError";
 import usePresentation from "../../hooks/usePresentation";
@@ -13,6 +20,7 @@ type PendingLog = {
 export type Continuation = {
   total: number;
   loading: boolean;
+  reordering?: boolean;
   load: (complete?: boolean) => Promise<boolean>;
   error?: string;
   retryAt?: number;
@@ -82,6 +90,7 @@ export function useLogPages<I extends LogTarget, T>(
   const total = (item: I) =>
     "total" in item ? item.total : item.row.sample.performances;
   const [pending, queue] = useState<string[]>([]);
+  const [ordering, lock] = useState<string[]>([]);
   const requests = useRef(new Map<string, PendingLog>());
   const [stale, mark] = usePresentation(result, "staleLogs", false);
   useEffect(() => {
@@ -211,10 +220,20 @@ export function useLogPages<I extends LogTarget, T>(
     return {
       total: total(item),
       loading: pending.includes(key),
+      reordering: ordering.includes(key),
       error: log.error,
       retryAt: log.retryAt,
-      load: (complete = false) =>
-        load(item, complete ? Infinity : count + logPageSize),
+      load: async (complete = false) => {
+        if (!complete) return load(item, count + logPageSize);
+        // Venue and sort changes affect every view of the same sample.
+        // A panel may close while the inline log is still waiting for it.
+        lock((old) => [...old, key]);
+        try {
+          return await load(item, Infinity);
+        } finally {
+          lock((old) => old.filter((other) => other !== key));
+        }
+      },
     };
   }
   function cancel(key: string, quiet = false) {
@@ -241,3 +260,19 @@ export function useLogPages<I extends LogTarget, T>(
 }
 
 export type GameLogs = ReturnType<typeof useGameLogs>;
+
+// A share selection may need an entire log while the page underneath
+// needs only its next batch. Release just that selection on change or exit.
+export function useFileLog() {
+  const release = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => release.current?.(), []);
+  const stop = useCallback(() => {
+    release.current?.();
+    release.current = undefined;
+  }, []);
+  function start(source: GameLogs, item: SampleRow) {
+    stop();
+    release.current = source.collect(item);
+  }
+  return { start, stop };
+}
