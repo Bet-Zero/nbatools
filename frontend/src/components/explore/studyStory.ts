@@ -11,7 +11,12 @@ import type {
   SummaryStage,
   Test,
 } from "../../api/study";
-import { name, format, rateLabels } from "../../lib/studyDisplay";
+import {
+  name,
+  format,
+  inspectionValue,
+  rateLabels,
+} from "../../lib/studyDisplay";
 import { amount, plural } from "../../lib/resultDisplay";
 import { floorLabels, qualificationNote } from "../../lib/statLines";
 import { labels } from "./split";
@@ -329,7 +334,11 @@ function milestone(r: StudyResult, s: GameStage): StudyStory | undefined {
         return [];
       return [
         {
-          value: format(value, r.columns[key].unit, r.columns[key].precision),
+          value: inspectionValue(
+            value,
+            r.columns[key].unit,
+            r.columns[key].precision,
+          ),
           end,
         },
       ];

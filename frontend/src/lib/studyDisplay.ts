@@ -1,6 +1,6 @@
 import type { Identity, StudyResult, StudyRow } from "../api/study";
 import { attendanceFor, looseRateBound } from "./missedGames";
-import { amount } from "./resultDisplay";
+import { amount, basketballNumber } from "./resultDisplay";
 import { clocks, readable } from "./studies";
 export function name(row: Identity) {
   return (
@@ -52,6 +52,19 @@ export function format(
 ) {
   if (v === null) return "—";
   if (typeof v === "string") return v;
+  if (unit === "fraction" || unit.endsWith("/G"))
+    return basketballNumber(v, unit === "fraction");
+  return inspectionValue(v, unit, precision);
+}
+
+// Coupled outcomes and distinct bounds need the source column's precision.
+export function inspectionValue(
+  v: number | string | null,
+  unit: string,
+  precision: number,
+) {
+  if (v === null) return "—";
+  if (typeof v === "string") return v;
   if (unit === "fraction" || unit === "relative change")
     return (v * 100).toFixed(2) + "%";
   if (unit === "percentage points") return v.toFixed(2) + " pp";
@@ -64,7 +77,7 @@ export function bounds(
   unit: string,
   precision: number,
 ) {
-  let values = range.map((v) => format(v, unit, precision));
+  let values = range.map((v) => inspectionValue(v, unit, precision));
   if (range[0] !== range[1] && values[0] === values[1]) {
     const isRate = unit === "fraction" || unit === "relative change";
     values = range.map((v) =>
@@ -118,7 +131,7 @@ export function possibilities(r: StudyResult, row: StudyRow, key: string) {
   if (outcomes?.length && outcomes.every((o) => o[key] != null)) {
     const options = [...new Set(outcomes.map((o) => o[key]))];
     if (options.length > 1) {
-      const values = options.map((v) => format(v, unit, precision));
+      const values = options.map((v) => inspectionValue(v, unit, precision));
       if (new Set(values).size === values.length)
         return (
           "Possible " +
@@ -152,7 +165,9 @@ export function histories(r: StudyResult, row: StudyRow) {
       .map(([k, v]) => {
         const c = r.columns[k];
         if (!c) return readable(k) + " " + (v ?? "—");
-        return columnLabel(r, k) + " " + format(v, c.unit, c.precision);
+        return (
+          columnLabel(r, k) + " " + inspectionValue(v, c.unit, c.precision)
+        );
       })
       .join(" · "),
   );

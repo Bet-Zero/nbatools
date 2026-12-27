@@ -579,12 +579,12 @@ it.each([
       rate: missed / 4,
     });
     expect(studyStory(r)).toMatchObject({
-      value: (25 * missed).toFixed(2) + "%",
+      value: (25 * missed).toFixed(1) + "%",
       sample: missed + " missed · " + played + " played",
     });
     expect(evidence(r).grid.rows[0]).toEqual([
       "Games",
-      (25 * missed).toFixed(2) + "%",
+      (25 * missed).toFixed(1) + "%",
       String(missed),
       String(played),
       "4",

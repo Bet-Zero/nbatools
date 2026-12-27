@@ -48,6 +48,7 @@ import {
   placement,
   displayUnit,
 } from "../../../lib/resultDisplay";
+import { format as formatValue } from "../../../lib/studyDisplay";
 import SupportingGames from "./SupportingGames";
 import ResultActions from "../../ResultActions";
 import RawJsonToggle from "../../RawJsonToggle";
@@ -351,13 +352,7 @@ function lineValue(row: ResultRow, key: ColumnId) {
       ? row.missing?.includes(key)
         ? "Missing"
         : "Undefined"
-      : spec.unit === "fraction"
-        ? (v * 100).toFixed(spec.precision) + "%"
-        : key === "avg_pts"
-          ? v.toFixed(1)
-          : spec.precision
-            ? v.toFixed(spec.precision)
-            : amount(v);
+      : formatValue(v, spec.unit, spec.precision);
   return (
     <>
       {uncertain && v != null && "Verified "}

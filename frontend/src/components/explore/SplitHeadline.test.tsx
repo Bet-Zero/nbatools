@@ -243,7 +243,7 @@ it("keeps a coordinated line in card and copy without repeating it in prose", ()
           ? "Undefined"
           : key === "total_ast"
             ? "4 Total AST"
-            : "6.00 RPG",
+            : "6.0 RPG",
       );
       if (key === "avg_reb")
         expect(view.querySelector(".measureList")).toHaveAttribute(

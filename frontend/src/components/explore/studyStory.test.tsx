@@ -213,7 +213,7 @@ it("separates the final outcome, earlier quarter margin, metric and minimum", ()
   };
   r.rows[0].rate_inputs.fg_pct = [7, 12];
   expect(studyStory(r)).toMatchObject({
-    value: "58.33%",
+    value: "58.3%",
     sample: "4 games · 7 of 12 attempts",
     unit: "FG%",
     sentence: "Rae Hill had the highest Q2 FG% in losses after losing Q1.",

@@ -81,7 +81,7 @@ it("uses explicit rank, ties, units and full samples regardless of column or row
     <GameAnswer result={answer()} onOpen={open} onPage={page} />,
   );
   const result = screen.getByLabelText("Query result");
-  expect(result).toHaveTextContent("First Player6.95 APG Rank 1 · 2 tied");
+  expect(result).toHaveTextContent("First Player7.0 APG Rank 1 · 2 tied");
   expect(result).toHaveTextContent("50 qualifiers");
   expect(result).toHaveTextContent("20 games · 139 assists");
   expect(result).toHaveTextContent("Source through 2024-04-12");
@@ -135,7 +135,7 @@ it("keeps the sample for a partial log and requests a separate split from the sa
     ],
   });
   render(<GameAnswer result={log} onOpen={open} onPage={vi.fn()} />);
-  expect(screen.getByText("6.95 APG")).toBeVisible();
+  expect(screen.getByText("7.0 APG")).toBeVisible();
   expect(screen.getByText(/20 games · 139 assists/)).toBeVisible();
   expect(screen.getByText("1–1 of 20")).toBeVisible();
   expect(screen.getByText("0022300123")).toBeVisible();
@@ -323,13 +323,13 @@ it("resumes each unfinished draft when switching between search modes", async ()
   await user.click(screen.getByRole("button", { name: "Guided search" }));
   const advanced = screen.getByText("Advanced research").closest("details")!;
   expect(advanced).toHaveAttribute("open");
-  await user.click(within(advanced).getByRole("button", { name: "Game builder" }));
+  await user.click(
+    within(advanced).getByRole("button", { name: "Game builder" }),
+  );
   expect(screen.getByRole("combobox", { name: "Season" })).toHaveValue(
     "2024-25",
   );
-  expect(screen.getByLabelText("Players (optional)")).toHaveValue(
-    "Luka Don",
-  );
+  expect(screen.getByLabelText("Players (optional)")).toHaveValue("Luka Don");
   expect(screen.getByLabelText("Last games per player")).toHaveValue(12);
   await compare();
   expect(screen.getByDisplayValue("my_defenses")).toBeVisible();
@@ -359,7 +359,7 @@ it("ignores late replies after editing and keeps known zero visible", async () =
       Response.json({
         ok: true,
         result: answer({
-            page_size:25,
+          page_size: 25,
           rows: [],
           group_count: 0,
           has_more: false,
@@ -374,7 +374,9 @@ it("ignores late replies after editing and keeps known zero visible", async () =
   await user.click(screen.getByRole("button", { name: "Guided search" }));
   await user.click(screen.getByText("Advanced research"));
   await user.click(screen.getByRole("button", { name: "Game builder" }));
-  const form = within(await screen.findByRole("form", { name: "Build a search" }));
+  const form = within(
+    await screen.findByRole("form", { name: "Build a search" }),
+  );
   await user.click(form.getByRole("button", { name: "Search" }));
   await user.selectOptions(
     form.getByRole("combobox", { name: "Calculation" }),
@@ -382,23 +384,30 @@ it("ignores late replies after editing and keeps known zero visible", async () =
   );
   await user.click(form.getByRole("button", { name: "Search" }));
   expect(await screen.findByText("0 matching performances")).toBeVisible();
-  await act(async () => resolve(Response.json({ ok: true, result: answer({page_size:25}) })));
-  expect(screen.queryByText("6.95 APG")).toBeNull();
+  await act(async () =>
+    resolve(Response.json({ ok: true, result: answer({ page_size: 25 }) })),
+  );
+  expect(screen.queryByText("7.0 APG")).toBeNull();
   expect(screen.getByText("0 matching performances")).toBeVisible();
 });
 
 it("refuses a changed version on page two and offers a fresh search", async () => {
   const api = vi
     .fn()
-    .mockResolvedValueOnce(Response.json({ ok: true, result: answer({page_size:25}) }))
+    .mockResolvedValueOnce(
+      Response.json({ ok: true, result: answer({ page_size: 25 }) }),
+    )
     .mockResolvedValueOnce(
       Response.json({
         ok: true,
-        result: answer({ page_size:25,offset: 25, generation: "other" }),
+        result: answer({ page_size: 25, offset: 25, generation: "other" }),
       }),
     )
     .mockResolvedValueOnce(
-      Response.json({ ok: true, result: answer({page_size:25, generation: "other" }) }),
+      Response.json({
+        ok: true,
+        result: answer({ page_size: 25, generation: "other" }),
+      }),
     );
   mockApi(api);
   const user = userEvent.setup();
@@ -419,7 +428,7 @@ it("refuses a changed version on page two and offers a fresh search", async () =
   expect(source).not.toBeVisible();
   await user.click(screen.getByText("Calculation details"));
   expect(source).toBeVisible();
-  expect(api).toHaveBeenLastCalledWith({ request,page_size:25 });
+  expect(api).toHaveBeenLastCalledWith({ request, page_size: 25 });
 });
 
 it("translates only on natural submit and reuses its resolved request when editing", async () => {
@@ -435,7 +444,7 @@ it("translates only on natural submit and reuses its resolved request when editi
       if (JSON.parse(init.body).identities)
         return Response.json({ ok: true, players: [], teams: [] });
       posts.push([url, JSON.parse(init.body)]);
-      return Response.json({ ok: true, result: answer({page_size:25}) });
+      return Response.json({ ok: true, result: answer({ page_size: 25 }) });
     }),
   );
   const user = userEvent.setup();
@@ -444,10 +453,10 @@ it("translates only on natural submit and reuses its resolved request when editi
     screen.getByLabelText("Ask an NBA question"),
     question + "{Enter}",
   );
-  expect(await screen.findByText("6.95 APG")).toBeVisible();
-  expect(posts).toEqual([["/query", { query: question,page_size:25 }]]);
+  expect(await screen.findByText("7.0 APG")).toBeVisible();
+  expect(posts).toEqual([["/query", { query: question, page_size: 25 }]]);
   await user.click(screen.getByRole("button", { name: "Edit search" }));
-  expect(screen.queryByText("6.95 APG")).toBeNull();
+  expect(screen.queryByText("7.0 APG")).toBeNull();
   expect(screen.getByRole("combobox", { name: "Measure" })).toHaveValue("ast");
   expect(screen.getByRole("combobox", { name: "Outcome" })).toHaveValue("W");
   expect(screen.getByRole("combobox", { name: "Stat" })).toHaveValue("pts");
@@ -459,7 +468,8 @@ it("translates only on natural submit and reuses its resolved request when editi
   expect(posts[1]).toEqual([
     "/structured-query",
     {
-      generation: "local-one", page_size:25,
+      generation: "local-one",
+      page_size: 25,
       request: {
         ...request,
         player_ids: null,
@@ -551,7 +561,7 @@ it("displays the grouped basis, identity, and percentage without re-averaging ro
     <GameAnswer result={shooting} onOpen={vi.fn()} onPage={vi.fn()} />,
   );
   const result = screen.getByLabelText("Query result");
-  expect(result).toHaveTextContent("58.33% FG");
+  expect(result).toHaveTextContent("58.3% FG");
   expect(result).toHaveTextContent("7/12");
   expect(result).toHaveTextContent("Team without Another Player");
   rerender(
@@ -941,12 +951,12 @@ it("restores keyboard focus and scroll position after opening supporting games",
   mockApi(async (page) => {
     const result =
       page.drill == null
-        ? answer({page_size:25})
+        ? answer({ page_size: 25 })
         : answer({
-            page_size:25,
+            page_size: 25,
             drill: page.drill,
             has_more: false,
-            rows: [{ ...answer({page_size:25}).rows[1], value: [] }],
+            rows: [{ ...answer({ page_size: 25 }).rows[1], value: [] }],
           });
     return Response.json({ ok: true, result });
   });
@@ -1078,12 +1088,20 @@ it("keeps malformed and mismatched pages out of results and local history", asyn
   const api = vi
     .fn()
     .mockResolvedValueOnce(
-      Response.json({ ok: true, result: { ...answer({page_size:25}), rows: [null] } }),
+      Response.json({
+        ok: true,
+        result: { ...answer({ page_size: 25 }), rows: [null] },
+      }),
     )
     .mockResolvedValueOnce(
-      Response.json({ ok: true, result: answer({page_size:25,offset: 20 }) }),
+      Response.json({
+        ok: true,
+        result: answer({ page_size: 25, offset: 20 }),
+      }),
     )
-    .mockResolvedValueOnce(Response.json({ ok: true, result: answer({page_size:25}) }));
+    .mockResolvedValueOnce(
+      Response.json({ ok: true, result: answer({ page_size: 25 }) }),
+    );
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
@@ -1097,7 +1115,7 @@ it("keeps malformed and mismatched pages out of results and local history", asyn
     expect(localStorage.getItem("nbatools_history_v1")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Retry" }));
   }
-  expect(await screen.findByText("6.95 APG")).toBeVisible();
+  expect(await screen.findByText("7.0 APG")).toBeVisible();
 });
 
 it("keeps selected players, secondary splits and attempt floors visible across measure and subject changes", () => {
@@ -1646,7 +1664,7 @@ it("keeps stat-line fractions, scope, identifiers and distinctions on links and 
   expect(JSON.parse(report(result, "json")).result.request).toEqual(q);
   const open = vi.fn();
   render(<GameAnswer result={result} onOpen={open} onPage={vi.fn()} />);
-  expect(screen.getByText("56.67%")).toBeInTheDocument();
+  expect(screen.getByText("56.7%")).toBeInTheDocument();
   expect(screen.getByText("17/30")).toBeInTheDocument();
   expect(screen.getByText("Missing")).toBeInTheDocument();
   fireEvent.click(
@@ -1758,10 +1776,10 @@ it("keeps confirmed positions beside provisional cutoffs in the table and downlo
   const card = screen.getByLabelText("Query result");
   expect(card).toHaveTextContent("The top 2 can change.");
   expect(card).toHaveTextContent("Possible additions include Another Player.");
-  expect(screen.getByText("75.00%").closest("tr")).not.toHaveTextContent(
+  expect(screen.getByText("75.0%").closest("tr")).not.toHaveTextContent(
     "Provisional",
   );
-  const second = screen.getByText("50.00%").closest("tr");
+  const second = screen.getByText("50.0%").closest("tr");
   expect(second).toHaveTextContent("May leave top 2");
   expect(second).toHaveTextContent("Provisional · 2–3");
   fireEvent.click(

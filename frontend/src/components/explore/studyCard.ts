@@ -128,12 +128,6 @@ export function studyValue(r: StudyResult, row: StudyRow, k: string) {
   if (row.missing.includes(k)) return "Missing";
   if (row.values[k] == null) return row.context.empty ? "—" : "Undefined";
   const value = row.values[k];
-  // Keep the study table and uncertain histories at inspection precision.
-  if (c.unit === "PTS/G" && typeof value === "number") {
-    if (value !== 0 && Math.abs(value) < 0.05)
-      return value > 0 ? "<0.1" : "−<0.1";
-    return value.toFixed(1);
-  }
   return format(value, c.unit, c.precision);
 }
 

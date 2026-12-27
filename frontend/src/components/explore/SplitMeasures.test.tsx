@@ -133,14 +133,14 @@ it("keeps both sides and the measure order through sharing, cell formatting and 
   expect(columns.map((c) => c.title)).toEqual(["PPG", "APG", "FG%", "RPG"]);
   expect(columns.map((c) => c.show(result.rows[0]))).toEqual([
     "24.8",
-    "6.00",
-    "0.00%",
+    "6.0",
+    "0.0%",
     "5.0",
   ]);
   expect(gameFields(result)).toEqual(["pts", "ast", "fg_pct"]);
   render(<SplitBasis q={stats} row={result.rows[0]} columns={requested} />);
   expect(screen.getByText("99 PTS ÷ 4 appearances = 24.8 PPG")).toBeVisible();
-  expect(screen.getByText("FG% · 0 ÷ 5 = 0.00%")).toBeVisible();
+  expect(screen.getByText("FG% · 0 ÷ 5 = 0.0%")).toBeVisible();
 });
 it("edits the first column and its summary together, keeping the sample and avoiding duplicates", () => {
   let applied: GameRequest = stats;
@@ -333,7 +333,8 @@ it("renders the same per-game result for an individual question and an edited co
       "Compact",
       [],
     );
-    expect(requested[0].show(row)).toBe("6.31");
+    expect(requested[0].get(row)).toBe(101 / 16);
+    expect(requested[0].show(row)).toBe("6.3");
     expect(requested[0].title).toBe("APG");
   }
 });
@@ -361,7 +362,7 @@ it("uses the ordered column key even when a total and an average share the box f
   expect(gameFields(data)).toEqual(["pts", "ast", "fg_pct"]);
   render(<SplitBasis q={q} row={row} columns={requested} />);
   expect(screen.getByText("Total PTS · 99")).toBeVisible();
-  expect(screen.getByText("24 AST ÷ 4 appearances = 6.00 APG")).toBeVisible();
+  expect(screen.getByText("24 AST ÷ 4 appearances = 6.0 APG")).toBeVisible();
 });
 
 it("carries shooting columns to the games and keeps the calculation basis explicit", () => {

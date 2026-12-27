@@ -1,3 +1,4 @@
+import { basketballNumber } from "../../lib/resultDisplay";
 import catalog from "../../api/statLines.json";
 import { differencesInOrder, splitDimension } from "../../lib/splitDifference";
 import { measureKeys } from "../../lib/statLines";
@@ -74,11 +75,7 @@ export function isFraction(key: string) {
   return key === "fta_rate" || key.endsWith("_pct");
 }
 export function display(n: unknown, key: string) {
-  return typeof n !== "number"
-    ? "—"
-    : isFraction(key)
-      ? (100 * n).toFixed(1) + "%"
-      : n.toFixed(1);
+  return typeof n !== "number" ? "—" : basketballNumber(n, isFraction(key));
 }
 export function participant(q: GameRequest) {
   return q.steps.find((s): s is Presence => "player_id" in s);

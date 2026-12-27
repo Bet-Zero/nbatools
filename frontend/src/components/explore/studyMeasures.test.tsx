@@ -270,7 +270,7 @@ it("explains opponent strength, attempts, cutoff ties and the sequence of select
   const plan = planStudy(r);
   expect(plan.story).toMatchObject({
     heading: "Last 30 games → Against top 6 offenses → First 10 games",
-    value: "40.00%",
+    value: "40.0%",
     unit: "FG%",
     sample: expect.stringContaining("16 of 40 attempts"),
   });
@@ -298,7 +298,7 @@ it("prioritizes both requested measures over the clock, and preserves the qualif
     heading: "First 10 road games",
     line: [
       { unit: "PPG", value: "27.7" },
-      { unit: "RPG", value: "7.62" },
+      { unit: "RPG", value: "7.6" },
     ],
   });
   row.values.avg_reb = null;
@@ -388,10 +388,10 @@ it("keeps the full rate and formats the weighted denominator identically in a ca
   );
   expect(rateLabels(row, "ts_pct")).toEqual(["479", "725.68"]);
   for (const card of [container, copyCard(container)]) {
-    expect(card).toHaveTextContent(/66\.01%.*479 \/ 725\.68/);
+    expect(card).toHaveTextContent(/66\.0%.*479 \/ 725\.68/);
     expect(card).not.toHaveTextContent("725.6800");
   }
-  expect(evidence(r).grid.rows[0]).toContain("66.01% · 479/725.68");
+  expect(evidence(r).grid.rows[0]).toContain("66.0% · 479/725.68");
   expect(row.rate_inputs.ts_pct).toEqual([479, denominator]);
   row.rate_inputs.ts_pct = [0, null];
   row.evidence.rate_ranges = { ts_pct: [null, [10.00001, 10.00002]] };

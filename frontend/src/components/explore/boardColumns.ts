@@ -12,6 +12,7 @@ import {
   rateBasis,
   matchupStat,
 } from "../../lib/search";
+import { format } from "../../lib/studyDisplay";
 import { valueText } from "../../lib/resultDisplay";
 import {
   display,
@@ -89,9 +90,7 @@ export function requestedColumns(result: GameResult): Column[] {
             ? r.missing?.includes(k)
               ? "Missing"
               : "Undefined"
-            : spec.unit === "fraction"
-              ? (100 * n).toFixed(2) + "%"
-              : n.toFixed(k === "avg_pts" ? 1 : spec.precision);
+            : format(n, spec.unit, spec.precision);
         },
       };
     });
@@ -117,12 +116,7 @@ export function requestedColumns(result: GameResult): Column[] {
           ? "Wins and losses in the selected games"
           : definition(q.metric, q.calculation),
       get: (r) => (typeof r.value === "number" ? r.value : null),
-      show: (r) =>
-        q.metric === "pts" &&
-        q.calculation === "average" &&
-        typeof r.value === "number"
-          ? display(r.value, "pts")
-          : valueText(result, r),
+      show: (r) => valueText(result, r),
     },
   ];
 }
@@ -222,6 +216,5 @@ export function gap(
     : signed(delta, col.title === "PPG" ? 1 : 2);
 }
 export function cardValue(r: ResultRow, c: Column) {
-  const v = c.get(r);
-  return c.title === "PPG" && v != null ? display(v, "pts") : c.show(r);
+  return c.show(r);
 }

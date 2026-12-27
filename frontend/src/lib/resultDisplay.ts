@@ -38,8 +38,33 @@ export function plural(value: number, singular: string) {
   return amount(value) + " " + singular + (value === 1 ? "" : "s");
 }
 
+// Only round at the display boundary. Keep the source number for ranks,
+// differences, inspection and downloads. Never turn a small rate into zero.
+const tenth = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+export function basketballNumber(value: number, fraction = false) {
+  const n = fraction ? value * 100 : value;
+  const text =
+    n !== 0 && Math.abs(n) < 0.05 ? small.format(n) : tenth.format(n);
+  return text + (fraction ? "%" : "");
+}
+
 export function percentage(metric: Metric, value?: number | null) {
   if (value == null) return "—";
+  if (
+    [
+      "fg_pct",
+      "fg3_pct",
+      "ft_pct",
+      "efg_pct",
+      "ts_pct",
+      "fta_rate",
+      "win_pct",
+    ].includes(metric)
+  )
+    return basketballNumber(value, true);
   return displayNumber(value * (advanced.has(metric) ? 1 : 100), true) + "%";
 }
 
@@ -108,10 +133,11 @@ export function valueText(result: GameResult, row: ResultRow) {
     return value.toFixed(1);
   if (percentages.has(metric) && !independent.has(calculation))
     return percentage(metric, value);
+  if (calculation === "average" && !ratings.has(metric))
+    return basketballNumber(value);
   return displayNumber(
     value,
-    calculation === "average" ||
-      calculation === "rate" ||
+    calculation === "rate" ||
       (ratings.has(metric) && !independent.has(calculation)),
   );
 }

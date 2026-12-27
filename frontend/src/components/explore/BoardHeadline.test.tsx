@@ -154,7 +154,7 @@ it("keeps a measured zero, no attempts, and missing evidence distinct", () => {
       style="Classic"
     />,
   );
-  for (const label of ["0/5", "0.00%", "Undefined", "0/0 · No attempts"])
+  for (const label of ["0/5", "0.0%", "Undefined", "0/0 · No attempts"])
     expect(screen.getByText(label)).toBeVisible();
   const empty = shots.rows[1];
   expect(
@@ -567,7 +567,7 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
     );
     for (const card of [container, copyCard(container)]) {
       expect(card).toHaveTextContent(
-        /Team Two.*Against Team Three.*40.00%.*3P%/,
+        /Team Two.*Against Team Three.*40.0%.*3P%/,
       );
       expect(card.textContent?.match(/Team Three/g)).toHaveLength(1);
       expect(card).not.toHaveTextContent(/led|tied|higher/i);
@@ -638,7 +638,7 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
       />,
     );
     for (const v of [container, copyCard(container)]) {
-      expect(v).toHaveTextContent(/62.50%.*44 games/);
+      expect(v).toHaveTextContent(/62.5%.*44 games/);
       expect(v).toHaveTextContent(
         /Last 50 games → Wins.*25\+ games.*1,000\+ total minutes/,
       );

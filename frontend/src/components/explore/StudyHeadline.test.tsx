@@ -273,12 +273,7 @@ it("puts both operands on the card even when many measures separate them", () =>
     notes: [],
   } as unknown as StudyResult;
   render(<StudyHeadline result={result} wording="Compare FG%" />);
-  for (const label of [
-    "40.00%",
-    "50.00%",
-    "-10.00 pp",
-    "pp = percentage points",
-  ])
+  for (const label of ["40.0%", "50.0%", "-10.00 pp", "pp = percentage points"])
     expect(screen.getByText(label)).toBeVisible();
 });
 
@@ -355,12 +350,12 @@ it("compares the same metric with a weighted benchmark only when both bases are 
     <StudyHeadline result={result} wording="Compare" style="Comparison" />,
   );
   const scale = screen.getByLabelText("Common scale");
-  expect(scale).toHaveTextContent("Selected · FG% · 40.00% · 5 FGA");
-  expect(scale).toHaveTextContent("Benchmark · FG% · 50.00% · 40 FGA");
+  expect(scale).toHaveTextContent("Selected · FG% · 40.0% · 5 FGA");
+  expect(scale).toHaveTextContent("Benchmark · FG% · 50.0% · 40 FGA");
   expect(scale).toHaveTextContent("Benchmark · FG% higher");
   expect(screen.getByText("Selected minus Benchmark")).toBeVisible();
   expect(screen.getByText("2024-25 Regular Season")).toBeVisible();
-  expect(screen.getAllByText("40.00%")).toHaveLength(1);
+  expect(screen.getAllByText("40.0%")).toHaveLength(1);
   expect(screen.getByText("-10.00 pp")).toBeVisible();
   result.rows[0].values["total.total_fga"] = null;
   rerender(
@@ -462,7 +457,7 @@ it("keeps both frequency counts and the threshold, distinguishing misses, undefi
     <StudyHeadline result={frequency(0, 7)} wording="Question" />,
   );
   expect(container).toHaveTextContent(
-    /0.00% Hit rate.*0 Matching games of 7 Eligible games/,
+    /0.0% Hit rate.*0 Matching games of 7 Eligible games/,
   );
   expect(container).toHaveTextContent("Total rebounds ≥ 45");
   expect(container).not.toHaveTextContent(
@@ -472,10 +467,10 @@ it("keeps both frequency counts and the threshold, distinguishing misses, undefi
   expect(container).toHaveTextContent(
     "No eligible observations · Rate undefined",
   );
-  expect(container).not.toHaveTextContent("0.00%");
+  expect(container).not.toHaveTextContent("0.0%");
   rerender(<StudyHeadline result={frequency(null, 7)} wording="Question" />);
   expect(container).toHaveTextContent("Missing");
-  expect(container).not.toHaveTextContent(/No eligible|0.00%/);
+  expect(container).not.toHaveTextContent(/No eligible|0.0%/);
   const result = frequency(1, 4);
   result.rows = [];
   result.group_count = 0;

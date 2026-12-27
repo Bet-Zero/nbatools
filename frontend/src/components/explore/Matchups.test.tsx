@@ -66,9 +66,9 @@ it("keeps a hit rate, not a winner-first record, in every presentation", () => {
   expect(screen.getByText(/Ties count as misses/)).toHaveTextContent(
     "2 tied on 3PM",
   );
-  expect(evidence(result).grid.rows[0]).toContain("60.00% · 6/10");
+  expect(evidence(result).grid.rows[0]).toContain("60.0% · 6/10");
   const csv = report(result, "csv");
-  expect(csv).toContain("60.00%");
+  expect(csv).toContain("60.0%");
   expect(csv.split("\n")[0]).not.toMatch(/"wins"|"losses"/);
   expect(report(result, "txt")).toContain("Share of finals");
   rerender(
