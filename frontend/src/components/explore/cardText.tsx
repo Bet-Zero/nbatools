@@ -3,7 +3,7 @@
 export function keepUnits(text: string) {
   return text
     .replace(
-      /(\d\+?) (?=(?:confirmed )?(?:[QH][1-4] |OT |home |road |regular-season |playoff |total |free throw |three-point |field goal |bench )?(?:appearances?|games?|wins?|players?|loss(?:es)?|assists?|points?|minutes?|rebounds?|steals?|blocks?|turnovers?|attempts?|shots?|threes?|[A-Z]{2,5})\b)/g,
+      /(\d\+?) (?=(?:confirmed )?(?:[QH][1-4] |OT |home |road |regular-season |playoff |total |free throw |three-point |field goal |bench )?(?:appearances?|games?|teams?|possessions?|wins?|players?|loss(?:es)?|assists?|points?|minutes?|rebounds?|steals?|blocks?|turnovers?|attempts?|shots?|threes?|[A-Z]{2,5})\b)/g,
       "$1\u00a0",
     )
     .replace(
@@ -14,6 +14,7 @@ export function keepUnits(text: string) {
       /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(?:, \d{4})?\b/g,
       (date) => date.replaceAll(" ", "\u00a0"),
     )
+    .replace(/\bper (?=\d+\u00a0(?:minutes?|possessions?)\b)/g, "per\u00a0")
     .replace(/(\d) of (\d)/g, "$1\u00a0of\u00a0$2")
     .replace(/([≥≤<>]) (?=\d)/g, "$1\u00a0");
 }

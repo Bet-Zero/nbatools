@@ -1,4 +1,4 @@
-import { qualifyingPlayers, playerSource } from "./studyRoster";
+import { qualifyingPlayers, playerSource, teamRatings } from "./studyRoster";
 import type { GameFrequency } from "./studyFrequency";
 import { ratingOpponents, restricted, windowLeader } from "./studySample";
 import { uncertainWindow } from "./studyWindow";
@@ -43,6 +43,7 @@ export type StudySide = {
   line?: { value: string; unit: string }[];
 };
 export type StudyStory = {
+  teamCount?: number;
   sourceView?: { name: string; label: string };
   sides?: [StudySide, StudySide];
   heading: string;
@@ -582,7 +583,7 @@ function distinctPlayers(r: StudyResult): StudyStory | undefined {
 
 export function studyStory(r: StudyResult): StudyStory | undefined {
   if (r.possible_entrants?.length || r.withheld?.length) return;
-  const roster = qualifyingPlayers(r);
+  const roster = teamRatings(r) ?? qualifyingPlayers(r);
   if (roster) return roster;
   const mark = milestoneStep(r);
   if (mark)

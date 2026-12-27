@@ -18,7 +18,7 @@ import { attendanceFor } from "../../lib/missedGames";
 import { studyEvidenceTitle } from "./studyStory";
 import { shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
-import { countSeason, nearTen } from "./studyRoster";
+import { countSeason, nearTen, seasonRecords } from "./studyRoster";
 import { studyPrecision } from "./studyPair";
 import { featured, studyColumns, studyLabel, studyHeader } from "./studyCard";
 import { timing } from "./studyContext";
@@ -136,6 +136,8 @@ function studyGrid(
     const { label, unit } = studyHeader(data, key);
     return [label, unit].filter(Boolean).join(" · ");
   };
+  const teams = plan?.story?.teamCount;
+  const teamRating = seasonRecords(data);
   const playerRating =
     stage?.kind === "ratings" &&
     stage.player_ids &&
@@ -205,22 +207,27 @@ function studyGrid(
     columns: [
       ...(ranked ? [{ name: "#", fixed: true }] : []),
       {
-        name: season
-          ? "Season"
-          : attendance
-            ? "Sample"
-            : playerRating
-              ? "Season · Player"
-              : milestone ||
-                  data.stages
-                    .find((s) => s.name === data.view)
-                    ?.keys?.join() === "player" ||
-                  (stage?.kind === "games" && stage.by?.join() === "player")
-                ? "Player"
-                : "Group",
+        name:
+          teams || season
+            ? "Season"
+            : attendance
+              ? "Sample"
+              : teamRating
+                ? "Season · Team"
+                : playerRating
+                  ? "Season · Player"
+                  : milestone ||
+                      data.stages
+                        .find((s) => s.name === data.view)
+                        ?.keys?.join() === "player" ||
+                      (stage?.kind === "games" && stage.by?.join() === "player")
+                    ? "Player"
+                    : "Group",
         fixed: true,
       },
-      ...(playerRating ? [{ name: "GP", fixed: true }] : []),
+      ...(teams ? [{ name: "Teams", fixed: true }] : []),
+      ...(teamRating || playerRating ? [{ name: "GP", fixed: true }] : []),
+      ...(teamRating ? [{ name: "W–L", fixed: true }] : []),
       ...sorted.map((k) => ({
         name: heading(k),
         date: data.columns[k].unit === "date",
@@ -243,7 +250,11 @@ function studyGrid(
         (alternatives && r.evidence.outcomes?.length
           ? " · Possible histories · " + histories(data, r).join(" OR ")
           : ""),
-      ...(playerRating ? [String(r.context.games_played ?? "—")] : []),
+      ...(teams ? [String(teams)] : []),
+      ...(teamRating || playerRating
+        ? [String(r.context.games_played ?? "—")]
+        : []),
+      ...(teamRating ? [r.context.wins + "–" + r.context.losses] : []),
       ...sorted.map((k) => {
         const c = data.columns[k];
         const show = (v: number | string | null) =>

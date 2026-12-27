@@ -3,6 +3,7 @@ import type { GameStage, Stage, StudyResult, StudyRow } from "../../api/study";
 import { playerCount } from "../../lib/playerCount";
 import { amount, basketballNumber, plural } from "../../lib/resultDisplay";
 import { format } from "../../lib/studyDisplay";
+import { ratings } from "../../lib/studies";
 import { playerScope, verifiedSubject } from "./studyPair";
 import { sampleCount } from "./split";
 import type { StudyStory } from "./studyStory";
@@ -76,6 +77,162 @@ function complete(r: StudyResult) {
     )
   );
 }
+
+// A mean of season ratings gives each team one vote, even when their games
+// or possession counts differ. Keep the source table linked to that mean.
+export function teamRatings(r: StudyResult): StudyStory | undefined {
+  const [s, summary] = r.request.stages;
+  if (
+    r.request.stages.length !== 2 ||
+    s.kind !== "ratings" ||
+    s.end_season ||
+    s.player_ids?.length ||
+    s.measures.length !== 1 ||
+    summary?.kind !== "summary" ||
+    summary.source !== s.name ||
+    summary.by.join() !== "season" ||
+    summary.metrics.length !== 1 ||
+    r.request.stages.some(
+      (x) => x.having?.length || x.compute?.length || x.rank,
+    ) ||
+    !complete(r)
+  )
+    return;
+  const [key] = s.measures,
+    [metric] = summary.metrics;
+  const source = r.stages.find((t) => t.name === s.name);
+  const n = source?.groups;
+  if (
+    !Object.hasOwn(ratings, key) ||
+    metric.op !== "mean" ||
+    metric.weight !== "equal" ||
+    metric.column !== key ||
+    source?.keys.join() !== "season,team" ||
+    !n ||
+    !Number.isSafeInteger(n) ||
+    n < 1
+  )
+    return;
+  const league = r.view === summary.name;
+  const k = league ? metric.id : key;
+  const col = r.columns[k];
+  const pace = key === "pace";
+  if (
+    !col ||
+    col.dimension !== key ||
+    col.unit !== (pace ? "possessions/48" : "PTS/100") ||
+    (league && col.denominator !== "equal") ||
+    (!league && r.view !== s.name) ||
+    r.group_count !== (league ? 1 : n) ||
+    !r.rows.length ||
+    r.rows.some(
+      (row) =>
+        row.keys.season !== s.season ||
+        (league
+          ? Object.keys(row.keys).length !== 1
+          : typeof row.keys.team !== "number" || !row.labels.team) ||
+        !row.evidence.eligibility_complete ||
+        !row.evidence.membership_complete ||
+        row.evidence.uncertain_measures.length ||
+        row.missing.length ||
+        !Number.isFinite(row.values[k]),
+    )
+  )
+    return;
+  const label = ratings[key];
+  const basis = pace
+    ? "possessions per 48 minutes"
+    : "points per 100 possessions";
+  const tableTitle = league ? "League average" : label + " by team";
+  const count = plural(n, "team");
+  if (!league && r.drill == null)
+    return {
+      heading: "NBA · " + count,
+      unit: label,
+      tableTitle,
+      sentence:
+        label +
+        " measures " +
+        (key === "def_rating"
+          ? "points allowed per 100 possessions"
+          : key === "net_rating"
+            ? "scoring margin per 100 possessions"
+            : basis) +
+        ".",
+      conditions: "Each team counts equally toward the NBA average.",
+    };
+  if (r.rows.length !== 1) return;
+  const [row] = r.rows;
+  const games = row.context.games_played;
+  if (
+    !league &&
+    (typeof games !== "number" || !Number.isSafeInteger(games) || games < 1)
+  )
+    return;
+  const value = format(row.values[k], col.unit, col.precision).replace(
+    /^-/,
+    "−",
+  );
+  const team = league ? "NBA teams" : String(row.labels.team);
+  const action =
+    key === "def_rating"
+      ? " allowed "
+      : key === "off_rating"
+        ? " scored "
+        : " averaged ";
+  const figure = value + " " + basis;
+  return {
+    teamCount: league ? n : undefined,
+    heading: league ? "NBA · Average " + label.toLowerCase() : label,
+    ...(!league && {
+      identity: row,
+      displayName: team,
+      sample: plural(Number(games), "game"),
+    }),
+    value,
+    unit: "",
+    sentence:
+      (key === "net_rating"
+        ? league
+          ? "The average net rating was "
+          : team + " had a net rating of "
+        : team + action + (league && !pace ? "an average of " : "")) +
+      figure +
+      ".",
+    conditions: league ? "All " + count + " count equally." : undefined,
+    tableTitle,
+    sourceView:
+      league && !r.support && r.drill == null
+        ? { name: s.name, label: "View " + count }
+        : undefined,
+  };
+}
+
+// Only compact a shared season and cutoff. The table keeps the full
+// context when even one record is from a different date or incomplete.
+export function seasonRecords(r: StudyResult) {
+  const s = r.request.stages.find((t) => t.name === r.view);
+  return (
+    s?.kind === "ratings" &&
+    !s.player_ids?.length &&
+    !s.end_season &&
+    r.stages.find((t) => t.name === s.name)?.keys.join() === "season,team" &&
+    complete(r) &&
+    !!r.rows.length &&
+    r.rows.every(
+      ({ keys, labels, context: c }) =>
+        keys.season === s.season &&
+        typeof keys.team === "number" &&
+        !!labels.team &&
+        c.as_of_date === r.cutoff &&
+        [c.wins, c.losses].every(
+          (v) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0,
+        ) &&
+        c.games_played === Number(c.wins) + Number(c.losses),
+    )
+  );
+}
+
 export function playerSource(r: StudyResult, count: number) {
   const [s] = r.request.stages;
   const population = r.stages.find((x) => x.name === s.name);

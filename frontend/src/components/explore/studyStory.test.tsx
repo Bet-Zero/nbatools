@@ -1,3 +1,6 @@
+import { evidence } from "./evidence";
+import { planStudy } from "./presentation";
+import StudyAnswer from "../study/StudyAnswer";
 import { copyCard } from "./snapshot";
 import { studyTitle } from "../../lib/studies";
 import { render, screen } from "@testing-library/react";
@@ -556,4 +559,223 @@ it("keeps an earlier date meaningful over its linked records without taking a co
   source.values.last_date = "2026-01-13";
   source.keys.player = 2;
   expect(studyStory(r)).toBeUndefined();
+});
+
+function teamMean(column: string, value: number) {
+  const source = { season: "2023-24", season_type: "Playoffs" as const };
+  const r = example(
+    [
+      { name: "clubs", kind: "ratings", ...source, measures: [column] },
+      {
+        name: "league",
+        kind: "summary",
+        source: "clubs",
+        by: ["season"],
+        metrics: [{ id: "result", op: "mean", column, weight: "equal" }],
+      },
+    ],
+    [{ result: value }],
+  );
+  r.columns = {
+    result: {
+      label: "Result",
+      dimension: column,
+      unit: column === "pace" ? "possessions/48" : "PTS/100",
+      precision: 2,
+      denominator: "equal",
+    },
+  };
+  Object.assign(r.stages[0], {
+    keys: ["season", "team"],
+    groups: 16,
+    complete: true,
+    membership_complete: true,
+  });
+  Object.assign(r.stages[1], {
+    keys: ["season"],
+    groups: 1,
+    complete: true,
+    membership_complete: true,
+  });
+  Object.assign(r.rows[0], {
+    keys: { season: source.season },
+    labels: { season: source.season },
+    rank: null,
+    tied: null,
+  });
+  r.rows[0].evidence.eligibility_complete = true;
+  return r;
+}
+
+it.each([
+  ["pace", 99.814, "99.81 possessions per 48 minutes"],
+  [
+    "off_rating",
+    111.459,
+    "scored an average of 111.46 points per 100 possessions",
+  ],
+  [
+    "def_rating",
+    110.6,
+    "allowed an average of 110.6 points per 100 possessions",
+  ],
+  ["net_rating", -0.19, "−0.19 points per 100 possessions"],
+] as const)(
+  "explains the equal-team %s average and links to the actual field",
+  (k, n, fact) => {
+    const r = teamMean(k, n);
+    const { container } = render(
+      <StudyHeadline result={r} wording="hidden question" />,
+    );
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(fact);
+      expect(card).toHaveTextContent("All 16 teams count equally");
+      expect(card).toHaveTextContent("2023–24 Playoffs");
+      expect(card).not.toHaveTextContent(
+        /1 group|weighted by|hidden question/i,
+      );
+    }
+    expect(
+      evidence(r, undefined, planStudy(r))
+        .grid.columns.slice(0, 2)
+        .map((c) => c.name),
+    ).toEqual(["Season", "Teams"]);
+    expect(studyStory(r)?.sourceView).toEqual({
+      name: "clubs",
+      label: "View 16 teams",
+    });
+  },
+);
+
+it("keeps a changed basis, selected field or uncertain value out of an equal-team league average", () => {
+  for (const change of [
+    (r: StudyResult) => {
+      r.columns.result.unit = "fraction";
+    },
+    (r: StudyResult) => {
+      r.stages[0].complete = false;
+    },
+    (r: StudyResult) => {
+      r.rows[0].evidence.uncertain_measures = ["result"];
+    },
+    (r: StudyResult) => {
+      r.rows[0].keys.season = "2021-22";
+    },
+    (r: StudyResult) => {
+      r.request.stages[0].rank = { column: "pace", order: "desc", top: 8 };
+    },
+    (r: StudyResult) => {
+      const s = r.request.stages[1];
+      if (s.kind === "summary") s.metrics[0].weight = "games";
+    },
+  ]) {
+    const r = teamMean("pace", 100);
+    change(r);
+    expect(studyStory(r)).toBeUndefined();
+  }
+});
+
+function clubRatings() {
+  const r = teamMean("pace", 98);
+  r.view = "clubs";
+  r.stages.forEach((s) => {
+    s.notes = [];
+  });
+  r.unmatched = {};
+  r.possible_entrants = [];
+  r.group_count = 16;
+  r.rows[0].keys = { season: "2023-24", team: 9 };
+  r.rows[0].labels = { season: "2023-24", team: "BAY" };
+  r.rows[0].context = {
+    games_played: 7,
+    wins: 3,
+    losses: 4,
+    as_of_date: "2024-06-17",
+  };
+  r.rows[0].values = { pace: 97.27 };
+  r.cutoff = "2024-06-17";
+  r.columns = {
+    pace: {
+      label: "Pace",
+      unit: "possessions/48",
+      dimension: "pace",
+      precision: 1,
+    },
+  };
+  r.has_more = true;
+  r.offset = 0;
+  r.page_size = 1;
+  return r;
+}
+it("keeps the team, games and record in view without repeating the common season and date on each row", () => {
+  const r = clubRatings();
+  const { container } = render(
+    <StudyAnswer
+      result={r}
+      onOpen={() => {}}
+      onPage={() => {}}
+      tools={() => null}
+    />,
+  );
+  const rows = container.querySelector("tbody")!;
+  expect(rows).toHaveTextContent("BAY");
+  expect(rows).toHaveTextContent("7 GP · 3–4");
+  expect(rows).not.toHaveTextContent("2024-06-17");
+  expect(rows).toHaveTextContent("97.3");
+  const g = evidence(r, undefined, planStudy(r)).grid;
+  expect(g.columns.map((c) => c.name)).toEqual([
+    "Season · Team",
+    "GP",
+    "W–L",
+    "Pace · possessions/48",
+  ]);
+  expect(g.rows[0]).toContain("3–4");
+  expect(studyStory(r)?.sentence).toContain("per 48 minutes");
+});
+it("keeps the reported rating available with a selected, verified team's own game count", () => {
+  const r = clubRatings();
+  r.has_more = false;
+  r.drill = 0;
+  r.support = {
+    count: 1,
+    links: [],
+    linked_groups: 0,
+    records: [{ stage: r.view, rating: structuredClone(r.rows[0]) }],
+  };
+  const { container } = render(
+    <>
+      <StudyHeadline result={r} wording="hidden question" />
+      <StudyAnswer
+        result={r}
+        onOpen={() => {}}
+        onPage={() => {}}
+        tools={() => null}
+      />
+    </>,
+  );
+  expect(container).toHaveTextContent(/BAY.*97.3.*7 games/);
+  expect(container).toHaveTextContent(
+    "BAY averaged 97.3 possessions per 48 minutes.",
+  );
+  const disclosure = container.querySelector("details")!;
+  expect(disclosure).toHaveTextContent(/Reported rating.*97.27/);
+  expect(container).not.toHaveTextContent("Supporting records · 1");
+  expect(container.textContent).toContain("per\u00a048\u00a0minutes");
+});
+
+it("retains each rating date when the common cutoff does not describe the team", () => {
+  const r = clubRatings();
+  r.rows[0].context.as_of_date = "2024-06-10";
+  const { container } = render(
+    <StudyAnswer
+      result={r}
+      onOpen={() => {}}
+      onPage={() => {}}
+      tools={() => null}
+    />,
+  );
+  expect(container.querySelector("tbody")).toHaveTextContent(
+    "Through 2024-06-10",
+  );
+  expect(container.querySelector("tbody")).toHaveTextContent("Wins 3");
 });

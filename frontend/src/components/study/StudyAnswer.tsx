@@ -15,7 +15,7 @@ import {
   comparisonEvidence,
   studyPrecision,
 } from "../explore/studyPair";
-import { countSeason, nearTen } from "../explore/studyRoster";
+import { countSeason, nearTen, seasonRecords } from "../explore/studyRoster";
 import { featured, studyColumns, studyHeader } from "../explore/studyCard";
 import { shortDate } from "../explore/gameScope";
 import { BoxLink } from "../explore/Games";
@@ -295,12 +295,29 @@ export default function StudyAnswer({
         : "group";
   const attendance = attendanceFor(r);
   const season = compact ? countSeason(r) : undefined;
+  const byTeam = compact && seasonRecords(r);
+  const reported =
+    byTeam &&
+    r.drill != null &&
+    r.rows.length === 1 &&
+    r.support?.count === 1 &&
+    !r.support.links.length &&
+    r.support.records.length === 1 &&
+    r.support.records[0].stage === r.view &&
+    r.support.records[0].rating?.keys.team === r.rows[0].keys.team &&
+    r.support.records[0].rating?.keys.season === r.rows[0].keys.season &&
+    !r.support.records[0].game &&
+    !r.support.records[0].links?.length
+      ? r.support.records[0].rating
+      : undefined;
   const rowName = (row: StudyRow) =>
-    attendance
-      ? "Games"
-      : milestone
-        ? row.labels.player
-        : (season ?? name(row));
+    byTeam
+      ? row.labels.team
+      : attendance
+        ? "Games"
+        : milestone
+          ? row.labels.player
+          : (season ?? name(row));
   const primary = compact ? featured(r)[0] : undefined;
   const comparison = compact ? comparisonEvidence(r) : undefined;
   const precision = compact ? studyPrecision(r) : undefined;
@@ -563,7 +580,11 @@ export default function StudyAnswer({
                         "Rank · "
                       ))}
                     {note.keys
-                      .filter((k) => !milestone || k !== "window")
+                      .filter(
+                        (k) =>
+                          (!milestone || k !== "window") &&
+                          (!byTeam || k !== "season"),
+                      )
                       .map((k) =>
                         compact
                           ? readable(k).replace(/^./, (c) => c.toUpperCase())
@@ -713,9 +734,24 @@ export default function StudyAnswer({
                               : "Membership uncertain"}
                           </small>
                         )}
+                        {byTeam && (
+                          <small>
+                            {row.context.games_played} GP · {row.context.wins}–
+                            {row.context.losses}
+                          </small>
+                        )}
                         {Object.entries(row.context)
                           .filter(
                             ([k]) =>
+                              !(
+                                byTeam &&
+                                [
+                                  "games_played",
+                                  "wins",
+                                  "losses",
+                                  "as_of_date",
+                                ].includes(k)
+                              ) &&
                               !(
                                 milestone &&
                                 (k === "window_start" || k === "window_end")
@@ -804,7 +840,13 @@ export default function StudyAnswer({
               </ul>
             </details>
           )}
-        {r.support && (
+        {reported && (
+          <details className={styles.section}>
+            <summary>Reported rating</summary>
+            <Abbreviated row={reported} />
+          </details>
+        )}
+        {r.support && !reported && (
           <>
             {!compact && r.support.scope && <p>{r.support.scope}</p>}
             {r.support.links.length > 0 && (
