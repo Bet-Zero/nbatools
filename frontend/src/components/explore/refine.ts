@@ -4,6 +4,8 @@ import type {
   StudyFloor,
   Stage,
   GameStage,
+  Clock,
+  PeriodScope,
 } from "../../api/study";
 import { missedGames, updateAttendance } from "../../lib/missedGames";
 import {
@@ -13,8 +15,8 @@ import {
   singleRating,
   playerRatings,
 } from "../../lib/studies";
-import { seasonName } from "../../lib/search";
-import { followFilter } from "./split";
+import { seasonName, windowSample } from "../../lib/search";
+import { followFilter, sampleCount } from "./split";
 import { measureChanges } from "./measureChanges";
 import { attemptField } from "../../lib/statLines";
 
@@ -188,6 +190,61 @@ function paired(q: GameRequest, text: string): GameRequest | undefined {
   };
 }
 
+// "Before the last 10 games" sounds like a request to exclude them.
+// Name the two possible samples without changing either operation.
+function filterChoices(
+  step: Extract<Step, { wl: string } | { venue: string }>,
+  w: Clock,
+  simple: boolean,
+  period?: PeriodScope,
+  team = false,
+) {
+  const noun =
+    "wl" in step
+      ? step.wl === "W"
+        ? "wins"
+        : "losses"
+      : {
+          home: "home games",
+          away: "road games",
+          neutral: "neutral-site games",
+        }[step.venue];
+  const label = noun[0].toUpperCase() + noun.slice(1);
+  const { mode, size } = w;
+  if (
+    !size ||
+    !simple ||
+    (mode !== "first" && mode !== "last") ||
+    (w.clock && w.clock !== "appearance") ||
+    period === "quarters" ||
+    period === "halves"
+  )
+    return [
+      "Filter for " + noun + " first",
+      label + " within the selected games",
+    ];
+  const order = mode === "last" ? "Last " : "First ";
+  const range = windowSample(size, period, team).replace(/^1 /, "");
+  const how =
+    "wl" in step
+      ? "in " + noun
+      : { home: "at home", away: "on the road", neutral: "at a neutral site" }[
+          step.venue
+        ];
+  const sample =
+    period && (period === "OT" || !team)
+      ? range + " " + how
+      : sampleCount(size, noun).replace(/^1 /, "");
+  const within =
+    size === 1
+      ? order +
+        range +
+        ", only if it was " +
+        ("wl" in step ? "a " + (step.wl === "W" ? "win" : "loss") : how)
+      : label + " among the " + mode + " " + range;
+  return [order + sample, within];
+}
+
 export function gameChanges(
   q: GameRequest,
   raw: string,
@@ -266,20 +323,29 @@ export function gameChanges(
   if (next && next.steps.length === q.steps.length + 1 && windows.length) {
     const condition = next.steps.at(-1)!;
     if ("wl" in condition || "venue" in condition) {
+      const titles = windows.map((w) =>
+        filterChoices(
+          condition,
+          { mode: "last", size: w.last },
+          q.steps.length === 1,
+          q.period ?? undefined,
+          q.subject === "team",
+        ),
+      );
       return [
         ...windows.map((window, i) => {
           const steps = q.steps.slice();
           steps.splice(steps.indexOf(window), 0, condition);
           return {
             title:
-              "Before the last " +
-              window.last +
-              " games" +
-              (windows.length > 1 ? " (window " + (i + 1) + ")" : ""),
+              titles[i][0] +
+              (windows.length > 1
+                ? " (before step " + (q.steps.indexOf(window) + 1) + ")"
+                : ""),
             request: { ...q, steps },
           };
         }),
-        { title: "Within the selected games", request: next },
+        { title: titles[0][1], request: next },
       ];
     }
   }
@@ -310,15 +376,27 @@ function resultChanges(stage: GameStage, text: string): Change<GameStage>[] {
     targets.length
       ? changed(items, items.indexOf(targets[0]), filter)
       : [...items, filter!];
+  const choices =
+    stage.window && filter && !targets.length
+      ? filterChoices(
+          filter,
+          stage.window,
+          !steps.length &&
+            !after.length &&
+            (!stage.basis || stage.basis === "game"),
+          stage.period,
+          stage.subject === "team",
+        )
+      : undefined;
   const change: Change<GameStage>[] = [];
   if (!targets.length || steps.includes(targets[0]))
     change.push({
-      title: stage.window ? "Before the window" : text,
+      title: choices?.[0] ?? (stage.window ? "Before selecting games" : text),
       request: { ...stage, steps: replace(steps) },
     });
   if (stage.window && (!targets.length || after.includes(targets[0])))
     change.push({
-      title: "Within the selected window",
+      title: choices?.[1] ?? "Within the selected games",
       request: { ...stage, window: { ...stage.window, after: replace(after) } },
     });
   return change;
@@ -418,7 +496,10 @@ export function studyChanges(
       explicit?.[2] ?? text,
       dimensions.get(stage.name)?.keys ?? [],
     ).map(({ title, request }) => ({
-      title: "Step " + (i + 1) + " · " + readable(stage.name) + " · " + title,
+      title:
+        q.stages.length === 1 && stage.kind === "games" && stage.window
+          ? title
+          : "Step " + (i + 1) + " · " + readable(stage.name) + " · " + title,
       request: { ...q, stages: changed(q.stages, i, request) },
     }));
   });

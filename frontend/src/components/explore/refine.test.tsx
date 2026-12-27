@@ -207,3 +207,56 @@ it("only offers executable changes, including after wins, repeated prompts or a 
     ),
   ).not.toContain("In wins");
 });
+
+it("names both possible samples without suggesting dates before the last games", () => {
+  const q: GameRequest = {
+    ...newRequest(),
+    season: "2025-26",
+    rank: null,
+    player_ids: [9],
+    steps: [{ last: 10 }],
+  };
+  expect(gameChanges(q, "in wins").map((c) => c.title)).toEqual([
+    "Last 10 wins",
+    "Wins among the last 10 games",
+  ]);
+  const [first, inTen] = gameChanges(q, "on the road");
+  expect([first.title, inTen.title]).toEqual([
+    "Last 10 road games",
+    "Road games among the last 10 games",
+  ]);
+  expect(first.request.steps).toEqual([{ venue: "away" }, { last: 10 }]);
+  expect(inTen.request.steps).toEqual([{ last: 10 }, { venue: "away" }]);
+  const period = gameChanges({ ...q, period: "Q4" }, "in losses");
+  expect(period[1].title).toMatch(/losses among the last 10 Q4 appearances/i);
+  const one = gameChanges({ ...q, steps: [{ last: 1 }] }, "in losses");
+  expect(one[0].title).toBe("Last loss");
+  expect(one[1].title).toMatch(/last game/i);
+});
+
+it("describes the same choice for opening games while preserving steps on linked studies", () => {
+  const query: StudyRequest = {
+    version: "2",
+    stages: [sample("opening", { window: { mode: "first", size: 7 } })],
+  };
+  const pair = studyChanges(query, "home games");
+  expect(pair.map((c) => c.title)).toEqual([
+    "First 7 home games",
+    "Home games among the first 7 games",
+  ]);
+  expect(pair[0].request.stages[0]).toMatchObject({
+    steps: [{ venue: "home" }],
+  });
+  expect(pair[1].request.stages[0]).toMatchObject({
+    window: { after: [{ venue: "home" }] },
+  });
+  const rolling = studyChanges(
+    {
+      version: "2",
+      stages: [sample("stretches", { window: { mode: "rolling", size: 7 } })],
+    },
+    "in wins",
+  );
+  expect(rolling[0].title).toMatch(/filter.*wins.*first/i);
+  expect(rolling[1].title).toMatch(/wins.*within/i);
+});
