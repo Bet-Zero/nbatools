@@ -4,8 +4,18 @@ import type { GameLogs } from "./useGameLogs";
 import { useState } from "react";
 import type { Game, Metric } from "../../api/search";
 import { plural } from "../../lib/resultDisplay";
-import { seasonSpan, metricLabel } from "../../lib/search";
-import { gameValue, gameLabel, logMetric, type SampleRow } from "./logs";
+import { describeScope, metricLabel, opposingPair } from "../../lib/search";
+import { cardText } from "./cardText";
+import { gameScope, sampleParts } from "./gameScope";
+import { singleSample } from "./singleSample";
+import { attemptField } from "../../lib/statLines";
+import {
+  gameCell,
+  gameValue,
+  gameLabel,
+  logMetric,
+  type SampleRow,
+} from "./logs";
 import {
   display,
   isFraction,
@@ -23,6 +33,57 @@ import {
   statColumn,
 } from "./boardColumns";
 import { GameLog } from "./Games";
+
+// Each bar already names its sample and game count. Two players can
+// play in the same game, so their appearances are never a shared GP.
+function chartScope({ result }: SampleRow, plan?: SplitPlan) {
+  if (plan)
+    return {
+      context: [plan.competition, plan.constraints].filter(Boolean).join(" · "),
+    };
+  const { game_ids, ...q } = result.request;
+  // Win and venue belong next to the count unless a window makes order
+  // significant. Preserve the ordered description for any complex sample.
+  const window =
+    singleSample(result) &&
+    q.steps.some((s) => "last" in s) &&
+    gameScope(result);
+  const simple = !q.period && sampleParts(q.steps, result);
+  const scope = describeScope(
+    window
+      ? { ...q, steps: [], opponent_ids: undefined, team_ids: undefined }
+      : simple
+        ? { ...q, steps: [] }
+        : q,
+    result.identities,
+    true,
+    false,
+    "game",
+  ).replace(/\b(\d{4})-(\d\d)\b(?!-)/g, "$1–$2");
+  const recent =
+    window && window.limit
+      ? [
+          window.leadIn?.replace(/, $/, "") ||
+            (!window.filtered &&
+              result.rows[0].sample.performances < window.limit &&
+              "Up to " + plural(window.limit, "qualifying game")),
+          window.games.replace(/^(his|their) last /, "Last "),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : undefined;
+  return {
+    recent,
+    context: [
+      q.end_season && q.end_season !== q.season && "NBA coverage",
+      scope,
+      simple && simple.suffix,
+      game_ids?.length && plural(game_ids.length, "selected game"),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  };
+}
 
 export default function Chart({
   rows,
@@ -123,6 +184,8 @@ export default function Chart({
     const v = gameValue(g, key);
     return typeof v === "number" && Number.isFinite(v) ? v : null;
   });
+  const point = (i: number) =>
+    rolling ? display(series[i], metric) : gameCell(games[i], metric);
   const values = series.filter((v): v is number => typeof v === "number");
   const rate = isFraction(metric);
   const summary = (x: SampleRow) =>
@@ -164,26 +227,52 @@ export default function Chart({
           .replace(/^</, "less than ")
           .replace(/ pp$/, " percentage points")
       : "";
-  const stat = metricLabel(metric as Metric) || gameLabel(metric);
+  const field = metricLabel(metric as Metric) || gameLabel(metric);
+  const stat =
+    q.subject === "team"
+      ? "Team " +
+        field.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase())
+      : field;
   const label =
-    view === "Compare"
-      ? rows.length === 1
-        ? rows[0].label
-        : "Split comparison"
-      : stat + (view === "Trend" ? " by game" : " distribution");
-  const count = rows.reduce((n, x) => n + x.row.sample.performances, 0);
+    view !== "Compare"
+      ? stat + (view === "Trend" ? " by game" : " distribution")
+      : plan
+        ? plan.player || "Split comparison"
+        : single
+          ? item.label
+          : q.subject === "team"
+            ? "Team comparison"
+            : "Player comparison";
   const outcome = splitOutcome(item.result.request);
+  const scope = chartScope(item, plan);
+  const headToHead =
+    rows.length === 2 && q.steps.some((step) => opposingPair(q, step));
   const context = [
-    item.row.player_name || item.row.team_name,
-    seasonSpan(item.result.request).replace("-", "–") +
-      " " +
-      item.result.request.season_type.toLowerCase(),
-    view === "Compare"
-      ? sampleCount(count, outcome)
-      : outcome !== "games" && outcome,
+    view !== "Compare" &&
+      (plan
+        ? plan.player
+        : headToHead
+          ? rows.map((r) => r.label).join(" vs ")
+          : single && item.label),
+    scope.context,
   ]
     .filter(Boolean)
     .join(" · ");
+  const attempts = attemptField(metric);
+  const empty =
+    !rolling && attempts
+      ? games.filter((g, i) => series[i] == null && g.stats?.[attempts] === 0)
+          .length
+      : 0;
+  const missing = games.length - values.length - empty;
+  const details = rolling
+    ? [plural(values.length, "complete window")]
+    : [
+        empty && plural(empty, "game") + " with no attempts",
+        missing && plural(missing, "game") + " without a recorded value",
+      ];
+  const selected = selection?.games.at(-1);
+  const pickerLabel = rolling ? "Window ending" : "Inspect game";
   function inspect(index: number) {
     const value = series[index];
     if (typeof value !== "number") return pick(undefined);
@@ -195,7 +284,7 @@ export default function Chart({
         from +
         games[index].game_date +
         " · " +
-        display(value, metric) +
+        point(index) +
         " " +
         gameLabel(metric),
     });
@@ -234,7 +323,7 @@ export default function Chart({
           ))}
         </select>
       </div>
-      <small>{context}</small>
+      <small>{cardText(context)}</small>
       {view === "Compare" ? (
         <>
           {delta != null && (
@@ -269,9 +358,12 @@ export default function Chart({
                   onClick={() => reveal?.(x)}
                 >
                   <div className="spread">
-                    {sampleLabel(x)}
+                    {!single && <span>{sampleLabel(x)}</span>}
                     <small>
-                      {sampleCount(x.row.sample.performances, outcome)}
+                      {cardText(
+                        scope.recent ??
+                          sampleCount(x.row.sample.performances, outcome),
+                      )}
                     </small>
                     <b>
                       {column?.title === "W–L" && value != null
@@ -307,7 +399,7 @@ export default function Chart({
             </div>
           </div>
           <div className="spread chartFoot">
-            <small>Choose a bar to see games.</small>
+            {reveal && <small>Choose a bar to see games.</small>}
             {keys.length > 0 && (
               <button type="button" onClick={() => switchView("Trend")}>
                 See trend <Icon name="submit" size={15} />
@@ -347,14 +439,14 @@ export default function Chart({
           ) : (
             <>
               <small>
-                {sampleCount(games.length, outcome)}
-                {rolling
-                  ? " · " + plural(values.length, "complete window")
-                  : games.length !== values.length
-                    ? " · " +
-                      plural(games.length - values.length, "game") +
-                      " without a recorded value"
-                    : ""}
+                {cardText(
+                  [
+                    scope.recent ?? sampleCount(games.length, outcome),
+                    ...details,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                )}
               </small>
               {view === "Trend" ? (
                 <>
@@ -362,7 +454,7 @@ export default function Chart({
                     {average(item, metric) != null && (
                       <small>
                         — {display(average(item, metric), metric)}{" "}
-                        {labels[metric]} overall
+                        {labels[metric]} in this sample
                       </small>
                     )}
                     {canRoll && (
@@ -395,14 +487,23 @@ export default function Chart({
                     series={series}
                     games={games}
                     metric={metric}
-                    selected={selection?.games.at(-1)}
+                    selected={selected}
                     inspect={inspect}
+                    point={point}
                     mean={average(item, metric)}
                   />
                   <label className="pointPicker">
-                    {rolling ? "Window ending" : "Inspect game"}
+                    <span>
+                      {pickerLabel}
+                      {selected && !rolling && (
+                        <strong>
+                          {gameCell(selected, metric)} {gameLabel(metric)}
+                        </strong>
+                      )}
+                    </span>
                     <select
-                      value={selection?.games.at(-1)?.game_id ?? ""}
+                      aria-label={pickerLabel}
+                      value={selected?.game_id ?? ""}
                       onChange={(e) =>
                         inspect(
                           games.findIndex((g) => g.game_id === e.target.value),
@@ -416,8 +517,9 @@ export default function Chart({
                           value={g.game_id}
                           disabled={typeof series[i] !== "number"}
                         >
-                          {g.game_date} · {display(series[i], metric)}{" "}
-                          {gameLabel(metric)}
+                          {g.game_date}
+                          {g.game_id !== selected?.game_id &&
+                            " · " + point(i) + " " + gameLabel(metric)}
                         </option>
                       ))}
                     </select>
@@ -434,12 +536,22 @@ export default function Chart({
               )}
               {selection && (
                 <>
-                  <p aria-live="polite">{selection.label}</p>
+                  <p
+                    aria-live="polite"
+                    className={
+                      view === "Trend" && !rolling
+                        ? "pointAnnouncement"
+                        : undefined
+                    }
+                  >
+                    {selection.label}
+                  </p>
                   <GameLog
                     columns={source.columns}
                     key={selection.games[0].game_id}
                     games={selection.games}
                     metric={metric}
+                    plotted
                     result={item.result}
                     hide={() => pick(undefined)}
                   />

@@ -99,6 +99,7 @@ export function logColumns(
   metric: string,
   columns?: string[],
   sort?: string,
+  plotted = false,
 ) {
   const people = result ? playerConditions(result) : new Map<string, Credit>();
   const own = result
@@ -122,7 +123,10 @@ export function logColumns(
   const names = [
     ...new Set([primary, ...[...people.values()].map((p) => p.name)]),
   ];
+  // A trend point represents the subject's plotted number, even if
+  // the original record is qualified by a teammate's box score.
   const outcome =
+    !plotted &&
     result &&
     (result.request.calculation === "record" ||
       result.request.metric === "win_pct" ||

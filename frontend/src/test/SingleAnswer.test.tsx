@@ -1107,3 +1107,126 @@ it("labels neutral games explicitly and excludes them from a road filter without
   );
   expect(sent).toHaveLength(2);
 });
+
+it.each([
+  {
+    steps: [{ wl: "W" as const }, { stat: "ast" as const, min_value: 5 }],
+    match: /5\+ AST|at least 5 assists|Assists ≥ 5/,
+  },
+  {
+    steps: [{ last: 8 }, { wl: "W" as const }],
+    match: /last 8 games.*wins|wins.*among.*last 8 games|up to 8 games.*wins/i,
+  },
+  {
+    steps: [{ wl: "W" as const }, { last: 6 }],
+    match: /last 6 wins|wins → Last 6 games/i,
+  },
+])(
+  "keeps the qualifying conditions and window order in every chart view ($steps)",
+  async ({ steps, match }) => {
+    const r = answer("average");
+    r.request.steps = steps;
+    const { ui, sent } = open(r);
+    await screen.findByText("5 of 6 games");
+    fireEvent.click(screen.getByRole("button", { name: "Show chart" }));
+    const chart = ui.container.querySelector(".chart") as HTMLElement;
+    for (const tab of ["Trend", "Summary", "Distribution"]) {
+      fireEvent.click(within(chart).getByText(tab));
+      expect(chart).toHaveTextContent(match);
+      expect(chart.textContent?.match(/Sam Wing/g)).toHaveLength(1);
+      expect(chart).not.toHaveTextContent(/PPG overall/);
+    }
+    expect(sent).toHaveLength(2);
+  },
+);
+
+it("describes the same recent games once when switching between the chart and summary", async () => {
+  const { ui, sent } = open(answer("average"));
+  await screen.findByText("5 of 6 games");
+  fireEvent.click(screen.getByRole("button", { name: "Show chart" }));
+  const chart = ui.container.querySelector(".chart") as HTMLElement;
+  for (const tab of ["Trend", "Summary"]) {
+    fireEvent.click(within(chart).getByText(tab));
+    expect(chart).toHaveTextContent(/Last 6 games/i);
+    expect(chart.textContent?.match(/6\s+games/g)).toHaveLength(1);
+  }
+  expect(sent).toHaveLength(2);
+});
+
+it("names a short opponent window and keeps the actual number of games", async () => {
+  const r = answer("average");
+  r.request.steps = [{ ids: [2], side: "opponent" }, { last: 9 }];
+  r.identities = {
+    teams: [{ id: 2, name: "Boston Celtics", abbr: "BOS" }],
+    players: [],
+  };
+  const { ui } = open(r);
+  await screen.findByText("5 of 6 games");
+  fireEvent.click(screen.getByRole("button", { name: "Show chart" }));
+  const chart = ui.container.querySelector(".chart")!;
+  expect(chart).toHaveTextContent(/up to 9/i);
+  expect(chart).toHaveTextContent(/6 games against (?:the )?Boston Celtics/);
+});
+
+it("features the plotted club stat instead of a named player's qualifying credit in a team record", async () => {
+  const { r, sample } = sharedSample();
+  r.request = {
+    ...r.request,
+    subject: "team",
+    group_by: "team",
+    team_ids: [1],
+    player_ids: undefined,
+    calculation: "record",
+    metric: "pts",
+  };
+  const record = r.rows[0];
+  Object.assign(record, {
+    player_id: null,
+    player_name: null,
+    team_id: 1,
+    team_name: "North Stars",
+    value: 1,
+  });
+  record.line = { pts: 115, ast: 25, reb: 40 };
+  record.sample = {
+    ...record.sample,
+    teams: 1,
+    team_games: 6,
+    totals: { pts: 690, ast: 150, reb: 240 },
+  };
+  r.matched = r.qualified = record.sample;
+  r.unit = "W–L";
+  const { ui, sent } = open(
+    r,
+    undefined,
+    sample.map((g) => ({
+      ...g,
+      player_id: null,
+      player_name: null,
+      pts: 115,
+      ast: 25,
+      reb: 40,
+      stats: { ...g.stats, pts: 115, ast: 25, reb: 40 },
+    })),
+  );
+  await screen.findByText("5 of 6 games");
+  expect(
+    ui.container.querySelector(".singleLog th.featured"),
+  ).toHaveTextContent(/Guard.*AST/);
+  fireEvent.click(screen.getByRole("button", { name: "Show chart" }));
+  const el = ui.container.querySelector(".chart") as HTMLElement;
+  const chart = within(el);
+  fireEvent.click(chart.getByText("Trend"));
+  expect(chart.getByRole("heading")).toHaveTextContent("Team points by game");
+  fireEvent.change(chart.getByLabelText("Chart measure"), {
+    target: { value: "ast" },
+  });
+  fireEvent.change(chart.getByLabelText("Inspect game"), {
+    target: { value: games[0].game_id },
+  });
+  expect(el.querySelector("th.featured")).toHaveTextContent(/ATL.*AST/);
+  expect(el.querySelector("td.featured")).toHaveTextContent("25");
+  expect(el.querySelector("thead")).toHaveTextContent(/Guard.*AST/);
+  expect(el.querySelector("tbody")).toHaveTextContent("6");
+  expect(sent).toHaveLength(2);
+});

@@ -26,6 +26,7 @@
   border-radius: 10px;
 }
 .explore .chart {
+  container: chart / inline-size;
   padding: 14px;
   margin: 8px 0;
   border-radius: 18px;
@@ -263,6 +264,7 @@
   font-size: 0.75rem;
 }
 .buckets button i {
+  height: calc(130px * var(--portion));
   background: var(--ink);
   display: block;
   border-radius: 5px 5px 0 0;
@@ -289,5 +291,138 @@
   }
   .chart .chartFoot button {
     font-size: 0.75rem;
+  }
+}
+
+.chart .chartDates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.chart .chartDates small + small {
+  text-align: right;
+}
+.chart .chartDates small:only-child {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+@container chart (max-width: 15.75rem) {
+  .chart > .spread:nth-child(2),
+  .chart .pointPicker,
+  .chart .chartSample {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .explore .chart :is(.chartSample, .pointPicker, .spread:nth-child(2)) select {
+    width: 100%;
+    max-width: 100%;
+  }
+  .chart .compareBars button .spread:has(> span) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0 6px;
+  }
+  .compareBars .spread > span {
+    grid-column: 1 / -1;
+  }
+}
+@container chart (max-width: 14rem) {
+  .chart > .spread:first-child {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .chart > .spread:first-child button:last-child {
+    grid-column: 1 / -1;
+  }
+  .chart .chartDates small {
+    text-wrap: balance;
+  }
+}
+
+/* The date picker already shows a single selected point. Keep its
+   announcement for keyboard users who activate a point on the line. */
+.chart .pointAnnouncement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+/* Preserve the data range on a phone. A sideways overflow can hide the
+   tallest bar, especially with percentage intervals or larger text. */
+@container chart (max-width: 32rem) {
+  .chart .buckets {
+    display: grid;
+    background: none;
+    overflow: visible;
+    gap: 0;
+  }
+  .explore .buckets button {
+    display: grid;
+    grid-template-columns: 6.3rem minmax(0, 1fr) 2.2rem;
+    min-width: 0;
+    align-items: center;
+    justify-items: start;
+    height: auto;
+    min-height: 44px;
+    border-top: 1px solid var(--line);
+    font-weight: 500;
+  }
+  .explore .buckets button small {
+    grid-area: 1/1;
+    font-size: 0.75rem;
+  }
+  .buckets button i {
+    grid-area: 1/2;
+    height: 15px;
+    border-radius: 0 5px 5px 0;
+    width: calc(100% * var(--portion));
+  }
+  .buckets button strong {
+    grid-area: 1/3;
+    justify-self: end;
+    font-size: 0.9375rem;
+  }
+}
+@container chart (max-width: 12rem) {
+  .explore .buckets button {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 6px;
+  }
+  .buckets button i {
+    grid-area: 2/1/3/3;
+    height: 9px;
+  }
+  .buckets button strong {
+    grid-area: 1/2;
+  }
+}
+
+.chart .pointPicker > span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+}
+.chart .pointPicker strong {
+  color: var(--ink);
+  white-space: nowrap;
+}
+.chart .pointPicker:has(strong) {
+  margin-bottom: 9px;
+}
+@container chart (max-width: 22rem) {
+  .chart .pointPicker:has(strong) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .explore .chart .pointPicker:has(strong) select {
+    width: 100%;
+    max-width: 100%;
+  }
+  .chart .log {
+    margin-inline: -8px;
   }
 }

@@ -2,6 +2,7 @@ import type { Game } from "../../api/search";
 import { plural } from "../../lib/resultDisplay";
 import { display, isFraction } from "./split";
 import { gameLabel } from "./logs";
+import { shortDate } from "./gameScope";
 
 export function TrendLine({
   series,
@@ -9,6 +10,7 @@ export function TrendLine({
   metric,
   selected,
   inspect,
+  point,
   mean,
 }: {
   series: (number | null | undefined)[];
@@ -16,6 +18,7 @@ export function TrendLine({
   metric: string;
   selected?: Game;
   inspect: (i: number) => void;
+  point: (i: number) => string;
   mean?: number | null;
 }) {
   const rate = isFraction(metric);
@@ -100,14 +103,14 @@ export function TrendLine({
                   " · " +
                   (v == null
                     ? "Unavailable"
-                    : display(v, metric) + " " + gameLabel(metric))
+                    : point(i) + " " + gameLabel(metric))
                 }
                 aria-label={
                   g.game_date +
                   " " +
                   metric +
                   " " +
-                  (v == null ? "unavailable" : rate ? display(v, metric) : v)
+                  (v == null ? "unavailable" : point(i))
                 }
                 disabled={v == null}
                 onClick={() => inspect(i)}
@@ -119,8 +122,10 @@ export function TrendLine({
         </div>
       </div>
       <div className="spread chartDates">
-        <small>{games[0]?.game_date}</small>
-        <small>{games.at(-1)?.game_date}</small>
+        <small>{shortDate(games[0].game_date)}</small>
+        {games.length > 1 && (
+          <small>{shortDate(games.at(-1)!.game_date)}</small>
+        )}
       </div>
     </>
   );
@@ -152,11 +157,17 @@ export function Histogram({
           (width * 6),
       ),
     );
+  // Perfect shooting belongs in the last inclusive bin. Efficiency
+  // measures such as eFG% may legitimately exceed 100%.
+  const bounded =
+    ["fg_pct", "fg3_pct", "ft_pct"].includes(metric) &&
+    values.every((v) => v >= 0 && v <= 1);
   const counts = new Map<number, Game[]>();
   games.forEach((g, i) => {
     const v = series[i];
     if (v == null) return;
-    const edge = Math.floor(scaled(v) / step) * step;
+    const edge =
+      bounded && v === 1 ? 100 - step : Math.floor(scaled(v) / step) * step;
     const group = counts.get(edge) ?? [];
     group.push(g);
     counts.set(edge, group);
@@ -172,7 +183,8 @@ export function Histogram({
         const lo = min + step * i,
           hi = lo + step;
         const group = counts.get(lo) ?? [];
-        const band = tick(lo) + " to under " + tick(hi);
+        const closed = bounded && hi === 100;
+        const band = tick(lo) + (closed ? " to " : " to under ") + tick(hi);
         const total = plural(group.length, "game");
         return (
           <button
@@ -191,10 +203,14 @@ export function Histogram({
             }
           >
             <strong>{group.length}</strong>
-            <i style={{ height: (130 * group.length) / peak + "px" }} />
+            <i
+              style={
+                { "--portion": group.length / peak } as React.CSSProperties
+              }
+            />
             <small>
               {tick(lo)}
-              {integer ? "–" : "–<"}
+              {integer || closed ? "–" : "–<"}
               {tick(integer ? hi - 1 : hi)}
             </small>
           </button>

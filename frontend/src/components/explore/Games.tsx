@@ -330,6 +330,7 @@ export function Box({
 
 export function GameLog({
   matching,
+  plotted,
   columns,
   games,
   metric,
@@ -345,6 +346,7 @@ export function GameLog({
 }: {
   games: Game[];
   matching?: Set<Game>;
+  plotted?: boolean;
   metric: string;
   columns?: string[];
   result: GameOrigin;
@@ -388,8 +390,9 @@ export function GameLog({
         metric,
         columns,
         sort,
+        plotted,
       ),
-    [result, games, metric, columns, sort],
+    [result, games, metric, columns, sort, plotted],
   );
   const full = grid.keys;
   const compact =
