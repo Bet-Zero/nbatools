@@ -290,7 +290,9 @@ function Difference({ plan, classic }: { plan: SplitPlan; classic: boolean }) {
   return (
     <>
       <h4 className="direction">
-        {(gap?.rate || !gap || !gap.delta) && c.title + " · "}
+        {(gap?.rate || !gap || !gap.delta) && (
+          <span className="diffMeasure">{c.title} difference</span>
+        )}
         <span>
           {first === "with" ? "With" : "Without"} {classic ? plan.last : name}
         </span>{" "}

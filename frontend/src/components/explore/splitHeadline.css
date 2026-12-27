@@ -342,6 +342,9 @@
   line-height: 1.35;
   text-wrap: pretty;
 }
+.splitCard .direction .diffMeasure {
+  display: block;
+}
 .splitCard .direction {
   line-height: 1.4;
   text-wrap: balance;
