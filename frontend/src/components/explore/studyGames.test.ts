@@ -255,3 +255,43 @@ it("rejects a different game at the endpoint of a running total, even on the sam
     ),
   ).rejects.toThrow(/changed/);
 });
+
+it("reuses just the complete opposing game log with checked player, ordering and dates", () => {
+  const records = [appearance(1), appearance(2)];
+  const r: StudyResult = {
+    ...parent,
+    request: {
+      version: "2",
+      stages: [
+        { ...stage, by: ["player"], opposed: true, player_ids: [29, 31] },
+      ],
+    },
+    group_count: 2,
+    drill: 1,
+    support: { count: 2, records, linked_groups: 0, links: [] },
+  };
+  const story = {
+    identity: r.rows[0],
+    heading: "Head to head",
+    unit: "",
+    sentence: "",
+  };
+  expect(studyLog(r, story)?.initial).toEqual(records);
+  expect(studyLog({ ...r, has_more: true }, story)).toBeUndefined();
+  expect(studyLog({ ...r, complete: false }, story)).toBeUndefined();
+  expect(studyLog({ ...r, group_count: 1 }, story)).toBeUndefined();
+  for (const invalid of [
+    records.toReversed(),
+    [records[0], records[0]],
+    [records[0]],
+    [records[0], { ...records[1], stage: "other" }],
+    [
+      records[0],
+      { ...records[1], game: { ...records[1].game, player_id: 31 } },
+    ],
+  ]) {
+    expect(
+      studyLog({ ...r, support: { ...r.support!, records: invalid } }, story),
+    ).toBeUndefined();
+  }
+});

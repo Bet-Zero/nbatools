@@ -502,8 +502,8 @@ export function emptyPlayerRank(r: StudyResult) {
     return { source: stage, player: stage.rank.focus_id };
 }
 
-// An edited floor can leave no row to label. Carry only the matching
-// player's name across that edit, never a value, rank or sample.
+// A floor edit can leave no row to label. A meeting drill only returns
+// one player. Keep a matching name, never a value, rank or sample.
 export function previousFocus(
   next: SearchResult,
   previous: SearchResult,
@@ -515,7 +515,7 @@ export function previousFocus(
     next.generation !== previous.generation
   )
     return;
-  const player = emptyPlayerRank(next)?.player;
+  const player = emptyPlayerRank(next)?.player ?? meetingOpponent(next);
   if (!player) return;
   const source =
     previous.rows.find((row) => row.keys.player === player) ?? label;
@@ -527,8 +527,26 @@ export function previousFocus(
   return { keys: { player }, labels: { player: source.labels.player } };
 }
 
+function meetingOpponent(r: StudyResult) {
+  const [stage] = r.request.stages;
+  if (
+    r.request.stages.length !== 1 ||
+    stage?.kind !== "games" ||
+    !stage.opposed ||
+    r.drill == null ||
+    r.rows.length !== 1 ||
+    stage.player_ids?.length !== 2
+  )
+    return;
+  const player = r.rows[0].keys.player;
+  if (typeof player === "number" && stage.player_ids.includes(player))
+    return stage.player_ids.find((id) => id !== player);
+}
 export function studyIdentities(r: StudyResult, label?: Identity): Identity[] {
-  return label && !r.rows.length ? [label] : r.rows;
+  if (label && !r.rows.length) return [label];
+  return label?.keys.player != null && label.keys.player === meetingOpponent(r)
+    ? [...r.rows, label]
+    : r.rows;
 }
 
 export function studyTitle(

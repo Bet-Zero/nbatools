@@ -135,13 +135,25 @@ export default function Research({
   const emptyRank =
     study && !english && !focusIdentity ? emptyPlayerRank(r) : undefined;
   const lookup = study ? (emptyRank ?? missedGames(r.request)) : undefined;
-  const { names } = useIdentities(lookup?.source, !!lookup, r.generation);
+  // Empty studies have no rows from which to read the requested names.
+  const first = study ? r.request.stages[0] : undefined;
+  const absentPair =
+    first?.kind === "games" && first.opposed && !r.rows.length
+      ? first
+      : undefined;
+  const directory = lookup?.source ?? absentPair;
+  const { names } = useIdentities(directory, !!directory, r.generation);
   const playerName = names?.players.find((p) => p.id === lookup?.player)?.name;
   const label =
     emptyRank && playerName
       ? { keys: { player: emptyRank.player }, labels: { player: playerName } }
       : focusIdentity;
-  const overview = study ? studyIdentities(r, label) : undefined;
+  const overview =
+    absentPair?.player_ids
+      ?.map((id) => names?.players.find((p) => p.id === id))
+      .flatMap((p) =>
+        p ? [{ keys: { player: p.id }, labels: { player: p.name } }] : [],
+      ) ?? (study ? studyIdentities(r, label) : undefined);
   const plan = "view" in answer ? planStudy(answer, overview) : undefined;
   const games = "view" in answer ? studyLog(answer, plan?.story) : undefined;
   const confirmed = "view" in answer ? undefined : observedSample(answer);
@@ -163,7 +175,9 @@ export default function Research({
   const evidence = useLogPages(
     study ? result : result.rows,
     readAppearances,
-    games,
+    games?.initial ? undefined : games,
+    undefined,
+    games?.initial ? { [games.label]: { games: games.initial } } : undefined,
   );
   const club = games
     ? studyClub(evidence.logs[games.label]?.games)
@@ -633,25 +647,27 @@ export default function Research({
               />
             </div>
           )}
-          {study && (!games || showStats) && (
-            <div className="explore studyHeading" style={colors}>
-              <h3>{plan?.story?.tableTitle ?? studyEvidenceTitle(r)}</h3>
-              {table.headerTools}
-              {r.stages.length > 1 && (
-                <button
-                  type="button"
-                  aria-label="Research steps"
-                  aria-expanded={panel === "steps"}
-                  onClick={() => show("steps")}
-                >
-                  <span className="stepPrefix">Research </span>steps{" "}
-                  <span aria-hidden="true">
-                    {panel === "steps" ? "−" : "+"}
-                  </span>
-                </button>
-              )}
-            </div>
-          )}
+          {study &&
+            (!games || showStats) &&
+            (r.group_count > 0 || r.stages.length > 1 || !plan?.story) && (
+              <div className="explore studyHeading" style={colors}>
+                <h3>{plan?.story?.tableTitle ?? studyEvidenceTitle(r)}</h3>
+                {table.headerTools}
+                {r.stages.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label="Research steps"
+                    aria-expanded={panel === "steps"}
+                    onClick={() => show("steps")}
+                  >
+                    <span className="stepPrefix">Research </span>steps{" "}
+                    <span aria-hidden="true">
+                      {panel === "steps" ? "−" : "+"}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
           {study && panel === "steps" && (
             <div className="explore">
               <nav className="stepList" aria-label="Inspect analysis steps">

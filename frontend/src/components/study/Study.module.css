@@ -568,13 +568,24 @@
     min-width: 2.65rem;
   }
 }
+@media (max-width: 360px) {
+  .compact .scroll table[data-comparison] :is(th, td):not(:first-child) {
+    padding-inline: 2px;
+  }
+}
+.compact .scroll .link:not(:has(.drill)) {
+  position: relative;
+  max-width: 100%;
+  padding-right: 0.9em;
+  text-align: left;
+}
 .compact .scroll .link:not(:has(.drill))::after {
   content: "";
-  display: inline-block;
+  position: absolute;
+  right: 0.2em;
+  top: calc(50% - 0.18em);
   width: 0.36em;
   height: 0.36em;
-  margin-left: 0.45em;
-  vertical-align: 0.12em;
   border-right: 1px solid var(--accent);
   border-top: 1px solid var(--accent);
   transform: rotate(45deg);

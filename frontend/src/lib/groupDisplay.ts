@@ -201,8 +201,27 @@ export function orderedGroups(
   data: SearchResult,
   sort?: GroupSort,
 ): SearchResult {
-  if ("view" in data || !canBrowseGroups(data) || !isComplete(data))
+  if (!canBrowseGroups(data) || !isComplete(data)) return data;
+  if ("view" in data) {
+    const [s] = data.request.stages;
+    const ids = s?.kind === "games" && s.opposed ? s.player_ids : undefined;
+    if (
+      ids?.length === 2 &&
+      ids[0] !== ids[1] &&
+      s.kind === "games" &&
+      !s.rank &&
+      s.by?.join() === "player" &&
+      data.request.stages.length === 1 &&
+      !data.order_by &&
+      !data.support &&
+      data.drill == null &&
+      data.rows.length === 2 &&
+      data.rows[0].keys.player === ids[1] &&
+      data.rows[1].keys.player === ids[0]
+    )
+      return { ...data, rows: data.rows.toReversed() };
     return data;
+  }
   const time = chronology(data);
   if (!sort) {
     if (

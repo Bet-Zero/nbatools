@@ -511,7 +511,12 @@ export default function StudyAnswer({
             label="Grouped values"
           >
             <table
-              data-comparison={(compact && !!comparisonBasis(r)) || undefined}
+              data-comparison={
+                (compact &&
+                  (!!comparisonBasis(r) ||
+                    (current.kind === "games" && current.opposed))) ||
+                undefined
+              }
             >
               <thead>
                 <tr>

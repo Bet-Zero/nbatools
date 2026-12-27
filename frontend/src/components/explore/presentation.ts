@@ -695,7 +695,8 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
     stage.kind === "games" &&
     r.columns[rank?.column ?? ""] &&
     linkedPeriod(r, stage);
-  const story = studyStory(r) ?? studyFinding(r, stage, leaders, unsafe);
+  const story =
+    studyStory(r) ?? studyFinding(r, stage, leaders, unsafe, overview);
   const step =
     story?.tableTitle ??
     (share
@@ -746,8 +747,14 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
     standalone: story?.sides
       ? [
           story.heading,
-          ...story.sides.map(
-            (s) => s.label + " · " + s.count + " · " + s.value + " " + s.unit,
+          ...story.sides.map((s) =>
+            [
+              s.label,
+              s.count,
+              ...(s.line ?? [s]).map((x) => x.value + " " + x.unit),
+            ]
+              .filter(Boolean)
+              .join(" · "),
           ),
           timeframe,
           story.sentence,

@@ -80,10 +80,24 @@ export default function useGroupTable(
     (focus ?? row)?.scrollIntoView?.({ block: "center", inline: "nearest" });
   });
   const offset = at != null ? Math.floor(at / size) * size : start;
-  const current = useMemo(
-    () => (full ? groupPage(sorted, offset, size) : result),
-    [sorted, full, offset, size, result],
-  );
+  const current = useMemo(() => {
+    if (!full) return result;
+    // Meeting order follows the question. Preserve both source locators
+    // on the displayed page without adding presentation state to exports.
+    if ("view" in data && "view" in sorted && sorted !== data)
+      return groupPage(
+        {
+          ...sorted,
+          rows: sorted.rows.map((row) => ({
+            ...row,
+            drill_index: row.drill_index ?? data.rows.indexOf(row),
+          })),
+        },
+        offset,
+        size,
+      );
+    return groupPage(sorted, offset, size);
+  }, [data, sorted, full, offset, size, result]);
   const total = countData(data).total;
   const study = "view" in result;
   const log = !study && !!shownLog(result);

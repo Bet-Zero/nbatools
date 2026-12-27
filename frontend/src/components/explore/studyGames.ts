@@ -12,14 +12,66 @@ import type { StudyStory } from "./studyStory";
 
 export type StudyAppearance = Support & { game: Game };
 
+// Some drills already contain every game. Use the existing response only
+// for a verified one-record-per-game selection. Other studies keep their
+// stage records, linked evidence and original pagination.
+function meetingLog(r: StudyResult, story?: StudyStory) {
+  const [stage] = r.request.stages,
+    [row] = r.rows;
+  const { support } = r;
+  if (
+    !support ||
+    r.drill == null ||
+    !r.generation ||
+    stage.kind !== "games" ||
+    !stage.opposed ||
+    r.request.stages.length !== 1 ||
+    stage.name !== r.view ||
+    r.group_count !== 2 ||
+    !row ||
+    row !== story?.identity ||
+    !stage.player_ids?.includes(Number(row.keys.player)) ||
+    support.scope ||
+    support.linked_groups ||
+    support.links.length ||
+    support.count !== row.values.games ||
+    support.count !== support.records.length ||
+    !support.count ||
+    r.has_more ||
+    r.offset
+  )
+    return;
+  const { records } = support;
+  const seen = new Set<string>();
+  for (const [i, entry] of records.entries()) {
+    const g = entry.game;
+    if (
+      !g?.game_id ||
+      entry.stage !== stage.name ||
+      g.player_id !== row.keys.player ||
+      g.player_name !== row.labels.player ||
+      g.stats?.season !== stage.season ||
+      entry.action ||
+      entry.rating ||
+      seen.has(g.game_id) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(g.game_date) ||
+      (!i && g.game_date !== row.values.last_date) ||
+      (i && g.game_date > records[i - 1].game!.game_date) ||
+      (i === records.length - 1 && g.game_date !== row.values.first_date)
+    )
+      return;
+    seen.add(g.game_id);
+  }
+  return { stage, games: support.count, initial: records as StudyAppearance[] };
+}
 export function studyLog(r: StudyResult, story?: StudyStory) {
-  const spec = story?.gameSample;
+  const cached = meetingLog(r, story);
+  const spec: StudyStory["gameSample"] = cached ?? story?.gameSample;
   if (
     !spec ||
     !r.complete ||
     !r.membership_complete ||
-    r.drill != null ||
-    r.support ||
+    (!cached && (r.drill != null || r.support)) ||
     r.offset ||
     r.has_more ||
     r.rows.length !== 1
@@ -67,6 +119,7 @@ export function studyLog(r: StudyResult, story?: StudyStory) {
       evidenceFields: [...new Set(measures)].slice(0, 2),
     }),
     ...(frequency && { frequency }),
+    ...(cached && { initial: cached.initial }),
   };
 }
 export type StudyTarget = NonNullable<ReturnType<typeof studyLog>>;

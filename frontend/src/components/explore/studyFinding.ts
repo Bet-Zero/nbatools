@@ -1,4 +1,5 @@
-import type { Stage, StudyResult, StudyRow } from "../../api/study";
+import { meetings } from "./studyMeetings";
+import type { Identity, Stage, StudyResult, StudyRow } from "../../api/study";
 import type { StudyStory } from "./studyStory";
 import { comparisonStory } from "./studyPair";
 
@@ -9,6 +10,7 @@ export function studyFinding(
   s: Stage,
   leaders: StudyRow[],
   unsafe: boolean,
+  overview?: Identity[],
 ): StudyStory | undefined {
   // A drill pages individual records. Its one aggregate row still describes
   // the whole selected sample, even on page two of the evidence.
@@ -24,8 +26,6 @@ export function studyFinding(
   if (
     s.name !== r.request.stages.at(-1)?.name ||
     (!selected && (r.drill != null || r.support || r.offset)) ||
-    !r.rows.length ||
-    !r.group_count ||
     s.rank?.focus_id ||
     s.rank?.within?.length ||
     s.rank?.percentile ||
@@ -40,6 +40,9 @@ export function studyFinding(
     )
   )
     return;
+  if (s.kind === "games" && s.opposed)
+    return meetings(r, s, selected, overview);
+  if (!r.rows.length || !r.group_count) return;
   if (selected) {
     const e = selected.evidence;
     if (

@@ -20,6 +20,7 @@ import { sideLabel, subjectLabel, timing } from "./studyContext";
 import { type StudyStory } from "./studyStory";
 import { cardText } from "./cardText";
 import { shortDate } from "./gameScope";
+import SingleHero from "./SingleHero";
 import StudySides from "./StudySides";
 import StudyLine from "./StudyLine";
 import type { Subject } from "../../lib/artwork";
@@ -92,7 +93,28 @@ function Story({
   return (
     <>
       {story.sides ? (
-        <StudySides pair={story.sides} style={style} heading={heading} />
+        <StudySides
+          pair={story.sides}
+          style={style}
+          heading={heading}
+          season={seasons.size === 1 ? [...seasons][0] : undefined}
+        />
+      ) : who &&
+        typeof player === "number" &&
+        story.line &&
+        !story.alternatives &&
+        !story.possibleGames ? (
+        <SingleHero
+          who={who}
+          art={{
+            person: player,
+            season: seasons.size === 1 ? [...seasons][0] : undefined,
+            ...club,
+          }}
+          tag={heading}
+          readings={featured(story.line, false, style === "Minimal")}
+          basis={sample}
+        />
       ) : (
         <div className="hero researchHero story">
           {who && (
