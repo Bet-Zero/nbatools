@@ -187,3 +187,9 @@ def test_strict_structured_scope(invalid):
     )
     with pytest.raises(ValidationError):
         Page(request=request | invalid)
+
+
+@pytest.mark.parametrize("pair", ["without Blue vs with Blue", "with Blue versus without him"])
+def test_unspecified_sign_offers_both_orders_without_guessing_from_versus(pair):
+    with pytest.raises(Clarification, match="with minus without or without minus with"):
+        ask(f"Lee APG difference {pair} in 2025-26")

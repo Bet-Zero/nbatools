@@ -21,6 +21,10 @@ def split_words(text: str, *, contextual=False) -> tuple[str, str | None]:
     if not more and not re.search(
         r"\b(?:with|without) .*?(?<!plus )\bminus (?:with|without)\b", text
     ):
+        # "Difference ... vs ..." names two samples, but does not specify
+        # the sign. Offer both existing forms instead of dropping the word.
+        if re.search(r"\bdifference (?:with|without)\b.*? (?:vs|versus) (?:with|without)\b", text):
+            raise Clarification(_DIRECTION)
         return text, None
     sides = list(re.finditer(_SIDE, text))
     if not sides or len(sides) > 2:
