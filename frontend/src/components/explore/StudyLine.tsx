@@ -1,7 +1,7 @@
 import type { Subject } from "../../lib/artwork";
 import type { StudyStory } from "./studyStory";
 import { metricLabels, type Metric } from "../../api/search";
-import { clubName, sampleParts } from "./gameScope";
+import { clubName, sampleParts, shootingPhrase } from "./gameScope";
 import { cardText } from "./cardText";
 import { sampleCount } from "./split";
 import { featured } from "./presentation";
@@ -103,10 +103,11 @@ export default function StudyLine({
   const phrasing = windowScope(sample);
   const subject =
     s.subject === "team" ? clubName(who).replace(/^the /, "The ") : who;
-  const units = story.unit;
-  const value = story.value ?? "";
+  const { position } = sample;
+  const units = position?.unit ?? story.unit;
+  const value = position?.value ?? story.value ?? "";
   const scope = phrasing ?? sampleCount(games, "qualifying games");
-  const line = story.line ?? [{ unit: units, value }];
+  const line = story.line ?? [{ unit: story.unit, value: story.value ?? "" }];
   const multi = line.length > 1;
   const field = s.measures[0];
   const metric = field.replace(/^(total|avg)_/, "") as Metric;
@@ -134,19 +135,29 @@ export default function StudyLine({
     multi &&
     phrasing?.startsWith(s.subject === "team" ? "their " : "his ") &&
     dates;
-  const verb = multi
-    ? windowLine
-      ? " played "
-      : " played in "
-    : isRate
-      ? " shot "
-      : record
-        ? " went "
-        : average || scaled
-          ? " averaged "
-          : total
-            ? " totaled "
-            : " recorded ";
+  const action =
+    !s.compute?.length &&
+    !multi &&
+    shootingPhrase(
+      metric,
+      value,
+      average ? "average" : total ? "total" : "rate",
+    );
+  const verb = action
+    ? action.verb
+    : multi
+      ? windowLine
+        ? " played "
+        : " played in "
+      : isRate
+        ? " shot "
+        : record
+          ? " went "
+          : average || scaled
+            ? " averaged "
+            : total
+              ? " totaled "
+              : " recorded ";
   const inSample = multi ? "" : (isRate ? " " + shot[units] : "") + " in ";
   const end = crossing
     ? " " + crossing.phrase + "."
@@ -158,7 +169,11 @@ export default function StudyLine({
       season +
       (windowLine ? " from " + dates?.replace(/\s*–\s*/, " to ") : "") +
       ".";
-  const figure = multi ? scope : value + (isRate || record ? "" : " " + stat);
+  const figure = action
+    ? action.figure
+    : multi
+      ? scope
+      : value + (isRate || record ? "" : " " + stat);
   const tag = crossing && style === "Classic" ? season : story.heading;
   return (
     <>
@@ -167,7 +182,11 @@ export default function StudyLine({
         art={art}
         tag={tag}
         readings={featured(line, false, style === "Minimal")}
-        basis={attempts}
+        basis={
+          position && style !== "Classic"
+            ? [story.sample, attempts].filter(Boolean).join(" · ")
+            : attempts
+        }
       />
       {style === "Classic" ? (
         <p className="matchSummary">
@@ -178,14 +197,18 @@ export default function StudyLine({
         </p>
       ) : (
         <p className="matchScope">
-          {cardText([sampleCount(games, "games"), season].join(" · "))}
+          {cardText(
+            position
+              ? season
+              : [sampleCount(games, "games"), season].join(" · "),
+          )}
         </p>
       )}
       {story.conditions && <p className="note">{cardText(story.conditions)}</p>}
       {crossing && style !== "Classic" && (
         <p className="note">{cardText(crossing.detail)}</p>
       )}
-      {!crossing && story.sentence && (
+      {!crossing && !position && story.sentence && (
         <p className="note">
           {sample.pool && style !== "Context"
             ? "Final " +

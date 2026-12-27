@@ -72,7 +72,10 @@ function Story({
           art={{
             person: typeof player === "number" ? player : null,
             season: artSeason(story.gameSample.stage),
-            ...club,
+            ...(club ??
+              (typeof teamId === "number" && typeof team === "string"
+                ? { team, teamId }
+                : {})),
           }}
         />
         {warnings(r.notes).map((n) => (

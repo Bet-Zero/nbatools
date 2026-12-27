@@ -1,10 +1,13 @@
-import type { StudyResult } from "../../api/study";
+import type { StudyResult,StudyRow } from "../../api/study";
 import { missedGames } from "../../lib/missedGames";
 import { ratings, singleRating } from "../../lib/studies";
 import { describeStep } from "../../lib/search";
 import { amount, plural } from "../../lib/resultDisplay";
 import { format } from "../../lib/studyDisplay";
 import { floorLabels } from "../../lib/statLines";
+import { dateSpan, sampleParts } from "./gameScope";
+import { shootingRank } from "../../lib/shooting";
+import { labels, sampleCount } from "./split";
 import { focusPool } from "./studyContext";
 import { sampleStory } from "./studySample";
 import type { StudyStory } from "./studyStory";
@@ -109,8 +112,11 @@ export function individualStory(r: StudyResult): StudyStory | undefined {
       conditions: a.filters.map((f) => describeStep(f)).join(" · "),
     };
   }
-  const sample = sampleStory(r, row);
-  if (sample) return sample;
+  return sampleStory(r,row)??focusStory(r,row);
+}
+
+function focusStory(r:StudyResult,row:StudyRow):StudyStory|undefined{
+  const e=row.evidence;
   const [s] = r.request.stages;
   if (
     r.request.stages.length !== 1 ||
@@ -118,16 +124,31 @@ export function individualStory(r: StudyResult): StudyStory | undefined {
     !s.rank?.focus_id ||
     s.rank.within?.length ||
     s.rank.percentile ||
+    s.rank.weight ||
+    s.rank.top ||
+    r.additional_possible_groups ||
     !r.rank_complete ||
     !e.ties_complete ||
     !e.position_complete ||
     row.rank == null ||
+    row.rank < 1 ||
+    row.rank !== e.verified_rank ||
+    !row.tied ||
+    row.tied !== e.verified_tied ||
+    r.stages.some(
+      (m) => !m.complete || !m.membership_complete || m.rank_complete === false,
+    ) ||
+    s.player_ids?.length ||
+    s.team_ids?.length ||
+    s.grid ||
+    s.subtotals?.length ||
+    s.by?.join() !== (s.subject ?? "player") ||
     s.end_season ||
     s.having?.length ||
     s.compute?.length ||
     s.period ||
     s.window ||
-    s.steps?.length ||
+    s.steps?.some((step) => "player_id" in step || "ids" in step) ||
     s.member ||
     s.boundary ||
     s.bands?.length ||
@@ -140,7 +161,9 @@ export function individualStory(r: StudyResult): StudyStory | undefined {
     (s.basis && s.basis !== "game") ||
     s.measures.length !== 1 ||
     s.measures[0] !== s.rank.column ||
-    !/^(total|avg)_(pts|reb|ast|blk|stl|fg3m|opp_pts|tov)$/.test(s.rank.column)
+    !/^(?:(?:total|avg)_(?:pts|reb|ast|blk|stl|fg3m|opp_pts|tov|minutes|oreb|dreb|fgm|fga|ftm|fta|fg3a)|(?:fg|fg3|ft|ts|efg)_pct)$/.test(
+      s.rank.column,
+    )
   )
     return;
   const key = s.subject ?? "player";
@@ -150,33 +173,74 @@ export function individualStory(r: StudyResult): StudyStory | undefined {
     s.minimums?.some((m) => m.by.join() !== key || !floorLabels[m.stat])
   )
     return;
-  const col = r.columns[s.rank.column],
-    total = row.values[s.rank.column],
+  const field = s.rank.column,
+    col = r.columns[field],
+    total = row.values[field],
     games = row.values.games;
-  if (!col || typeof total !== "number" || typeof games !== "number") return;
+  const scope = sampleParts(s.steps ?? [], {});
+  if (
+    !col ||
+    typeof total !== "number" ||
+    !Number.isFinite(total) ||
+    typeof games !== "number" ||
+    !Number.isSafeInteger(games) ||
+    games < 1 ||
+    !scope
+  )
+    return;
+  const shooting = shootingRank(r);
+  const { first_date: a, last_date: b } = row.values;
   const pool = focusPool(r, s);
+  const average = field.startsWith("avg_");
+  const unit =
+    field === "total_fg3m"
+      ? "3PM"
+      : ((average ? labels[field.slice(4)] : labels[field]) ?? col.unit);
+  const value = format(total, col.unit, col.precision);
+  const quantity = shooting ? value : [value, unit].join(" ");
+  const sampleLabel = [sampleCount(games, scope.noun), scope.suffix]
+    .filter(Boolean)
+    .join(" ");
+  const conditions = [
+    s.minimums?.length
+      ? "Minimum " +
+        s.minimums
+          .map(
+            (m) =>
+              amount(m.minimum) +
+              (m.stat === "games" ? " " : " total ") +
+              floorLabels[m.stat],
+          )
+          .join(" and ")
+      : average && key === "player"
+        ? "No minimum games set"
+        : undefined,
+    s.rank.order === "asc" && "Lowest first",
+    row.tied > 1 && plural(row.tied, key) + " tied for this rank",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return {
-    heading: col.label + " rank",
+    heading: (field.startsWith("total_") ? "Total " + unit : unit) + " rank",
     identity: row,
-    value: ((row.tied ?? 0) > 1 ? "T-" : "#") + row.rank,
-    unit: "",
-    sample:
-      format(total, col.unit, col.precision) +
-      " " +
-      col.unit +
-      " · " +
-      plural(games, "game"),
+    value: (row.tied > 1 ? "T-" : "#") + row.rank,
+    unit: pool ? "of " + pool : "",
+    sample: quantity + " · " + sampleLabel,
+    conditions,
     sentence:
       (pool ? pool + " ranked" : "All qualifying " + key + "s ranked") +
       ", " +
       (s.rank.order === "desc" ? "highest" : "lowest") +
-      " first." +
-      ((row.tied ?? 0) > 1 ? " " + row.tied + " tied for this rank." : ""),
-    conditions: s.minimums?.length
-      ? "Minimum " +
-        s.minimums
-          .map((m) => amount(m.minimum) + " " + floorLabels[m.stat])
-          .join(" and ")
-      : undefined,
+      " first.",
+    gameSample: {
+      stage: s,
+      games,
+      dates:
+        typeof a === "string" && typeof b === "string"
+          ? dateSpan(a, b)
+          : undefined,
+      attempts: shooting?.inputs(row).basis,
+      position: { value, unit },
+    },
   };
 }

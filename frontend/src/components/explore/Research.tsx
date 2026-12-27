@@ -175,7 +175,7 @@ export default function Research({
   const team =
     empty && empty.art
       ? empty.art.team
-      : games
+      : games && games.subject === "player"
         ? club?.team
         : "view" in answer
           ? answer.group_count === 1

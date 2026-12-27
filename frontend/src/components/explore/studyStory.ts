@@ -34,6 +34,7 @@ export type StudyStory = {
     pool?: string;
     slots?: number;
     frequency?: GameFrequency;
+    position?: { value: string; unit: string };
     crossing?: { phrase: string; detail: string };
   };
   identity?: StudyRow;

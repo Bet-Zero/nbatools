@@ -117,6 +117,8 @@ export async function readAppearances(
       !page.complete ||
       !page.membership_complete ||
       page.rows.length !== 1 ||
+      page.rows[0].rank !== row.rank ||
+      page.rows[0].tied !== row.tied ||
       page.group_count !== 1 ||
       page.support.count !== total ||
       JSON.stringify(page.request) !== JSON.stringify(request) ||
@@ -143,6 +145,10 @@ export async function readAppearances(
         !g ||
         entry.stage !== stage.name ||
         !matchesBoundary(stage, row, entry) ||
+        (stage.rank?.focus_id &&
+          (subject === "player"
+            ? g.player_name !== row.labels.player
+            : g.team_abbr !== row.labels.team)) ||
         entry.action ||
         entry.rating ||
         seen.has(g.game_id) ||

@@ -513,7 +513,7 @@ it("shows the peer rank, not a rank recomputed over the selected row, and retain
   expect(studyStory(result)).toMatchObject({
     value: "T-3",
     sample: "152 AST · 38 games",
-    conditions: "Minimum 35 games",
+    conditions: "Minimum 35 games · 2 players tied for this rank",
     sentence: expect.stringContaining("7 players ranked"),
   });
   row.keys.player = 12;
@@ -699,4 +699,100 @@ it("shows both rank partitions even when the participant leads one of them", () 
   expect(container).toHaveTextContent("Luka Dončić · Away");
   expect(container).toHaveTextContent("Rank 2");
   expect(container).not.toHaveTextContent("leaders");
+});
+
+it("keeps a peer rank and games on a filtered average, with no invented minimum", () => {
+  const s: GameStage = {
+    ...standings,
+    minimums: [],
+    steps: [{ wl: "L" }, { venue: "away" }],
+    rank: { ...rank, column: "avg_ast" },
+    measures: ["avg_ast"],
+  };
+  const r = resultFor(study(s), { games: 11, avg_ast: 7.2857 });
+  r.rank_complete = true;
+  const row = r.rows[0];
+  Object.assign(r.columns.avg_ast, {
+    label: "Assists per game",
+    unit: "AST/G",
+    precision: 2,
+  });
+  Object.assign(row, {
+    rank: 4,
+    tied: 2,
+    labels: { player: "Jordan Hill" },
+    keys: { player: rank.focus_id },
+  });
+  Object.assign(row.evidence, {
+    position_complete: true,
+    ties_complete: true,
+    verified_rank: 4,
+    verified_tied: 2,
+  });
+  const story = studyStory(r);
+  expect(story?.gameSample).toMatchObject({ games: 11, stage: s });
+  expect(story?.value).toBe("T-4");
+  const { container, rerender } = render(
+    <StudyHeadline result={r} wording="Rank" />,
+  );
+  expect(container.querySelector(".singleHero")).toHaveTextContent(
+    /Jordan Hill.*T-4.*7 players/,
+  );
+  expect(container).toHaveTextContent(
+    /Jordan Hill averaged 7.3 assists in 11 road losses/,
+  );
+  expect(container).toHaveTextContent(/No minimum games/);
+  expect(container).toHaveTextContent(/2 players tied/);
+  for (const style of ["Context", "Comparison", "Minimal"]) {
+    rerender(<StudyHeadline result={r} wording="Rank" style={style} />);
+    expect(container).toHaveTextContent(
+      /T-4.*7 players.*7.3 APG.*11 road losses/,
+    );
+    expect(container).toHaveTextContent(/2 players tied/);
+  }
+  row.evidence.verified_rank = 3;
+  expect(studyStory(r)).toBeUndefined();
+});
+
+it("names the ranked shooting field, true attempts and per-player minimum independently", () => {
+  const s: GameStage = {
+    ...standings,
+    minimums: [],
+    rank: { ...rank, column: "fg3_pct" },
+    measures: ["fg3_pct"],
+  };
+  const r = resultFor(study(s), { games: 18, fg3_pct: 35 / 101 });
+  r.rank_complete = true;
+  r.stages[0].excluded.undefined_rank = 2;
+  Object.assign(r.columns.fg3_pct, {
+    label: "3P%",
+    unit: "fraction",
+    precision: 2,
+  });
+  const row = r.rows[0];
+  Object.assign(row, {
+    rank: 3,
+    tied: 1,
+    labels: { player: "Jordan Hill" },
+    keys: { player: rank.focus_id },
+    rate_inputs: { fg3_pct: [35, 101] },
+  });
+  Object.assign(row.evidence, {
+    position_complete: true,
+    ties_complete: true,
+    verified_rank: 3,
+    verified_tied: 1,
+  });
+  const { container } = render(<StudyHeadline result={r} wording="Shooting" />);
+  expect(container.querySelector(".singleHero")).toHaveTextContent(
+    /3P% rank.*#3.*5 players.*35 of 101 attempts/i,
+  );
+  expect(container).toHaveTextContent(
+    /Jordan Hill shot 34.7% from three in 18 games/,
+  );
+  s.minimums = [{ stat: "fg3a", minimum: 100, by: ["player"] }];
+  const qualified = studyStory({ ...r, request: study(s) });
+  expect(qualified?.conditions).toContain("100 total three-point attempts");
+  row.evidence.position_complete = false;
+  expect(studyStory(r)).toBeUndefined();
 });

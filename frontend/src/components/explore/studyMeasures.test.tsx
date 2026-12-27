@@ -454,3 +454,37 @@ it("ranks a scoped average without treating cumulative cutoffs as co-headlines",
   stage.opponent_ids = [7];
   expect(planStudy(r).story).toBeUndefined();
 });
+
+it.each([
+  ["total_fg3m", "FG3M", 25, "made 25 threes"],
+  ["avg_ftm", "FTM/G", 5.32, "made 5.3 free throws per game"],
+  ["total_fga", "FGA", 158, "attempted 158 field goals"],
+  ["ts_pct", "fraction", 0.6495, "had a true shooting percentage of 65.0%"],
+  [
+    "efg_pct",
+    "fraction",
+    0.468,
+    "had an effective field goal percentage of 46.8%",
+  ],
+] as const)(
+  "uses the basketball meaning of %s on a study and its graphic",
+  (key, unit, n, sentence) => {
+    const { r, stage, row } = sample();
+    stage.measures = [key];
+    delete row.values.avg_pts;
+    r.columns[key] = {
+      label: key,
+      unit,
+      precision: unit.endsWith("/G") || unit === "fraction" ? 2 : 0,
+      dimension: key,
+    };
+    row.values[key] = n;
+    const { container } = render(<StudyHeadline result={r} wording={key} />);
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(
+        "Rae Hill " + sentence + " in his first 10 games",
+      );
+      expect(card).not.toHaveTextContent(/totaled .*made/);
+    }
+  },
+);

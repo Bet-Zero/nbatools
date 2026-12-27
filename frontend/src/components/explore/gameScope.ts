@@ -41,6 +41,44 @@ const pct = new Intl.NumberFormat("en-US", {
   style: "percent",
   maximumSignificantDigits: 16,
 });
+// A shooting count is a number of makes or attempts. A shooting
+// percentage is a rate, never a number of extra shots.
+export function shootingPhrase(
+  metric: string,
+  value: string,
+  basis: "average" | "total" | "rate",
+) {
+  if (basis === "rate") {
+    if (metric === "ts_pct" || metric === "efg_pct")
+      return {
+        verb:
+          metric === "ts_pct"
+            ? " had a true shooting percentage of "
+            : " had an effective field goal percentage of ",
+        figure: value,
+      };
+    return;
+  }
+  const shots: Record<string, string> = {
+    fgm: "field goals",
+    fg3m: "threes",
+    ftm: "free throws",
+    fga: "field goals",
+    fg3a: "threes",
+    fta: "free throws",
+  };
+  const label = shots[metric];
+  if (!label) return;
+  return {
+    verb: metric.endsWith("m") ? " made " : " attempted ",
+    figure:
+      value +
+      " " +
+      (value === "1" ? label.replace(/s$/, "") : label) +
+      (basis === "average" ? " per game" : ""),
+  };
+}
+
 const compactStat: Record<string, string> = {
   fg3a: "3PA",
   fg3m: "3PM",

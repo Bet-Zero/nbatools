@@ -3,7 +3,7 @@ import { amount, plural, individualEvent } from "../../lib/resultDisplay";
 import { describeLine, attemptField, floorLabels } from "../../lib/statLines";
 import { describeScope } from "../../lib/search";
 import { name, cardValue, type Column } from "./boardColumns";
-import { clubName, dateSpan, gameScope } from "./gameScope";
+import { clubName, dateSpan, gameScope, shootingPhrase } from "./gameScope";
 import { competition } from "./split";
 
 import { observedSample, singleSample } from "./singleSample";
@@ -59,6 +59,15 @@ export function lineStory(result: GameResult, columns: Column[]) {
   const common = gameList || multi || counting || q.calculation === "record";
   const unknown = c.get(row) == null && !gameList;
   const made = shot[c.metric] && c.fraction;
+  const shooting = shootingPhrase(
+    c.metric,
+    number,
+    c.fraction
+      ? "rate"
+      : c.key.startsWith("total_") || (!q.analysis && q.calculation === "total")
+        ? "total"
+        : "average",
+  );
   const code = attemptField(q.metric);
   const extra = [
     scope?.queryDates,
@@ -251,6 +260,10 @@ export function lineStory(result: GameResult, columns: Column[]) {
           ? recorded
           : "") + time;
     }
+  } else if (shooting) {
+    lead = subject + shooting.verb;
+    value = shooting.figure;
+    end = within;
   } else if (made) {
     lead = subject + " shot ";
     value = number;

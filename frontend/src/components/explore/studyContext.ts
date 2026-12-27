@@ -37,12 +37,28 @@ export function focusPool(r: StudyResult, stage: Stage) {
     !meta ||
     meta.keys.length !== 1 ||
     meta.excluded.calculated_filters ||
-    meta.excluded.undefined_rank ||
     !Number.isSafeInteger(meta.inputs) ||
     meta.inputs < r.group_count
   )
     return;
-  return groupName(meta.keys, meta.inputs);
+  // For a complete single game-stat ranking only, the peer count is
+  // measured before the engine removes undefined denominators. Never count
+  // an attempted shot for a player with no attempts.
+  const missing = meta.excluded.undefined_rank ?? 0;
+  if (
+    missing &&
+    (stage.kind !== "games" ||
+      !r.complete ||
+      !meta.complete ||
+      !meta.membership_complete ||
+      meta.excluded.unresolved ||
+      meta.excluded.withheld_subjects ||
+      !Number.isSafeInteger(missing) ||
+      missing < 0 ||
+      meta.inputs - missing < r.group_count)
+  )
+    return;
+  return groupName(meta.keys, meta.inputs - missing);
 }
 
 /** Use the pool that actually entered the rank. Earlier filters and a
