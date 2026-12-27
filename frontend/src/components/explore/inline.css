@@ -652,8 +652,8 @@
   align-items: center;
 }
 
-/* Team art and paired values */
-.portrait {
+/* Restrict the negative stacking layer to portraits inside the hero. */
+.hero .portrait {
   position: absolute;
   right: -6%;
   bottom: 0;
@@ -1354,7 +1354,8 @@
 .brand svg {
   flex-shrink: 0;
 }
-.answerCard p.coverageNote {
+.answerCard p.coverageNote,
+.profileSummary p.coverageNote {
   display: flex;
   align-items: center;
   gap: 7px;

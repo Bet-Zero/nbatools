@@ -1,122 +1,244 @@
-import type { GameResult } from "../../api/search";
-import { amount } from "../../lib/resultDisplay";
+import { metricLabels, type GameResult } from "../../api/search";
+import { amount, plural } from "../../lib/resultDisplay";
+import { describeLine, attemptField, floorLabels } from "../../lib/statLines";
+import { describeScope } from "../../lib/search";
 import { name, cardValue, type Column } from "./boardColumns";
+import { clubName, dateSpan, gameScope } from "./gameScope";
 import { competition } from "./split";
 
-// Keep the full scope for anything this sentence cannot express, including
-// differently ordered windows, qualifying floors, and entire-league samples.
+import { singleSample } from "./singleSample";
+
+export function routineNote(n: string) {
+  return (
+    n === "Regular season by default." ||
+    /^Default season: \d{4}-\d{2}\.$/.test(n) ||
+    n === "Counting statistics per game and combined shooting percentages." ||
+    n === "NBA TeamGameLogs totals include team-only turnovers."
+  );
+}
+
+const shot: Record<string, string> = {
+  fg_pct: "from the field",
+  fg3_pct: "from three",
+  ft_pct: "from the line",
+};
+const list = new Intl.ListFormat("en");
+const start = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// The same scope travels with the hero, even when a style shortens the prose.
+// The visible log is deliberately not an input to the answer.
 export function lineStory(result: GameResult, columns: Column[]) {
-  const { request: q, rows } = result;
-  const row = rows[0];
+  if (!singleSample(result)) return;
+  const { request: q } = result;
+  const row = result.rows[0],
+    s = row.sample,
+    n = s.performances;
   const team = q.subject === "team";
-  const id = team ? q.team_ids : q.player_ids;
-  if (
-    !row ||
-    rows.length !== 1 ||
-    id?.length !== 1 ||
-    id[0] !== (team ? row.team_id : row.player_id) ||
-    q.rank ||
-    q.minimum > 1 ||
-    q.min_attempts ||
-    q.start_date ||
-    q.end_date ||
-    q.end_season ||
-    q.period ||
-    q.court_minutes ||
-    q.sequence ||
-    q.matchup ||
-    q.split_by_player ||
-    q.game_ids?.length ||
-    (!team && q.team_ids?.length) ||
-    q.opponent_ids?.length ||
-    q.analysis?.having.length ||
-    q.analysis?.minimums.length ||
-    q.analysis?.within.length ||
-    q.analysis?.top ||
-    (q.basis && q.basis !== "game") ||
-    columns.length > 4 ||
-    columns.some((c) => c.get(row) == null)
-  )
-    return;
-  const parts: string[] = [];
-  let resultFilter = "",
-    venue = "",
-    division = "";
-  for (const s of q.steps) {
-    if (
-      "field" in s &&
-      s.field === "division" &&
-      s.side === "opponent" &&
-      !division
-    )
-      division = s.value;
-    else if ("venue" in s && !venue)
-      venue =
-        s.venue === "away"
-          ? "road"
-          : s.venue === "home"
-            ? "home"
-            : "neutral-site";
-    else if ("wl" in s && !resultFilter)
-      resultFilter = s.wl === "W" ? "win" : "loss";
-    else return;
-  }
-  if (venue) parts.push(venue);
-  if (resultFilter) parts.push(resultFilter === "win" ? "wins" : "losses");
-  if (division) parts.push(division + " Division");
-  const count = row.sample.performances;
-  const games = [
-    amount(count),
-    venue,
-    count === 1
-      ? resultFilter || "game"
-      : resultFilter === "loss"
-        ? "losses"
-        : resultFilter === "win"
-          ? "wins"
-          : "games",
+  const scope = gameScope(result);
+  const gameList = q.calculation === "games";
+  const multi = columns.length > 1;
+  const c = columns[0];
+  const who = name(row);
+  const number = cardValue(row, c);
+  const common =
+    gameList || multi || ["count", "record"].includes(q.calculation);
+  const unknown = c.get(row) == null && !gameList;
+  const made = shot[c.metric] && c.fraction;
+  const counting = q.calculation === "count";
+  const code = attemptField(q.metric);
+  const extra = [
+    scope?.queryDates,
+    q.game_ids?.length ? plural(q.game_ids.length, "selected game") : "",
+    q.minimum > 1 && "Minimum " + plural(q.minimum, "game"),
+    q.min_attempts &&
+      "Minimum " +
+        amount(q.min_attempts) +
+        " total " +
+        (code ? floorLabels[code] : "attempts"),
+    q.analysis && describeLine(q.analysis, false),
   ]
     .filter(Boolean)
-    .join(" ");
-  const when =
-    (division ? " against the " + division + " Division" : "") +
-    " during the " +
-    competition(q) +
-    ".";
-  const numbers = columns.map((c) => cardValue(row, c));
-  const values = new Intl.ListFormat("en").format(
-    columns.map((c, i) => numbers[i] + " " + c.title),
-  );
-  const who = name(row);
-  if (
-    q.calculation === "record" &&
-    !q.analysis &&
-    typeof row.value === "number"
-  )
-    return {
-      condition: parts.join(" · "),
-      lead: who + " went ",
-      value: numbers[0],
-      end: " (" + (100 * row.value).toFixed(1) + "%) in " + games + when,
-    };
-  const method = q.analysis
-    ? columns.every((c) => c.key.startsWith("avg_"))
-      ? "average"
-      : "mixed"
-    : q.calculation;
-  const verb =
-    method === "average"
-      ? "averaged"
-      : method === "total"
-        ? "totaled"
-        : ["mixed", "rate"].includes(method)
-          ? "posted"
-          : undefined;
-  if (!verb) return;
+    .join(" · ");
+  const basis = row.rate_inputs?.[c.key as keyof typeof row.rate_inputs] ?? [
+    s.numerator,
+    s.denominator,
+  ];
+  const shots =
+    made && basis[0] != null && basis[1] != null
+      ? amount(basis[0]) + " of " + amount(basis[1])
+      : "";
+  const record =
+    s.wins != null && s.losses != null && s.wins + s.losses === n
+      ? amount(s.wins) + "–" + amount(s.losses)
+      : "";
+  let lead = "",
+    value = "",
+    end = "";
+  const simple = scope && scope.before;
+  const subject = start(scope?.who ?? who);
+  const games = scope?.games ?? plural(n, "qualifying game");
+  const period = scope?.when ?? "";
+  const time = period ? " " + period + "." : ".";
+  const within = " in " + games + time;
+  const facet = scope?.career
+    ? ["Career", scope.tag].filter(Boolean).join(" · ")
+    : scope?.tag;
+  const years = dateSpan(s.start_date, s.end_date);
+  const teams = row.team_abbrs ?? [];
+  const recorded = teams.length > 1 ? " for " + list.format(teams) : "";
+  const playerTeam =
+    subject +
+    (subject.endsWith("s") ? "’ " : "’s ") +
+    (teams.length > 1 ? "teams" : "team");
+  if (gameList) {
+    if (record) {
+      lead = (team ? subject : playerTeam) + " went ";
+      value = record;
+      end = within;
+    } else {
+      lead = subject + " played ";
+      value = games;
+      end = time;
+    }
+  } else if (unknown) {
+    const none = basis[1] === 0;
+    lead =
+      subject + (none ? " had no attempts" : " has no verified " + c.title);
+    end = within;
+  } else if (counting) {
+    const stat = q.steps.find((step) => "stat" in step);
+    if (
+      simple &&
+      stat &&
+      simple.stats.length === 1 &&
+      !simple.details.length &&
+      !scope.limit &&
+      !stat.owner
+    ) {
+      lead =
+        subject +
+        (stat.stat === "pts"
+          ? " scored "
+          : stat.stat === "minutes"
+            ? " played "
+            : " had ") +
+        simple.stats[0] +
+        " in ";
+      value =
+        amount(n) +
+        " " +
+        (n === 1
+          ? simple.noun.replace(/losses$/, "loss").replace(/(win|game)s$/, "$1")
+          : simple.noun);
+      end = (scope.matchup ? " " + scope.matchup : "") + time;
+    } else {
+      lead = subject + (team ? " played " : " appeared in ");
+      value = games;
+      end = time;
+    }
+  } else if (q.calculation === "record" && !q.analysis) {
+    lead = (team ? subject : playerTeam) + " went ";
+    value = number;
+    end = within;
+  } else if (multi) {
+    if (
+      !!q.end_season &&
+      scope?.opponent &&
+      !q.steps.length &&
+      !q.team_ids?.length
+    ) {
+      lead = who + " faced " + clubName(scope.opponent) + " in ";
+      value = plural(
+        n,
+        q.season_type === "Playoffs" ? "playoff game" : "regular-season game",
+      );
+      end = recorded + ".";
+      if (!scope.career)
+        end +=
+          " The search covers " +
+          q.season.replace("-", "–") +
+          " through " +
+          q.end_season.replace("-", "–") +
+          ".";
+    } else {
+      lead =
+        subject +
+        (scope?.limit && !scope.filtered
+          ? " posted this line over "
+          : " played in ");
+      value = games;
+      end =
+        (!team &&
+        teams.length &&
+        !q.team_ids?.length &&
+        !scope?.matchup &&
+        !scope?.limit
+          ? " for " + list.format(teams)
+          : "") + time;
+    }
+  } else if (made) {
+    lead = subject + " shot ";
+    value = number;
+    end = " " + shot[c.metric] + within;
+  } else if (
+    !common &&
+    (q.calculation === "average" || c.key.startsWith("avg_"))
+  ) {
+    lead = subject + " averaged ";
+    value = number + " " + c.title;
+    end = within;
+  } else if (q.calculation === "total") {
+    lead = subject + " totaled ";
+    value = number + " " + (metricLabels[q.metric]?.toLowerCase() ?? c.title);
+    end = within;
+  } else {
+    lead = subject + " posted ";
+    value = number + " " + c.title;
+    end = within;
+  }
+  const span = scope?.career
+    ? ["Career", q.season_type, recorded.trim()].filter(Boolean).join(" · ")
+    : q.end_season
+      ? q.season.replace("-", "–") +
+        " through " +
+        q.end_season.replace("-", "–") +
+        " · " +
+        q.season_type
+      : competition(q);
+  const context = [
+    start(games.replace(/^(his|their) last /, "Last ")),
+    scope && span,
+    !scope?.career && recorded.trim(),
+    gameList && record,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const fallback = !scope
+    ? describeScope(q, result.identities, true, false)
+    : "";
   return {
-    condition: parts.join(" · "),
-    lead: who + " " + verb + " ",
-    value: values,
-    end: " in " + games + when,
+    lead: keepUnits(lead),
+    value: keepUnits(value),
+    end: keepUnits(end),
+    condition: facet && keepUnits(facet),
+    shots,
+    record,
+    years,
+    extra: scope ? extra : "",
+    fallback,
+    context: context && keepUnits(context),
+    career: scope?.career,
   };
+}
+
+// Prevent a line break between an amount and its basketball unit. At extreme
+// zoom overflow-wrap still lets words break instead of clipping the answer.
+export function keepUnits(text: string) {
+  return text
+    .replace(
+      /(\d) (?=(?:home |road |regular-season |playoff )?(?:games?|wins?|loss(?:es)?|assists?|points?|minutes?|rebounds?|steals?|blocks?|turnovers?|attempts?|threes?|[A-Z]{2,5})\b)/g,
+      "$1\u00a0",
+    )
+    .replace(/(at least|at most|more than|less than) (?=\d)/g, "$1\u00a0")
+    .replace(/([≥≤<>]) (?=\d)/g, "$1\u00a0");
 }

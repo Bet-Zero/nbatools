@@ -1,3 +1,5 @@
+import { singleSample } from "./singleSample";
+import SingleLog from "./SingleLog";
 import { shootingRank } from "../../lib/shooting";
 import type { SearchStep } from "../../hooks/useSearch";
 import CoverageNote from "./CoverageNote";
@@ -33,10 +35,17 @@ import useGameLogs from "./useGameLogs";
 import { useCollection } from "./collection";
 import QuickBoard from "./QuickBoard";
 import { families } from "./split";
-import Share from "./Share";
+import Share, { GameListShare } from "./Share";
 import AnswerQuestion from "./AnswerQuestion";
 
-import { requestedColumns, tableColumns, name, signed } from "./boardColumns";
+import { shortDate } from "./gameScope";
+import {
+  requestedColumns,
+  supportingAverage,
+  tableColumns,
+  name,
+  signed,
+} from "./boardColumns";
 import { BoardHeadline } from "./BoardHeadline";
 import FormatMenu from "./FormatMenu";
 import Columns from "./Columns";
@@ -91,7 +100,9 @@ export default function Board({
       initialSize ?? prefs.size,
     ),
     [start, page] = usePresentation(result, "page", 0);
-  const collection = useCollection(result, size);
+  const single = singleSample(result);
+  const gameList = single && result.request.calculation === "games";
+  const collection = useCollection(result, gameList ? 0 : size);
   const { data, busy, error, changed, more, cancel, retryAt } = collection;
   const resume = changed ? (
     <button onClick={refresh}>Run on latest data</button>
@@ -140,11 +151,9 @@ export default function Board({
         "ts_pct",
       ])
     : tableColumns(data, requested, family, prefs.mine);
-  const gameSource = useGameLogs(
-    result,
-    family === "Compact" ? undefined : cols.map((c) => c.metric),
-  );
-  const separateGP = !cols.some((c) => c.key === "games");
+  const separateGP =
+    !(single && q.calculation === "count") &&
+    !cols.some((c) => c.key === "games");
   const seen = new Set<string>();
   const collisions = new Set<string>();
   for (const row of data.rows) {
@@ -161,11 +170,16 @@ export default function Board({
       name(row) +
       (collisions.has(name(row)) ? " #" + (row.player_id ?? row.team_id) : ""),
   }));
+  const gameSource = useGameLogs(
+    result,
+    family === "Compact" ? undefined : cols.map((c) => c.metric),
+    single ? pool[0] : undefined,
+  );
   function show(item: SampleRow, button?: HTMLButtonElement) {
     if (button) trigger.current = button;
     history.pushState({ ...history.state, nbaPerson: true }, "");
     inspect(item);
-    gameSource.preview(item);
+    if (!single) gameSource.preview(item);
   }
   const total =
     q.limit && !q.include_ties
@@ -266,8 +280,33 @@ export default function Board({
     data.rows.every(
       (r) =>
         r.sample.performances > 0 &&
-        (r.line?.pts != null || r.line?.ast != null || r.line?.reb != null),
+        ["pts", "ast", "reb"].some(
+          (k) => (single ? supportingAverage(r, k) : r.line?.[k]) != null,
+        ),
     );
+  const summary = () => {
+    const rows = sorted.map((x) => x.row);
+    if (!single || leader.game_ids.length >= leader.sample.performances)
+      return { ...data, rows };
+    const games = gameSource.logs[pool[0].key]?.games;
+    if (games)
+      return {
+        ...data,
+        rows: [{ ...leader, game_ids: games.map((g) => g.game_id) }],
+      };
+    return {
+      ...data,
+      rows,
+      notes: [
+        ...data.notes,
+        "Summary includes " +
+          leader.game_ids.length +
+          " of " +
+          leader.sample.performances +
+          " game IDs. Select Game log for all games.",
+      ],
+    };
+  };
   const opponent = boardOpponent(data, total);
   const heading = ranked
     ? q.rank === "asc"
@@ -326,7 +365,7 @@ export default function Board({
           />
           <CoverageNote result={data} />
           <footer>
-            <small>Through {data.cutoff}</small>
+            <small>Through {shortDate(data.cutoff)}</small>
             <button
               aria-label="Save query"
               aria-pressed={bookmarked}
@@ -368,270 +407,301 @@ export default function Board({
               table={{ family, select: changeTable, mine: () => open("mine") }}
             />
           )}
-          {panel === "share" && (
-            <Share
-              collection={data.has_more ? collection : undefined}
-              selfContainedCard
-              key={sort + asc}
-              result={result}
-              logs={
-                chartable
-                  ? {
-                      samples: pool,
-                      source: gameSource,
-                      refresh,
-                    }
-                  : undefined
-              }
-              wording={wording}
-              english={english}
-              label={
-                heading +
-                (sort
-                  ? " · Sorted by " +
-                    (column?.title || sort) +
-                    (asc ? " ascending" : " descending")
-                  : "")
-              }
-              close={() => toggle("share")}
-              data={{ ...data, rows: sorted.map((x) => x.row) }}
-              grid={{
-                art: sorted.map(({ row: r }) => ({
-                  ...rowArt(r, q),
-                  column: q.subject === "team" ? "Team" : "Player",
-                  kind:
-                    prefs.art === "Headshots" && r.player_id
-                      ? "thumbnail"
-                      : "mark",
-                })),
-                columns: [
-                  ...(ranked ? [{ name: "#", fixed: true }] : []),
-                  {
-                    name: q.subject === "team" ? "Team" : "Player",
-                    fixed: true,
-                  },
-                  ...(separateGP ? [{ name: "GP", fixed: true }] : []),
-                  ...cols.map((c, i) => ({
-                    name: c.title,
-                    metric: c.metric,
-                    featured: !i,
-                    rankBy: !!ranked && !i,
+          {panel === "share" &&
+            (gameList ? (
+              <GameListShare
+                item={pool[0]}
+                source={gameSource}
+                english={english}
+                wording={wording}
+                close={() => toggle("share")}
+              />
+            ) : (
+              <Share
+                collection={data.has_more ? collection : undefined}
+                selfContainedCard
+                key={sort + asc}
+                result={result}
+                logs={
+                  chartable || single
+                    ? {
+                        samples: pool,
+                        source: gameSource,
+                        refresh,
+                      }
+                    : undefined
+                }
+                wording={wording}
+                english={english}
+                label={
+                  heading +
+                  (sort
+                    ? " · Sorted by " +
+                      (column?.title || sort) +
+                      (asc ? " ascending" : " descending")
+                    : "")
+                }
+                close={() => toggle("share")}
+                data={summary()}
+                grid={{
+                  art: sorted.map(({ row: r }) => ({
+                    ...rowArt(r, q),
+                    column: q.subject === "team" ? "Team" : "Player",
+                    kind:
+                      prefs.art === "Headshots" && r.player_id
+                        ? "thumbnail"
+                        : "mark",
                   })),
-                ],
-                rows: sorted.map(({ row: r }) => [
-                  ...(ranked
-                    ? [String(r.rank) + ((r.tied ?? 0) > 1 ? "=" : "")]
-                    : []),
-                  name(r),
-                  ...(separateGP ? [String(r.sample.performances)] : []),
-                  ...cols.map(
-                    (c, i) =>
-                      c.show(r) +
-                      (!i && shooting ? "\n" + shooting.inputs(r).volume : ""),
-                  ),
-                ]),
-              }}
-            />
-          )}
+                  columns: [
+                    ...(ranked ? [{ name: "#", fixed: true }] : []),
+                    {
+                      name: q.subject === "team" ? "Team" : "Player",
+                      fixed: true,
+                    },
+                    ...(separateGP ? [{ name: "GP", fixed: true }] : []),
+                    ...cols.map((c, i) => ({
+                      name: c.title,
+                      metric: c.metric,
+                      featured: !i,
+                      rankBy: !!ranked && !i,
+                    })),
+                  ],
+                  rows: sorted.map(({ row: r }) => [
+                    ...(ranked
+                      ? [String(r.rank) + ((r.tied ?? 0) > 1 ? "=" : "")]
+                      : []),
+                    name(r),
+                    ...(separateGP ? [String(r.sample.performances)] : []),
+                    ...cols.map(
+                      (c, i) =>
+                        c.show(r) +
+                        (!i && shooting
+                          ? "\n" + shooting.inputs(r).volume
+                          : ""),
+                    ),
+                  ]),
+                }}
+              />
+            ))}
         </article>
         <section className="evidence">
-          <div className="spread">
-            <h3>
-              {heading}
-              {requested.length > 3 && " · " + requested.length + " measures"}
-            </h3>
-            {total > 10 ? (
-              <button
-                type="button"
-                className="boardDepth"
-                aria-pressed={family !== "Compact"}
-                onClick={() =>
-                  changeTable(family === "Compact" ? "Extended" : "Compact")
-                }
-              >
-                {family === "Compact" ? "More stats" : "Compact"}{" "}
-                <Icon name="forward" size={13} />
-              </button>
-            ) : (
-              <small>
-                {plural(total, q.subject === "team" ? "team" : "player")}
-              </small>
-            )}
-          </div>
-          {total > 10 && (
-            <BoardTools
-              count={total}
-              noun={q.subject === "team" ? "team" : "player"}
-              size={size}
-              resize={(n) => {
-                resize(n);
-                page(0);
-                more(n);
-              }}
-              index={index}
-              needMore={!!data.has_more && !error && !busy}
-              more={() => more()}
-              find={find}
-              filter={filter}
-              focusMatch={() => {
-                const target = board.current?.querySelector<HTMLButtonElement>(
-                  'tr[aria-selected="true"] th button',
-                );
-                target?.focus();
-                target?.scrollIntoView?.({
-                  block: "center",
-                  inline: "nearest",
-                });
-              }}
+          {single ? (
+            <SingleLog
+              item={pool[0]}
+              source={gameSource}
+              refresh={refresh}
+              details={(button) => show(pool[0], button)}
             />
-          )}
-          {find && index < 0 && !data.has_more && (
-            <p>No match in this result</p>
-          )}
-          {busy && panel !== "share" && (
-            <p role="status">
-              Loading results · {pool.length} of {total}{" "}
-              <button onClick={cancel}>Cancel</button>
-            </p>
-          )}
-          {error && panel !== "share" && (
-            <p role="alert" className="collectionStatus">
-              {error}
-              {resume}
-            </p>
-          )}
-          <WideTable owner={result} label="results">
-            <table
-              ref={board}
-              className="board"
-              data-ranked={ranked}
-              data-compact={family === "Compact" && cols.length <= 3}
-            >
-              <thead>
-                <tr>
-                  {ranked && <th>#</th>}
-                  {header("Name", q.subject === "team" ? "Team" : "Player")}
-                  {separateGP && header("GP", "GP", "Games played")}
-                  {cols.map((c) => header(c.key, c.title, c.description))}
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((item, i) => {
-                  const r = item.row;
-                  const badge =
-                    prefs.art === "Headshots" && r.player_name
-                      ? r.player_name
-                          .split(" ")
-                          .map((t) => t[0])
-                          .slice(0, 2)
-                          .join("")
-                      : r.team_abbrs?.join("/") || "";
-                  return (
-                    <tr key={item.drill} aria-selected={offset + i === index}>
-                      {ranked && (
-                        <td>
-                          {(r.tied ?? 0) > 1 ? "T" : ""}
-                          {r.rank}
-                        </td>
-                      )}
-                      <th>
-                        <button
-                          aria-label={[name(r), r.team_abbrs?.join(" / ")]
-                            .filter(Boolean)
-                            .join(" · ")}
-                          title={name(r)}
-                          onClick={(e) => show(item, e.currentTarget)}
+          ) : (
+            <>
+              <div className="spread">
+                <h3>
+                  {heading}
+                  {requested.length > 3 &&
+                    " · " + requested.length + " measures"}
+                </h3>
+                {total > 10 ? (
+                  <button
+                    type="button"
+                    className="boardDepth"
+                    aria-pressed={family !== "Compact"}
+                    onClick={() =>
+                      changeTable(family === "Compact" ? "Extended" : "Compact")
+                    }
+                  >
+                    {family === "Compact" ? "More stats" : "Compact"}{" "}
+                    <Icon name="forward" size={13} />
+                  </button>
+                ) : (
+                  <small>
+                    {plural(total, q.subject === "team" ? "team" : "player")}
+                  </small>
+                )}
+              </div>
+              {total > 10 && (
+                <BoardTools
+                  count={total}
+                  noun={q.subject === "team" ? "team" : "player"}
+                  size={size}
+                  resize={(n) => {
+                    resize(n);
+                    page(0);
+                    more(n);
+                  }}
+                  index={index}
+                  needMore={!!data.has_more && !error && !busy}
+                  more={() => more()}
+                  find={find}
+                  filter={filter}
+                  focusMatch={() => {
+                    const target =
+                      board.current?.querySelector<HTMLButtonElement>(
+                        'tr[aria-selected="true"] th button',
+                      );
+                    target?.focus();
+                    target?.scrollIntoView?.({
+                      block: "center",
+                      inline: "nearest",
+                    });
+                  }}
+                />
+              )}
+              {find && index < 0 && !data.has_more && (
+                <p>No match in this result</p>
+              )}
+              {busy && panel !== "share" && (
+                <p role="status">
+                  Loading results · {pool.length} of {total}{" "}
+                  <button onClick={cancel}>Cancel</button>
+                </p>
+              )}
+              {error && panel !== "share" && (
+                <p role="alert" className="collectionStatus">
+                  {error}
+                  {resume}
+                </p>
+              )}
+              <WideTable owner={result} label="results">
+                <table
+                  ref={board}
+                  className="board"
+                  data-ranked={ranked}
+                  data-compact={family === "Compact" && cols.length <= 3}
+                >
+                  <thead>
+                    <tr>
+                      {ranked && <th>#</th>}
+                      {header("Name", q.subject === "team" ? "Team" : "Player")}
+                      {separateGP && header("GP", "GP", "Games played")}
+                      {cols.map((c) => header(c.key, c.title, c.description))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((item, i) => {
+                      const r = item.row;
+                      const badge =
+                        prefs.art === "Headshots" && r.player_name
+                          ? r.player_name
+                              .split(" ")
+                              .map((t) => t[0])
+                              .slice(0, 2)
+                              .join("")
+                          : r.team_abbrs?.join("/") || "";
+                      return (
+                        <tr
+                          key={item.drill}
+                          aria-selected={offset + i === index}
                         >
-                          {badge && (
-                            <span
-                              style={
-                                {
-                                  "--ink": accent(
-                                    r.team_abbrs?.length === 1
-                                      ? r.team_abbrs[0]
-                                      : undefined,
-                                  ),
-                                } as CSSProperties
+                          {ranked && (
+                            <td>
+                              {(r.tied ?? 0) > 1 ? "T" : ""}
+                              {r.rank}
+                            </td>
+                          )}
+                          <th>
+                            <button
+                              aria-label={[name(r), r.team_abbrs?.join(" / ")]
+                                .filter(Boolean)
+                                .join(" · ")}
+                              title={name(r)}
+                              onClick={(e) => show(item, e.currentTarget)}
+                            >
+                              {badge && (
+                                <span
+                                  style={
+                                    {
+                                      "--ink": accent(
+                                        r.team_abbrs?.length === 1
+                                          ? r.team_abbrs[0]
+                                          : undefined,
+                                      ),
+                                    } as CSSProperties
+                                  }
+                                >
+                                  <Art
+                                    {...rowArt(r, q)}
+                                    kind={
+                                      prefs.art === "Headshots" && !!r.player_id
+                                        ? "thumbnail"
+                                        : "mark"
+                                    }
+                                    label={badge}
+                                  />
+                                </span>
+                              )}{" "}
+                              {ranked && r.player_name ? (
+                                <>
+                                  <span className="rowFull">{name(r)}</span>
+                                  <span className="rowShort">
+                                    {name(r).replace(/^(\S)\S*\s+/u, "$1. ")}
+                                  </span>
+                                </>
+                              ) : (
+                                name(r)
+                              )}
+                            </button>
+                          </th>
+                          {separateGP && <td>{r.sample.performances}</td>}
+                          {cols.map((k, j) => (
+                            <td
+                              key={k.key}
+                              className={
+                                !j
+                                  ? "featured"
+                                  : j < requested.length
+                                    ? "requested"
+                                    : ""
                               }
                             >
-                              <Art
-                                {...rowArt(r, q)}
-                                kind={
-                                  prefs.art === "Headshots" && !!r.player_id
-                                    ? "thumbnail"
-                                    : "mark"
-                                }
-                                label={badge}
-                              />
-                            </span>
-                          )}{" "}
-                          {ranked && r.player_name ? (
-                            <>
-                              <span className="rowFull">{name(r)}</span>
-                              <span className="rowShort">
-                                {name(r).replace(/^(\S)\S*\s+/u, "$1. ")}
-                              </span>
-                            </>
-                          ) : (
-                            name(r)
-                          )}
-                        </button>
-                      </th>
-                      {separateGP && <td>{r.sample.performances}</td>}
-                      {cols.map((k, j) => (
-                        <td
-                          key={k.key}
-                          className={
-                            !j
-                              ? "featured"
-                              : j < requested.length
-                                ? "requested"
-                                : ""
-                          }
-                        >
-                          {k.show(r)}
-                          {!j && shooting && (
-                            <small className="shotVolume">
-                              {shooting.inputs(r).volume}
-                            </small>
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </WideTable>
-          {(total > size || offset > 0) && (
-            <nav className="spread">
-              <button
-                disabled={!offset}
-                onClick={() => {
-                  filter("");
-                  page(offset - size);
-                }}
-              >
-                Previous
-              </button>
-              {offset + 1}–{offset + visible.length} of {total}
-              <button
-                disabled={offset + size >= total || busy}
-                onClick={() => {
-                  filter("");
-                  page(offset + size);
-                  more(offset + 2 * size);
-                }}
-              >
-                Next
-              </button>
-            </nav>
+                              {k.show(r)}
+                              {!j && shooting && (
+                                <small className="shotVolume">
+                                  {shooting.inputs(r).volume}
+                                </small>
+                              )}
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </WideTable>
+              {(total > size || offset > 0) && (
+                <nav className="spread">
+                  <button
+                    disabled={!offset}
+                    onClick={() => {
+                      filter("");
+                      page(offset - size);
+                    }}
+                  >
+                    Previous
+                  </button>
+                  {offset + 1}–{offset + visible.length} of {total}
+                  <button
+                    disabled={offset + size >= total || busy}
+                    onClick={() => {
+                      filter("");
+                      page(offset + size);
+                      more(offset + 2 * size);
+                    }}
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
+            </>
           )}
           <nav className="spread">
             {chartable && (
               <button
                 aria-expanded={panel === "chart"}
-                onClick={() => toggle("chart")}
+                onClick={() => {
+                  if (single && panel !== "chart")
+                    gameSource.expand(pool[0], false, true);
+                  toggle("chart");
+                }}
               >
                 <Icon name="chart" size={16} />
                 {panel === "chart" ? "Hide chart" : "Show chart"}
@@ -644,6 +714,7 @@ export default function Board({
                 aria-expanded={panel === v}
                 onClick={() => toggle(v)}
               >
+                <Icon name={v === "Follow up" ? "follow" : "info"} size={16} />
                 {v}
               </button>
             ))}
@@ -661,10 +732,38 @@ export default function Board({
           {panel === "What counted?" && (
             <section className="sampleNotes">
               <p>{describeScope(q, data.identities)}</p>
-              <p>Choose a row to see the games behind it.</p>
+              {single ? (
+                <p>
+                  Each row opens the full box score. Sorting uses all qualifying
+                  games.
+                </p>
+              ) : (
+                <p>Choose a row to see the games behind it.</p>
+              )}
+              {single &&
+                !q.analysis &&
+                ["games", "count"].includes(q.calculation) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      apply({
+                        ...q,
+                        group_by:
+                          q.subject === "team"
+                            ? ["team", "venue"]
+                            : "player_venue",
+                        rank: null,
+                        limit: null,
+                        include_ties: undefined,
+                      })
+                    }
+                  >
+                    Split by venue
+                  </button>
+                )}
               <details>
                 <summary>Calculation details</summary>
-                {ranked &&
+                {(ranked || single) &&
                   data.notes
                     .filter((n) => n !== "Regular season by default.")
                     .map((note) => <p key={note}>{note}</p>)}
@@ -735,6 +834,7 @@ export default function Board({
           {selected && (
             <Person
               item={selected}
+              startStats={single}
               cols={cols}
               close={close}
               peers={sorted}

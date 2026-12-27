@@ -1,0 +1,264 @@
+import {
+  metricLabels,
+  type GameResult,
+  type Step,
+  type Threshold,
+} from "../../api/search";
+import { advanced, namesFor, percentages } from "../../lib/search";
+import { competition, sampleCount } from "./split";
+import { name } from "./boardColumns";
+import { gameLabel } from "./logs";
+
+const together = new Intl.ListFormat("en");
+const day = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+export const shortDate = (s: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s))
+    ? day.format(new Date(s + "T12:00Z"))
+    : s;
+export function dateSpan(a?: string | null, b?: string | null) {
+  if (a && b && a === b) return shortDate(a);
+  if (!a) return b ? "through " + shortDate(b) : "";
+  if (!b) return "from " + shortDate(a);
+  const from = shortDate(a);
+  return (
+    (a.slice(0, 4) === b.slice(0, 4) ? from.replace(/, \d{4}$/, "") : from) +
+    " – " +
+    shortDate(b)
+  );
+}
+export function clubName(value: string) {
+  return value.startsWith("#") || value.startsWith("Team ") || value.length < 5
+    ? value
+    : "the " + value;
+}
+
+const pct = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  maximumSignificantDigits: 16,
+});
+const compactStat: Record<string, string> = {
+  fg3a: "3PA",
+  fg3m: "3PM",
+  minutes: "MIN",
+  double_double: "double-double",
+  triple_double: "triple-double",
+};
+export function conditionStat(t: Threshold) {
+  const label = metricLabels[t.stat];
+  const show = (n: number) =>
+    !percentages.has(t.stat)
+      ? String(n)
+      : advanced.has(t.stat)
+        ? n + "%"
+        : pct.format(n);
+  const { min_value: lo, max_value: hi } = t;
+  const exact = lo != null && lo === hi && !t.strict_min && !t.strict_max;
+  const lower = lo == null ? "" : show(lo),
+    upper = hi == null ? "" : show(hi);
+  const range = exact
+    ? "exactly " + lower
+    : [
+        lo != null && (t.strict_min ? "more than " : "at least ") + lower,
+        hi != null && (t.strict_max ? "less than " : "at most ") + upper,
+      ]
+        .filter(Boolean)
+        .join(" and ");
+  const short = exact
+    ? lower
+    : [
+        lo != null && (t.strict_min ? ">" + lower : lower + "+"),
+        hi != null && (t.strict_max ? "<" : "≤") + upper,
+      ]
+        .filter(Boolean)
+        .join(" & ");
+  const team =
+    t.owner === "opponent" ? "opponent " : t.owner === "team" ? "team " : "";
+  const unit = label.toLowerCase();
+  const mark =
+    compactStat[t.stat] ??
+    (label.includes(" ") && !t.stat.endsWith("_pct")
+      ? label
+      : gameLabel(t.stat));
+  const amountFirst =
+    !percentages.has(t.stat) &&
+    ![
+      "margin",
+      "plus_minus",
+      "rest_advantage",
+      "conference_rank",
+      "division_rank",
+    ].includes(t.stat);
+  return {
+    words: amountFirst
+      ? range + " " + team + unit
+      : team + unit + " of " + range,
+    tag: amountFirst ? short + " " + team + mark : team + mark + " " + short,
+  };
+}
+
+// Only combine predicates within the same window. A last-N step is an
+// operation on the population built so far, not a movable description.
+function sampleParts(steps: Step[], r: GameResult) {
+  const tags: string[] = [],
+    details: string[] = [],
+    stats: string[] = [];
+  let result = "",
+    venue = "";
+  for (const step of steps) {
+    if ("stat" in step) {
+      const { words, tag } = conditionStat(step);
+      stats.push(words);
+      tags.push(tag);
+    } else if ("wl" in step && !result) {
+      result = step.wl === "W" ? "wins" : "losses";
+    } else if ("venue" in step && !venue) {
+      venue =
+        step.venue === "away"
+          ? "road"
+          : step.venue === "home"
+            ? "home"
+            : "neutral-site";
+    } else if (
+      "player_id" in step &&
+      !step.conditions?.length &&
+      !step.reason
+    ) {
+      const person = namesFor([step.player_id], "players", r.identities);
+      const prefix = step.side === "opponent" ? "against teams " : "";
+      const state =
+        step.state === "missed"
+          ? "missed by"
+          : step.state === "without"
+            ? "without"
+            : "with";
+      details.push(prefix + state + " " + person);
+      tags.push(prefix + state + " " + person);
+    } else if ("ids" in step) {
+      const label =
+        (step.side === "opponent" ? "against " : "for ") +
+        clubName(namesFor(step.ids, "teams", r.identities));
+      details.push(label);
+      tags.push(label);
+    } else if (
+      "field" in step &&
+      step.field === "role" &&
+      step.side !== "opponent"
+    ) {
+      const label = step.value === "bench" ? "off the bench" : "as a starter";
+      details.push(label);
+      tags.push(label);
+    } else if (
+      "field" in step &&
+      ["division", "conference"].includes(step.field) &&
+      step.side === "opponent"
+    ) {
+      const group =
+        step.value +
+        " " +
+        (step.field === "division" ? "Division" : "Conference");
+      details.push("against the " + group);
+      tags.push(group);
+    } else {
+      // Keep unfamiliar predicates lossless. They are explained separately
+      // instead of treating an arbitrary expression as prose.
+      return;
+    }
+  }
+  const noun = [venue, result || "games"].filter(Boolean).join(" ");
+  if (venue || result) tags.unshift([venue, result].filter(Boolean).join(" "));
+  return {
+    noun,
+    tag: tags.join(" · "),
+    suffix: [...details, stats.length ? "with " + together.format(stats) : ""]
+      .filter(Boolean)
+      .join(" "),
+    stats,
+    details,
+  };
+}
+export function gameScope(r: GameResult) {
+  const { request: q, identities } = r;
+  const row = r.rows[0],
+    count = row.sample.performances;
+  const team = q.subject === "team";
+  const who = team ? clubName(name(row)) : name(row);
+  const window = q.steps.findIndex((step) => "last" in step);
+  const before = sampleParts(
+    window < 0 ? q.steps : q.steps.slice(0, window),
+    r,
+  );
+  const after =
+    window < 0 ? undefined : sampleParts(q.steps.slice(window + 1), r);
+  const last = q.steps[window];
+  const limit = last && "last" in last ? last.last : undefined;
+  if (!before || (limit && (!after || count > limit))) return;
+  const clubs =
+    !team && q.team_ids?.length
+      ? "for " + clubName(namesFor(q.team_ids, "teams", identities))
+      : "";
+  const opponent = q.opponent_ids?.length
+    ? namesFor(q.opponent_ids, "teams", identities)
+    : "";
+  const against = opponent && !team ? "against " + clubName(opponent) : "";
+  const matchup = [clubs, against].filter(Boolean).join(" ");
+  const tag = opponent
+    ? team
+      ? "Against " + opponent
+      : "vs " +
+        (identities?.teams.find(
+          (t) => t.id === q.opponent_ids?.[0] && q.opponent_ids.length === 1,
+        )?.abbr ?? opponent)
+    : limit
+      ? "Last " + sampleCount(limit, before.noun)
+      : before.tag;
+  const filtered = window >= 0 && window < q.steps.length - 1;
+  let games = [sampleCount(count, before.noun), matchup, before.suffix]
+    .filter(Boolean)
+    .join(" ");
+  const possessive = team ? "their" : "his";
+  if (limit && after) {
+    const windowName =
+      filtered && count < limit
+        ? "the most recent " + before.noun + " (up to " + limit + ")"
+        : possessive + " last " + sampleCount(limit, before.noun);
+    const from = [windowName, matchup, before.suffix].filter(Boolean).join(" ");
+    if (filtered)
+      games = [sampleCount(count, after.noun), after.suffix, "among " + from]
+        .filter(Boolean)
+        .join(" ");
+    else if (count === limit) games = from;
+    else games += " (last " + limit + " requested)";
+  }
+  const career =
+    !!q.end_season &&
+    r.notes.some((n) => n.startsWith("Career and all-time coverage begins"));
+  const multi = q.end_season && q.end_season !== q.season;
+  const season = multi
+    ? q.season.replace("-", "–") + " through " + q.end_season!.replace("-", "–")
+    : q.season.replace("-", "–");
+  const when = career
+    ? "in the " + q.season_type.toLowerCase()
+    : multi
+      ? "from " + season + " (" + q.season_type.toLowerCase() + ")"
+      : (limit && !filtered && count === limit ? "of the " : "during the ") +
+        competition(q);
+  const queryDates = dateSpan(q.start_date, q.end_date);
+  return {
+    who,
+    games,
+    tag,
+    when,
+    career,
+    queryDates,
+    before,
+    filtered,
+    limit,
+    matchup,
+    opponent,
+  };
+}

@@ -10,6 +10,7 @@ import usePresentation from "../../hooks/usePresentation";
 import {
   useCallback,
   useLayoutEffect,
+  useMemo,
   useEffect,
   useRef,
   useState,
@@ -139,30 +140,35 @@ export function Box({
     const nearby = (step ? [step, 2 * step, 3 * step] : [1, -1])
       .map((offset) => games[index + offset])
       .filter(Boolean);
-    fetchBox(
-      g,
-      result.request,
-      result.generation,
-      AbortSignal.any([abort.signal, AbortSignal.timeout(16000)]),
-      false,
-      nearby,
-    )
-      .then((b) => {
-        if (!abort.signal.aborted) setBox(b);
-      })
-      .catch((e) => {
-        if (!abort.signal.aborted) {
-          delay(e instanceof ApiRequestError ? e.retryAt : undefined);
-          invalidate(
-            e instanceof ApiRequestError && e.code === "generation_changed",
-          );
-          fail(
-            e.name === "TimeoutError"
-              ? "Loading the game evidence timed out."
-              : e.message,
-          );
-        }
-      });
+    // A dialog can be torn down before its first effect settles (including
+    // the development mount check). Don't issue a box read for a closed one.
+    queueMicrotask(() => {
+      if (abort.signal.aborted) return;
+      fetchBox(
+        g,
+        result.request,
+        result.generation,
+        AbortSignal.any([abort.signal, AbortSignal.timeout(16000)]),
+        false,
+        nearby,
+      )
+        .then((b) => {
+          if (!abort.signal.aborted) setBox(b);
+        })
+        .catch((e) => {
+          if (!abort.signal.aborted) {
+            delay(e instanceof ApiRequestError ? e.retryAt : undefined);
+            invalidate(
+              e instanceof ApiRequestError && e.code === "generation_changed",
+            );
+            fail(
+              e.name === "TimeoutError"
+                ? "Loading the game evidence timed out."
+                : e.message,
+            );
+          }
+        });
+    });
     return () => abort.abort();
   }, [g, result, attempt, games, index]);
   function change(i: number) {
@@ -292,6 +298,7 @@ export function GameLog({
   metric,
   result,
   hide,
+  action,
   overview,
   continuation,
   view,
@@ -301,7 +308,8 @@ export function GameLog({
   metric: string;
   columns?: string[];
   result: GameResult;
-  hide: () => void;
+  hide?: () => void;
+  action?: React.ReactNode;
   overview?: () => void;
   continuation?: Continuation;
   view?: LogView;
@@ -324,8 +332,16 @@ export function GameLog({
     move(0);
     (onView ?? setLocal)({ ...options, ...next });
   };
-  const fields = gameFields(result, metric, columns, sort);
-  const list = orderedGames(games, options);
+  const [showLine, setLine] = usePresentation(games, "logColumns", false);
+  const full = gameFields(result, metric, columns, sort);
+  const compact = !columns && !overview && full.length > 3;
+  const fields = compact && !showLine ? full.slice(0, 3) : full;
+  if (compact && !showLine && full.includes(sort) && !fields.includes(sort))
+    fields[2] = sort;
+  const years =
+    result.request.end_season &&
+    result.request.end_season !== result.request.season;
+  const list = useMemo(() => orderedGames(games, options), [games, options]);
   const total = continuation?.total ?? list.length;
   const start = all && !overview && offset < list.length ? offset : 0;
   const visible = list.slice(
@@ -362,7 +378,11 @@ export function GameLog({
   const paged = !overview && all && total > logPageSize;
   async function advance() {
     const next = start + logPageSize;
-    if (next < list.length || (continuation && (await continuation.load())))
+    if (
+      !continuation ||
+      next + logPageSize <= list.length ||
+      (await continuation.load())
+    )
       move(next);
   }
   return (
@@ -386,7 +406,7 @@ export function GameLog({
               {start + visible.length} of {total}{" "}
               {total === 1 ? "game" : "games"}
             </small>
-            <button onClick={hide}>Hide games</button>
+            {hide ? <button onClick={hide}>Hide games</button> : action}
           </div>
         )}
         {paged && (
@@ -413,7 +433,10 @@ export function GameLog({
         )}
         {!list.length && <p>No games in this view.</p>}
         <WideTable owner={games} label="game log">
-          <table>
+          <table
+            data-dense={fields.length > 3 || undefined}
+            data-years={years || undefined}
+          >
             <thead>
               <tr>
                 {[
@@ -470,6 +493,12 @@ export function GameLog({
                         "en-US",
                         { month: "short", day: "numeric" },
                       )}
+                      {years && (
+                        <span className="gameYear">
+                          {" "}
+                          {g.game_date.slice(0, 4)}
+                        </span>
+                      )}
                     </button>
                   </td>
                   <td>
@@ -516,12 +545,30 @@ export function GameLog({
             </label>
             {total > 5 && (
               <button
-                onClick={() => {
+                disabled={continuation?.loading}
+                onClick={async () => {
+                  if (
+                    !all &&
+                    continuation &&
+                    list.length < logPageSize &&
+                    !(await continuation.load())
+                  )
+                    return;
                   move(0);
                   expand(!all);
                 }}
               >
                 {all ? "Show fewer" : "Show all " + total + " games"}
+              </button>
+            )}
+            {compact && (
+              <button
+                type="button"
+                className="moreFields"
+                aria-expanded={showLine}
+                onClick={() => setLine(!showLine)}
+              >
+                {showLine ? "Fewer stats" : "More stats"}
               </button>
             )}
           </div>

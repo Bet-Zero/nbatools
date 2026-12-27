@@ -13,7 +13,7 @@ import { amount, plural } from "../../lib/resultDisplay";
 import { Settings } from "../../hooks/preferences";
 import { name, cardValue, type Column } from "./boardColumns";
 import { BoardDifference } from "./BoardDifference";
-import { lineStory } from "./lineStory";
+import { lineStory, routineNote } from "./lineStory";
 import { rankAnswer, rankedSample } from "./rankAnswer";
 import Art, { HeroArt } from "./Art";
 import "./boardHeadline.css";
@@ -58,12 +58,9 @@ export function BoardHeadline({
     style === "Minimal",
   );
   const ranking = ranked && !multiple && rankAnswer(data, primary.title);
-  const solo =
-    !ranked &&
-    !multiple &&
-    requested.length === 1 &&
-    lineStory(data, requested);
+  const solo = lineStory(data, requested);
   const tell = style === "Classic" && solo;
+  const line = !!q.analysis || q.calculation === "games";
   const sampleNote =
     "Separate player appearances. Add head to head for opposing games.";
   const separate =
@@ -137,6 +134,7 @@ export function BoardHeadline({
       <div
         className={
           "hero boardHero" +
+          (solo ? " singleHero" : "") +
           (duel ? " paired" : "") +
           (stacked || (ranked && shown.length > 1) ? " stacked" : "")
         }
@@ -161,7 +159,7 @@ export function BoardHeadline({
           const club = r.team_abbrs?.length === 1 ? r.team_abbrs[0] : undefined;
           const v = primary.get(r);
           const basis = bases(r);
-          const showMeasure = !q.analysis || ranked || columns.length === 1;
+          const showMeasure = !line || ranked || columns.length === 1;
           const codes = r.team_abbrs?.join("/");
           return (
             <div
@@ -188,9 +186,11 @@ export function BoardHeadline({
               )}
               <div className="matchIdentity">
                 <h2>
-                  {!multiple && q.subject !== "team" && (
-                    <Art {...rowArt(r, q)} label={codes} />
-                  )}
+                  {!multiple &&
+                    (q.subject !== "team" || (solo && !!club)) &&
+                    (!solo || !!club) && (
+                      <Art {...rowArt(r, q)} label={codes} />
+                    )}
                   {name(r)}
                 </h2>
                 {multiple && (
@@ -204,17 +204,24 @@ export function BoardHeadline({
                   </small>
                 )}
               </div>
-              {opponent && <h4>Against {opponent}</h4>}
-              {solo && solo.condition && <h4>{solo.condition}</h4>}
+              {opponent && !solo && <h4>Against {opponent}</h4>}
+              {solo?.condition && <h4>{solo.condition}</h4>}
               {showMeasure && (
                 <div className="heroValue">
                   <strong className={v == null ? "wordValue" : undefined}>
                     {cardValue(r, primary)}
                   </strong>{" "}
-                  {primary.title}
+                  <span>
+                    {solo &&
+                    ["games", "count"].includes(q.calculation) &&
+                    r.sample.performances === 1 &&
+                    primary.title === "games"
+                      ? "game"
+                      : primary.title}
+                  </span>
                 </div>
               )}
-              {!tell &&
+              {!solo &&
                 (!multiple ||
                   q.calculation === "record" ||
                   style === "Context") && (
@@ -243,7 +250,7 @@ export function BoardHeadline({
                     (k === "total_minutes" || k === "avg_minutes") &&
                     sample?.support.has(k),
                 ) && <small>Minutes cutoff met · Exact time unavailable</small>}
-              {q.analysis && columns.length > 1 && (
+              {line && columns.length > 1 && (
                 <div className="multi singleStats" data-size={columns.length}>
                   {columns.slice(ranked ? 1 : 0).map((c) => (
                     <b key={c.key}>
@@ -266,8 +273,13 @@ export function BoardHeadline({
                   )}
                 </span>
               )}
-              {basis && <small>{basis}</small>}
-              {style === "Context" &&
+              {basis && (
+                <small className="shotBasis">
+                  {(columns.length === 1 && solo?.shots) || basis}
+                </small>
+              )}
+              {!solo &&
+                style === "Context" &&
                 r.sample.start_date &&
                 r.sample.end_date && (
                   <small>
@@ -307,12 +319,43 @@ export function BoardHeadline({
         <BoardDifference result={data} rows={shown} columns={columns} />
       )}
       {ranking && <p className="matchSummary">{ranking.summary}</p>}
-      {tell ? (
-        <p className="matchSummary">
-          {tell.lead}
-          <b>{tell.value}</b>
-          {tell.end}
-        </p>
+      {solo ? (
+        <>
+          {tell && (
+            <p className="matchSummary">
+              {tell.lead}
+              <b>{tell.value}</b>
+              {tell.end}
+            </p>
+          )}
+          {!tell && solo.context && (
+            <p className="matchScope">{solo.context}</p>
+          )}
+          {(solo.extra || solo.fallback) && (
+            <p className="note">{solo.fallback || solo.extra}</p>
+          )}
+          {style === "Context" && (
+            <p className="note sampleDetail">
+              {[
+                q.calculation === "average" &&
+                  !q.analysis &&
+                  lead.sample.total != null &&
+                  amount(lead.sample.total) +
+                    " " +
+                    matchupStat(q.metric) +
+                    " total",
+                q.calculation !== "games" &&
+                  solo.record &&
+                  !q.steps.some((s) => "wl" in s) &&
+                  q.calculation !== "record" &&
+                  solo.record + " W–L",
+                solo.years,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
+        </>
       ) : (
         <p
           className={
@@ -348,7 +391,10 @@ export function BoardHeadline({
       {(sample?.notes ?? data.notes)
         .filter(
           (n) =>
-            n !== "Regular season by default." &&
+            (!routineNote(n) ||
+              (n.startsWith("NBA TeamGameLogs") &&
+                (requested.some((c) => c.metric === "tov") ||
+                  q.steps.some((s) => "stat" in s && s.stat === "tov")))) &&
             n !== sampleNote &&
             !(
               sample &&
@@ -361,7 +407,11 @@ export function BoardHeadline({
         )
         .map((n) => (
           <p className="note" key={n}>
-            {n}
+            {solo?.career && n.startsWith("Career and all-time coverage begins")
+              ? "Database coverage starts in " +
+                q.season.replace("-", "–") +
+                "."
+              : n}
           </p>
         ))}
     </>

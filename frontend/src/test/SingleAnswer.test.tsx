@@ -1,0 +1,281 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import App from "../App";
+import { shareUrl } from "../lib/answerLink";
+import { newRequest } from "../lib/search";
+import type { Game, GameResult, SearchPage } from "../api/search";
+import { loadGames, gameCell } from "../components/explore/logs";
+import { supportingAverage } from "../components/explore/boardColumns";
+import { clearGameLogs } from "../api/logCache";
+
+const games: Game[] = [14, 20, 15, 19, 22, 48].map((pts, i) => ({
+  game_id: "002250013" + (7 - i),
+  game_date: "2025-11-" + (27 - i),
+  team_id: 1,
+  team_abbr: "ATL",
+  opponent_team_id: 2,
+  opponent_team_abbr: "BOS",
+  wl: "W",
+  venue: "away",
+  pts,
+  reb: 4,
+  ast: 7,
+  player_id: 42,
+  player_name: "Sam Wing",
+  stats: {
+    season: "2025-26",
+    team_pts: 115,
+    opp_pts: 112,
+    margin: 3,
+    pts,
+    reb: 4,
+    ast: 7,
+  },
+}));
+const sample = {
+  performances: 6,
+  players: 1,
+  games: 6,
+  total: 138,
+  average: 23,
+  wins: 6,
+  losses: 0,
+  totals: { pts: 138, ast: 42, reb: 24, fgm: 36, stl: 7, minutes: 193 },
+  start_date: games[5].game_date,
+  end_date: games[0].game_date,
+};
+function answer(
+  calculation: "games" | "average" | "count" | "rate",
+): GameResult {
+  const list = calculation === "games",
+    rate = calculation === "rate",
+    count = calculation === "count";
+  const line =
+    rate || calculation === "average" ? { pts: 23, ast: 7, reb: 4 } : undefined;
+  const detail = rate
+    ? {
+        ...sample,
+        numerator: 17,
+        denominator: 36,
+        average: 17 / 36,
+        total: null,
+      }
+    : sample;
+  return {
+    request: {
+      ...newRequest(),
+      season: "2025-26",
+      subject: "player",
+      calculation,
+      metric: rate ? "fg_pct" : "pts",
+      player_ids: [42],
+      rank: null,
+      steps:
+        rate || count
+          ? [{ wl: "W" }, { stat: "ast", min_value: 5 }]
+          : [{ last: 6 }],
+    },
+    page_size: 25,
+    generation: "local-fan",
+    cutoff: "2026-04-12",
+    offset: 0,
+    has_more: false,
+    drill: null,
+    group_count: 1,
+    complete: true,
+    unit: list || count ? "games" : rate ? "FG%" : "PPG",
+    matched: detail,
+    qualified: detail,
+    notes: ["Regular season by default.", "Default season: 2025-26."],
+    rows: [
+      {
+        player_id: 42,
+        player_name: "Sam Wing",
+        sample: detail,
+        venue: null,
+        team_abbrs: ["ATL"],
+        rank: null,
+        tied: 1,
+        value: list ? games.slice(0, 5) : rate ? 17 / 36 : count ? 6 : 23,
+        game_ids: games.slice(0, list ? 5 : 6).map((g) => g.game_id),
+        line,
+      },
+    ],
+  };
+}
+function open(r: GameResult) {
+  const sent: SearchPage[] = [];
+  window.history.replaceState(null, "", shareUrl(r));
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url === "/health") return Response.json({ status: "ok" });
+    if (url === "/freshness")
+      return Response.json({ status: "fresh", seasons: [] });
+    if (url !== "/structured-query") throw Error("Unexpected API call");
+    const page: SearchPage = JSON.parse(String(init.body));
+    sent.push(page);
+    const records = games.slice(page.offset ?? 0);
+    return Response.json({
+      ok: true,
+      result: {
+        ...r,
+        page_size: page.page_size,
+        offset: page.offset ?? 0,
+        drill: page.drill ?? null,
+        rows:
+          page.drill == null
+            ? r.rows
+            : [
+                {
+                  ...r.rows[0],
+                  value: records,
+                  game_ids: records.map((g) => g.game_id),
+                },
+              ],
+      },
+    });
+  });
+  const ui = render(<App />);
+  const logIds = () =>
+    [...ui.container.querySelectorAll("tr[data-game]")].map((n) =>
+      n.getAttribute("data-game"),
+    );
+  return { ui, sent, logIds };
+}
+// Each case represents a fresh search session, beyond the previous query window.
+let at = performance.now();
+beforeEach(() => {
+  at += 61000;
+  vi.spyOn(performance, "now").mockReturnValue(at);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  clearGameLogs();
+  localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+
+it.each(["games", "average", "count", "rate"] as const)(
+  "keeps an identified player's %s answer and the actual contributing games together",
+  async (mode) => {
+    const { ui, sent, logIds } = open(answer(mode));
+    await screen.findByRole("button", { name: "Save query" });
+    const card = ui.container.querySelector(".answerCard")!;
+    expect(card).toHaveTextContent("Sam Wing");
+    expect(card.querySelector("img[data-team=ATL]")).toBeInTheDocument();
+    expect(card).not.toHaveTextContent(
+      /Default season|Regular season by default/,
+    );
+    const lead = card.querySelector(".hero")!;
+    if (mode === "games") {
+      expect(lead).toHaveTextContent("23.0");
+      expect(card).toHaveTextContent("6–0");
+      expect(lead).not.toHaveTextContent("18.0");
+    } else if (mode === "average") expect(lead).toHaveTextContent(/23.0\s*PPG/);
+    else if (mode === "count") expect(lead).toHaveTextContent(/6\s*games/i);
+    else {
+      expect(card).toHaveTextContent(
+        /Wing shot 47.2% from the field.*6 wins.*at least (5|five) assists/,
+      );
+      expect(card).toHaveTextContent(/17\s*(of|\/)\s*36/);
+    }
+    const ids = games.map((g) => g.game_id);
+    await waitFor(() => expect(logIds()).toEqual(ids.slice(0, 5)));
+    expect(sent.filter((p) => p.drill != null)).toHaveLength(
+      mode === "games" ? 0 : 1,
+    );
+    expect(screen.getByText("5 of 6 games")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 6 games" }));
+    await waitFor(() => expect(logIds()).toEqual(ids));
+    fireEvent.click(screen.getByRole("button", { name: "PTS" }));
+    await waitFor(() => expect(logIds()[0]).toBe(ids[5]));
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toMatchObject({
+      request: sent[0].request,
+      generation: "local-fan",
+      drill: 0,
+    });
+  },
+);
+
+it("opens a full line from the list before paging and never invents a percentage", async () => {
+  const result = answer("games");
+  const methods = HTMLDialogElement.prototype;
+  const show = methods.showModal,
+    close = methods.close;
+  methods.showModal = function () {
+    this.open = true;
+  };
+  methods.close = function () {
+    this.open = false;
+  };
+  try {
+    const { ui, sent } = open(result);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Full stat line" }),
+    );
+    const stats = ui.container.querySelector(".profileStats");
+    expect(stats).toHaveTextContent("Traditional");
+    expect(stats).toHaveTextContent("SPG1.2");
+    expect(stats).toHaveTextContent("FGM/G6.0");
+    expect(supportingAverage(result.rows[0], "fg_pct")).toBeUndefined();
+    expect(
+      supportingAverage({ ...result.rows[0], line: { stl: null } }, "stl"),
+    ).toBeNull();
+    expect(sent).toHaveLength(1);
+    expect(
+      gameCell(
+        { ...games[0], stats: { minutes: 0, appearance_seconds: 1 } },
+        "minutes",
+      ),
+    ).toBe("0.01667");
+    ui.unmount();
+  } finally {
+    methods.showModal = show;
+    methods.close = close;
+  }
+});
+it.each(["subject", "ids", "date", "generation", "completion"])(
+  "rejects a changed %s at the first unseen game",
+  async (change) => {
+    const result = answer("games");
+    const row = result.rows[0];
+    const last = games[5];
+    const tail = {
+      ...last,
+      ...(change === "subject"
+        ? { player_id: 7 }
+        : change === "date"
+          ? { game_date: games[0].game_date }
+          : {}),
+    };
+    const page = {
+      ...result,
+      offset: 5,
+      drill: 0,
+      page_size: 50,
+      ...(change === "generation"
+        ? { generation: "changed" }
+        : change === "completion"
+          ? { complete: false }
+          : {}),
+      rows: [
+        {
+          ...row,
+          value: [tail],
+          game_ids: [change === "ids" ? "0022500666" : tail.game_id],
+        },
+      ],
+    };
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ ok: true, result: page }),
+    );
+    await expect(
+      loadGames(
+        { row, result, label: "Sam", drill: 0 },
+        new AbortController().signal,
+        games.slice(0, 5),
+      ),
+    ).rejects.toMatchObject({ code: "generation_changed" });
+  },
+);

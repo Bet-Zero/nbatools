@@ -1,3 +1,5 @@
+import { shortDate } from "./gameScope";
+import { routineNote } from "./lineStory";
 import { attendanceRange } from "../../lib/studyDisplay";
 import { shootingRank } from "../../lib/shooting";
 import type { SplitPlan } from "./presentation";
@@ -52,7 +54,10 @@ type Logs = { samples: SampleRow[] } & (
   | { logOnly?: false; source: GameLogs; refresh: () => void }
   | { logOnly: true; games: Game[]; view: LogView; columns?: string[] }
 );
-type Collection = ReturnType<typeof useCollection>;
+type Collection = Pick<
+  ReturnType<typeof useCollection>,
+  "data" | "error" | "retryAt" | "changed" | "collectingAll" | "more" | "pause"
+>;
 type Props = Source & {
   collection?: Collection;
   result: SearchResult;
@@ -120,7 +125,11 @@ function logSource(
     })),
     rows: games.map((g) => [
       g.game_date,
-      (g.venue === "away" ? "@ " : "vs ") + g.opponent_team_abbr,
+      (g.venue === "away"
+        ? "@ "
+        : g.venue === "neutral"
+          ? "Neutral · "
+          : "vs ") + g.opponent_team_abbr,
       g.wl + " " + (g.stats?.team_pts ?? "—") + "–" + (g.stats?.opp_pts ?? "—"),
       ...stats.map((k) => gameCell(g, k)),
     ]),
@@ -401,7 +410,7 @@ function Selection({
   const interval = "view" in data && attendanceRange(data);
   const notes = visibleNotes.filter(
     (note) =>
-      note !== "Regular season by default." &&
+      (!routineNote(note) || note.startsWith("NBA TeamGameLogs")) &&
       !(
         interval &&
         /^Check [a-zA-Z_0-9]+ for unresolved inputs and exclusions\.$/.test(
@@ -418,7 +427,7 @@ function Selection({
       scope === "Card" || (splitCard && start === 1 && end === n)
         ? ""
         : description,
-      "Through " + data.cutoff,
+      "Through " + shortDate(data.cutoff),
       warning,
       interval &&
         scope === "Table" &&
@@ -693,6 +702,67 @@ export function ShareGames({
   );
 }
 
+/** Reuse the in-place log, including its ordering and pending request.
+ * A preview may illustrate the card but must never become a "full" file. */
+export function GameListShare({
+  item,
+  source,
+  close,
+  wording,
+  english,
+}: {
+  item: SampleRow;
+  source: GameLogs;
+  close: () => void;
+  wording: string;
+  english?: string;
+}) {
+  const key = item.key ?? item.label;
+  const log = source.logs[key];
+  const selection = logSource(
+    item,
+    log?.games ?? log?.partial ?? [],
+    log?.view,
+    false,
+    source.columns,
+  );
+  const progress: Collection | undefined = log?.games
+    ? undefined
+    : {
+        data: selection.data,
+        collectingAll: source.pending.includes(key),
+        error: source.stale
+          ? "Data changed. Run the search again."
+          : (log?.error ?? ""),
+        changed: source.stale,
+        retryAt: log?.retryAt,
+        more: () => source.expand(item, false, true),
+        pause: () => source.cancel(key),
+      };
+  return (
+    <Share
+      {...selection}
+      collection={progress}
+      logs={
+        log?.games
+          ? {
+              logOnly: true,
+              view: log.view ?? defaultLog,
+              samples: [item],
+              games: log.games,
+              columns: source.columns,
+            }
+          : undefined
+      }
+      selfContainedCard
+      result={item.result}
+      close={close}
+      english={english}
+      wording={wording}
+    />
+  );
+}
+
 export default function Share({
   result,
   english,
@@ -709,7 +779,7 @@ export default function Share({
   );
   const [index, choose] = useState(logs?.logOnly ? 0 : -1);
   const [filtered, filter] = useState(false);
-  const sample = logs?.samples[index],
+  const sample = logs?.samples[logs.logOnly ? 0 : index],
     loaded = logs?.logOnly
       ? logs
       : sample && logs?.source.logs[sample.key ?? sample.label];
@@ -737,8 +807,10 @@ export default function Share({
   }
   function pick(next: ImageScope) {
     if (next === "Card") pause();
-    else if (collection && scope === "Card" && !collection.collectingAll) {
-      startedHere.current = true;
+    else if (collection && scope === "Card") {
+      // Upgrade a page in flight to the full log. A caller who started the
+      // page elsewhere still owns cancellation of that request.
+      startedHere.current = !collection.collectingAll;
       collection.more();
     }
     setScope(next);

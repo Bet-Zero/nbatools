@@ -345,3 +345,139 @@
     border-top: 1px solid var(--line);
   }
 }
+
+/* One identity and one visual rhythm for a player, regardless of the
+   calculation. Reserve the lower right for shoulders, not the whole name. */
+.answerCard .singleHero {
+  min-height: 151px;
+  padding-block: 18px 16px;
+}
+.singleHero .matchIdentity h2 {
+  text-wrap: pretty;
+}
+.singleHero .cardSubject .heroValue {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.38rem;
+  font-size: 0.96rem;
+  line-height: 1.15;
+}
+.singleHero .heroValue > strong {
+  font-size: clamp(2rem, 29cqi, 3.5rem);
+  letter-spacing: -0.065em;
+  line-height: 1.12;
+}
+.singleHero .heroValue:has(+ .shotBasis) strong {
+  font-size: clamp(1.9rem, 24cqi, 3rem);
+}
+.singleHero .heroValue span {
+  white-space: normal;
+}
+.singleHero .cardSubject small.shotBasis {
+  margin: 3px 0 0;
+  font-size: 0.79rem;
+}
+.answerCard .singleHero .singleStats {
+  gap: 7px clamp(8px, 3.5cqi, 16px);
+  align-items: baseline;
+  margin-top: 8px;
+}
+.answerCard .singleHero:not(.stacked, .paired) .singleStats b span {
+  font-size: clamp(1.2rem, 8.55cqi, 1.85rem);
+  letter-spacing: -0.065em;
+  margin: 0 0 4px;
+}
+.answerCard
+  .singleHero:not(.stacked, .paired)
+  .singleStats[data-size="2"]
+  b
+  span {
+  font-size: clamp(1.4rem, 10.5cqi, 2.4rem);
+}
+.boardHero.singleHero:has(> .portrait) > .portrait,
+.splitCard .hero:has(> .portrait) > .portrait {
+  right: -5%;
+  width: 54%;
+  max-width: 54%;
+  max-height: 99%;
+}
+.answerCard .hero:has(> .portrait) > .teamWatermark {
+  right: 3%;
+  opacity: 0.15;
+}
+.boardHero.singleHero:has(> .portrait) {
+  padding-right: 40%;
+}
+.answerCard .hero:has(> .singleClub) .singleClub {
+  width: 29%;
+  right: 3%;
+}
+.answerCard .hero:has(> .singleClub) > .teamWatermark {
+  opacity: 0.11;
+}
+.answerCard .singleHero:has(> .singleClub) {
+  padding-right: 34%;
+}
+.answerCard .singleHero:not(.paired, .stacked) h4 {
+  margin: 10px 0 5px;
+}
+.answerCard:has(.singleHero) .matchSummary {
+  text-wrap: pretty;
+  font-size: 0.9167rem;
+  letter-spacing: -0.012em;
+  line-height: 1.46;
+}
+.answerCard:has(.singleHero) .note {
+  padding-top: 0.45rem;
+}
+.answerCard.Minimal .singleHero {
+  min-height: 102px;
+}
+.answerCard.Minimal .singleHero h4 {
+  margin: 5px 0 2px;
+}
+.answerCard.Minimal .singleHero:not(.stacked, .paired) .singleStats b span {
+  font-size: 1.35rem;
+  margin: 0;
+}
+@container (max-width:20rem) {
+  .answerCard .singleHero {
+    min-height: 132px;
+    padding-block: 15px;
+    padding-left: 12px;
+  }
+  .answerCard .singleHero .matchIdentity h2 {
+    font-size: 1.13rem;
+    gap: 6px;
+  }
+  .answerCard .hero.singleHero:has(> .portrait) {
+    padding-right: 37%;
+  }
+  .answerCard .singleHero .cardSubject .heroValue {
+    gap: 0 0.3rem;
+  }
+  .answerCard .singleHero:not(.stacked, .paired) .singleStats b span {
+    font-size: clamp(1.19rem, 8.4cqi, 1.6rem);
+  }
+}
+@container (max-width:16rem) {
+  .answerCard .hero.singleHero:has(> .portrait, > .uniform, > .singleClub) {
+    padding-right: 12px;
+  }
+  .answerCard .singleHero > :is(.portrait, .uniform, .singleClub) {
+    max-width: 26%;
+    width: 26%;
+    height: auto;
+    right: 0;
+    top: 5px;
+    bottom: auto;
+  }
+  .singleHero .matchIdentity {
+    padding-right: 24%;
+    min-height: 18cqi;
+  }
+  .singleHero .heroValue {
+    overflow-wrap: normal;
+  }
+}

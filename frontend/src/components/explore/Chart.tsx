@@ -16,7 +16,7 @@ import {
 import { Histogram, TrendLine } from "./ChartViews";
 import Icon from "./Icon";
 import "./chart.css";
-import { splitColumns, gap } from "./boardColumns";
+import { splitColumns, supportingAverage, gap } from "./boardColumns";
 import { GameLog } from "./Games";
 
 export default function Chart({
@@ -40,7 +40,14 @@ export default function Chart({
     plan?.requested ?? splitColumns(rows[0].result, "Compact", []).requested
   ).filter((c) => rows.some((s) => c.get(s.row) != null));
   const keyOf = (c: (typeof requested)[number]) =>
-    c.title.startsWith("Total ") ? "total_" + c.metric : c.metric;
+    rows[0].result.request.calculation === "count"
+      ? "games"
+      : c.title.startsWith("Total ") || c.key.startsWith("total_")
+        ? "total_" + c.metric
+        : c.metric;
+  const single = !plan && rows.length === 1;
+  const average = (x: SampleRow, k: string) =>
+    single ? supportingAverage(x.row, k) : x.row.line?.[k];
   const keys = [
     ...new Set([
       first,
@@ -50,9 +57,9 @@ export default function Chart({
       "ast",
       ...Object.keys(labels),
     ]),
-  ].filter((k) => labels[k] && rows.some((x) => x.row.line?.[k] != null));
+  ].filter((k) => labels[k] && rows.some((x) => average(x, k) != null));
   const options = [...new Set([...requested.map(keyOf), ...keys])];
-  const [view, set] = useState("Compare"),
+  const [view, set] = useState(single && keys.length ? "Trend" : "Compare"),
     [side, select] = useState(0),
     [choice, measure] = useState(options[0] ?? first);
   const [wantRolling, roll] = useState(false),
@@ -63,7 +70,10 @@ export default function Chart({
   const metric =
     view === "Compare"
       ? (column?.metric ?? choice)
-      : (keys.find((key) => key === (column?.metric ?? choice)) ??
+      : (keys.find(
+          (key) =>
+            key === (choice === "games" ? first : (column?.metric ?? choice)),
+        ) ??
         keys[0] ??
         first);
   const item = rows[side],
@@ -86,7 +96,7 @@ export default function Chart({
   const values = series.filter((v): v is number => typeof v === "number");
   const rate = isFraction(metric);
   const summary = (x: SampleRow) =>
-    column ? column.get(x.row) : x.row.line?.[metric];
+    column ? column.get(x.row) : average(x, metric);
   const readings = rows
     .map(summary)
     .filter((v): v is number => typeof v === "number");
@@ -304,9 +314,9 @@ export default function Chart({
               {view === "Trend" ? (
                 <>
                   <div className="spread lineLegend">
-                    {item.row.line?.[metric] != null && (
+                    {average(item, metric) != null && (
                       <small>
-                        — {display(item.row.line[metric], metric)}{" "}
+                        — {display(average(item, metric), metric)}{" "}
                         {labels[metric]} overall
                       </small>
                     )}
@@ -342,7 +352,7 @@ export default function Chart({
                     metric={metric}
                     selected={selection?.games.at(-1)}
                     inspect={inspect}
-                    mean={item.row.line?.[metric]}
+                    mean={average(item, metric)}
                   />
                   <label className="pointPicker">
                     {rolling ? "Window ending" : "Inspect game"}

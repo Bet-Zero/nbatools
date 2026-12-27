@@ -1,0 +1,93 @@
+import type { GameResult, Game, ResultRow } from "../../api/search";
+
+// A single row of a leaderboard or an unfinished split is not a solo answer.
+export function singleSample(r: GameResult) {
+  const { request: q, rows } = r,
+    row = rows[0];
+  const team = q.subject === "team",
+    ids = team ? q.team_ids : q.player_ids;
+  return !!(
+    row &&
+    r.group_count === 1 &&
+    rows.length === 1 &&
+    !r.offset &&
+    !r.has_more &&
+    r.drill == null &&
+    ids?.length === 1 &&
+    ids[0] === (team ? row.team_id : row.player_id) &&
+    (team ? row.team_name : row.player_name) &&
+    q.group_by === (q.subject ?? "player") &&
+    r.complete !== false &&
+    r.display_complete !== false &&
+    r.membership_complete !== false &&
+    !r.context_only &&
+    !r.additional_possible_groups &&
+    !r.possible_entrants?.length &&
+    (!row.evidence ||
+      (row.evidence.eligibility_complete &&
+        row.evidence.membership_complete &&
+        row.evidence.sample_complete &&
+        !row.evidence.uncertain_measures.length)) &&
+    row.sample.performances > 0 &&
+    !q.rank &&
+    !q.matchup &&
+    !q.period &&
+    !q.sequence &&
+    !q.court_minutes &&
+    !q.split_by_player &&
+    !q.analysis?.within.length &&
+    !q.analysis?.rank_by &&
+    (!q.basis || q.basis === "game") &&
+    ["average", "rate", "record", "count", "total", "games"].includes(
+      q.calculation,
+    )
+  );
+}
+
+// A game list carries only a short prefix of IDs. For longer answers the
+// server also bounds the IDs on the parent row. Verify the drill itself,
+// including each seam, before showing it or allowing a complete download.
+export function sameGames(
+  row: ResultRow,
+  ids: string[],
+  batch: Game[],
+  prior?: Game,
+) {
+  return (
+    ids.length === batch.length &&
+    batch.every((game, i) => {
+      const previous = i === 0 ? prior : batch[i - 1];
+      return (
+        game.game_id === ids[i] &&
+        (row.player_id != null
+          ? game.player_id === row.player_id
+          : game.team_id === row.team_id) &&
+        (!previous || previous.game_date >= game.game_date) &&
+        (!row.sample.start_date || game.game_date >= row.sample.start_date) &&
+        (!row.sample.end_date || game.game_date <= row.sample.end_date)
+      );
+    })
+  );
+}
+export function sameSample(parent: GameResult, page: GameResult) {
+  const a = parent.rows[0],
+    b = page.rows[0];
+  return (
+    page.group_count === 1 &&
+    page.rows.length === 1 &&
+    page.complete === parent.complete &&
+    page.membership_complete !== false &&
+    page.display_complete !== false &&
+    !page.context_only &&
+    !page.additional_possible_groups &&
+    !page.possible_entrants?.length &&
+    a.sample.start_date === b.sample.start_date &&
+    a.sample.end_date === b.sample.end_date &&
+    (!a.evidence || !!b.evidence) &&
+    (!b.evidence ||
+      (b.evidence.eligibility_complete &&
+        b.evidence.membership_complete &&
+        b.evidence.sample_complete &&
+        !b.evidence.uncertain_measures.length))
+  );
+}

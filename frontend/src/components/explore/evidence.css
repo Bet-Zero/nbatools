@@ -266,3 +266,51 @@
   background: color-mix(in srgb, var(--ink) 7%, transparent);
   color: var(--ink);
 }
+
+.singleLog > .spread,
+.explore .log > .spread {
+  flex-wrap: wrap;
+}
+.singleLog .openLine {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  color: var(--ink);
+  font-size: 0.78rem;
+}
+.singleLog .log > .spread:first-child strong {
+  font-family: "DM Sans", var(--font-sans);
+  letter-spacing: -0.025em;
+  font-size: 1rem;
+}
+.explore .log .gameYear {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.91em;
+}
+.explore .log .logFoot .moreFields {
+  grid-column: 3;
+  margin-left: auto;
+  text-align: right;
+}
+.explore .log .logFoot {
+  grid-template-columns: minmax(0, 1fr) minmax(min-content, auto) minmax(0, 1fr);
+  column-gap: 2px;
+}
+.explore .log .logFoot > button:not(.moreFields) {
+  grid-column: 2;
+}
+@container (max-width: 315px) {
+  .explore .log td:nth-child(2) .clubMark {
+    display: none;
+  }
+}
+@media (max-width: 355px) {
+  .explore .log td:nth-child(2) .clubMark {
+    display: none;
+  }
+  .explore .log .logFoot button,
+  .explore .log .spread button.openLine {
+    font-size: 0.71rem;
+  }
+}

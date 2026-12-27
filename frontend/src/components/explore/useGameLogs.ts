@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { sameGames } from "./singleSample";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { Game, GameResult } from "../../api/search";
 import { ApiRequestError } from "../../api/requestError";
 import usePresentation from "../../hooks/usePresentation";
@@ -26,11 +27,38 @@ type Log = {
   error?: string;
   retryAt?: number;
 };
+// A game list already contains the newest games. A preview is reusable
+// only as a prefix of its own row, never as the complete selection.
+function initialLog(item?: SampleRow): Record<string, Log> {
+  if (!item || item.result.request.calculation !== "games") return {};
+  const { row, label } = item,
+    games = row.value;
+  if (
+    !Array.isArray(games) ||
+    !games.length ||
+    games.length > row.sample.performances ||
+    new Set(row.game_ids).size !== games.length ||
+    !sameGames(row, row.game_ids, games)
+  )
+    return {};
+  return {
+    [item.key ?? label]:
+      games.length === row.sample.performances ? { games } : { partial: games },
+  };
+}
 /** One verified copy per row and answer. A table, chart, panel and export
  * can read it independently without issuing another drill. */
-export default function useGameLogs(result: GameResult, columns?: string[]) {
+export default function useGameLogs(
+  result: GameResult,
+  columns?: string[],
+  initial?: SampleRow,
+) {
   const read = useMemo(() => logReader(result), [result]);
-  const [logs, set] = usePresentation<Record<string, Log>>(result, "logs", {});
+  const [logs, set] = usePresentation<Record<string, Log>>(
+    result,
+    "logs",
+    initialLog(initial),
+  );
   const [pending, queue] = useState<string[]>([]);
   const requests = useRef(new Map<string, PendingLog>());
   const [stale, mark] = usePresentation(result, "staleLogs", false);
@@ -120,6 +148,18 @@ export default function useGameLogs(result: GameResult, columns?: string[]) {
     requests.current.set(key, { controller, target, work });
     return work;
   }
+  const key = initial && (initial.key ?? initial.label);
+  const showFirst = useEffectEvent(() => {
+    if (!initial || !key || stale) return;
+    const log = logs[key];
+    if (!log?.games && !log?.partial && !log?.error)
+      void load(initial, logPageSize);
+  });
+  useEffect(() => {
+    if (!key) return;
+    const timer = setTimeout(showFirst, 0);
+    return () => clearTimeout(timer);
+  }, [key, result]);
   function continuation(item: SampleRow): Continuation | undefined {
     const key = item.key ?? item.label;
     const log = logs[key];

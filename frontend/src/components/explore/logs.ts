@@ -1,5 +1,6 @@
 import catalog from "../../api/statLines.json";
-import { gameStat } from "../../lib/resultDisplay";
+import { singleSample, sameSample, sameGames } from "./singleSample";
+import { basketballNumber, gameStat } from "../../lib/resultDisplay";
 import { ApiRequestError } from "../../api/requestError";
 import { runSearch } from "../../api/client";
 import {
@@ -120,6 +121,9 @@ export async function loadGames(
       throw Error("Game details unavailable.");
     const match = page.rows[0];
     if (
+      (singleSample(result) &&
+        (!sameSample(result, page) ||
+          !sameGames(row, match.game_ids, page.rows[0].value, games.at(-1)))) ||
       page.generation !== generation ||
       page.drill !== drill ||
       page.offset !== games.length ||
@@ -199,6 +203,11 @@ export {
 export function logMetric(result: GameResult) {
   const q = result.request;
   const spec = q.analysis?.rank_by && catalog[q.analysis.rank_by];
+  const condition = q.steps.find(
+    (s) => "stat" in s && (!s.owner || s.owner === "subject"),
+  );
+  if (q.calculation === "count" && condition && "stat" in condition)
+    return condition.stat;
   const key = spec ? spec.metric : q.metric;
   return q.calculation === "record" || key === "win_pct" ? "pts" : key;
 }
@@ -213,10 +222,16 @@ export function gameFields(
       .map((k) => catalog[k].metric)
       .filter((k) => k !== "win_pct") ?? [];
   const promoted = [...new Set([first, ...requested])];
-  const compact = [...new Set([...promoted, "pts", "reb", "ast"])].slice(
-    0,
-    Math.max(3, promoted.length),
+  const thresholds = result.request.steps.flatMap((s) =>
+    "stat" in s &&
+    (!s.owner || s.owner === "subject") &&
+    Object.values(catalog).some((spec) => spec.metric === s.stat)
+      ? [s.stat]
+      : [],
   );
+  const compact = [
+    ...new Set([...promoted, ...thresholds, "pts", "reb", "ast"]),
+  ].slice(0, Math.max(3, promoted.length));
   // Keep an active sort visible through a display change. Do not turn a
   // record or a sample count into an invented game-level statistic.
   const fields = columns ? [...new Set([...promoted, ...columns])] : compact;
@@ -245,7 +260,9 @@ export const gameLabel = (k: string) =>
   )[k] || k.toUpperCase();
 export function gameCell(g: Game, k: string) {
   const v = gameValue(g, k);
+  if (k === "minutes" && typeof g.stats?.appearance_seconds === "number")
+    return basketballNumber(g.stats.appearance_seconds / 60);
   return typeof v === "number" && k === "minutes"
-    ? v.toFixed(1)
+    ? basketballNumber(v)
     : gameStat(k, v, g.stats);
 }

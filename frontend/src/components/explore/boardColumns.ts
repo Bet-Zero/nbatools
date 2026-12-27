@@ -7,6 +7,7 @@ import type {
 import catalog from "../../api/statLines.json";
 import {
   metricLabel,
+  ratings,
   percentages,
   advanced,
   rateBasis,
@@ -53,8 +54,48 @@ export function name(row: ResultRow) {
   return row.player_name || row.team_name || row.label || "All";
 }
 
+// Game lists and counts have no engine 'line'. Only additive totals from
+// this exact sample may stand in for one. Never substitute visible games,
+// reconstruct a ratio, or replace a missing field on a supplied line.
+export function supportingAverage(r: ResultRow, metric: string) {
+  if (r.line) return r.line[metric];
+  const { totals, performances } = r.sample;
+  const total = totals?.[metric];
+  if (
+    Object.hasOwn(labels, metric) &&
+    !isFraction(metric) &&
+    total != null &&
+    performances > 0
+  )
+    return total / performances;
+}
+
 export function requestedColumns(result: GameResult): Column[] {
   const q = result.request;
+  if (
+    q.calculation === "games" &&
+    result.group_count === 1 &&
+    result.drill == null
+  ) {
+    // The API embeds at most five games. The verified totals and denominator
+    // belong to the full selection, including any games still off the page.
+    const overview = ["pts", "reb", "ast"].flatMap((metric): Column[] => {
+      const get = (r: ResultRow) => supportingAverage(r, metric);
+      return get(result.rows[0]) == null
+        ? []
+        : [
+            {
+              key: "avg_" + metric,
+              metric,
+              title: labels[metric],
+              description: definition(metric, "average"),
+              get,
+              show: (r) => display(get(r), metric),
+            },
+          ];
+    });
+    if (overview.length) return overview;
+  }
   if (q.analysis) {
     const plan = q.analysis;
     const keys = plan.measures.filter(
@@ -104,11 +145,13 @@ export function requestedColumns(result: GameResult): Column[] {
       title:
         q.calculation === "record"
           ? "W–L"
-          : q.calculation === "average"
-            ? labels[q.metric] || result.unit
-            : q.calculation === "total"
-              ? matchupStat(q.metric)
-              : result.unit,
+          : ratings.has(q.metric) && ["rate", "average"].includes(q.calculation)
+            ? metricLabel(q.metric)
+            : q.calculation === "average"
+              ? labels[q.metric] || result.unit
+              : q.calculation === "total"
+                ? matchupStat(q.metric)
+                : result.unit,
       fraction: q.calculation === "record" || (rate && !advanced.has(q.metric)),
       percent: rate,
       description:

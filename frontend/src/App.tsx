@@ -19,6 +19,7 @@ import {
   SearchForm,
   StudyBuilder,
 } from "./components/DeferredEditors";
+import { singleSample } from "./components/explore/singleSample";
 import Board from "./components/explore/Board";
 import Inline from "./components/explore/Inline";
 import { inline, wordingFor } from "./components/explore/split";
@@ -263,7 +264,9 @@ export default function App() {
     current.complete &&
     !current.request.split_by_player &&
     current.rows.length &&
-    current.rows.every((row) => row.line) &&
+    (current.rows.every((row) => row.line) ||
+      (singleSample(current) &&
+        ["games", "count"].includes(current.request.calculation))) &&
     current.request.group_by === (current.request.subject ?? "player") &&
     !current.request.analysis?.within.length
       ? current

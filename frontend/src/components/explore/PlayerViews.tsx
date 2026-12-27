@@ -7,7 +7,12 @@ import { gameValue, gameLabel, type SampleRow } from "./logs";
 import { display, labels, resultFilter } from "./split";
 import Art from "./Art";
 import { rowArt } from "./artwork";
-import { name, tableColumns, type Column } from "./boardColumns";
+import {
+  name,
+  supportingAverage,
+  tableColumns,
+  type Column,
+} from "./boardColumns";
 import "./player.css";
 
 import { club } from "./leader";
@@ -82,10 +87,10 @@ export function PlayerHeading({
           .replace(/ · All (players|teams)(?= · |$)/, "")
           .replace(/ · (Highest|Lowest) first$/, "")
           .replace(/Min\. (\d+) games per (player|team)/, "Min. $1 GP")
-          .replace(/(\d{4})-(\d{2}) /, "$1–$2 ")}
+          .replace(/(\d{4})-(\d{2})(?!-\d)\b/g, "$1–$2")}
       </small>
       <div className="profileNumbers">
-        {cols[0].title !== "GP" && (
+        {cols[0].title !== "GP" && result.request.calculation !== "count" && (
           <div>
             <small>GP</small>
             {row.sample.performances}
@@ -233,6 +238,9 @@ export function PlayerStats({
       games.length !== row.sample.performances ||
       result.request.analysis ||
       result.request.calculation !== "average" ||
+      field.fraction ||
+      field.percent ||
+      !labels[metric] ||
       metric !== field.metric
     )
       return [];
@@ -317,9 +325,16 @@ export function PlayerStats({
           </div>
         </>
       )}
+      {!groups.some((group) =>
+        group.keys.some(
+          (k) => !seen.has(labels[k]) && supportingAverage(row, k) != null,
+        ),
+      ) &&
+        cols.length <= 3 &&
+        !buckets.length && <p>No other verified statistics for this sample.</p>}
       {groups.map((group) => {
         const fields = group.keys.filter(
-          (k) => !seen.has(labels[k]) && row.line?.[k] != null,
+          (k) => !seen.has(labels[k]) && supportingAverage(row, k) != null,
         );
         return fields.length ? (
           <div key={group.title}>
@@ -328,7 +343,7 @@ export function PlayerStats({
               {fields.map((k) => (
                 <div key={k}>
                   <small>{labels[k]}</small>
-                  {display(row.line?.[k], k)}
+                  {display(supportingAverage(row, k), k)}
                 </div>
               ))}
             </div>
