@@ -588,3 +588,50 @@ it("exports each supported date with its own average without changing Share's ro
   row.evidence.outcomes![0].last_date = "2025-11-21";
   expect(planStudy(r).story).toBeUndefined();
 });
+
+it("shows the original one-player finding over its paged drill without treating the page as the sample", () => {
+  const { r, stage } = rate();
+  r.stages[0].groups = 1;
+  r.drill = 0;
+  r.has_more = true;
+  const entry = {
+    stage: stage.name,
+    game: {
+      player_id: 9,
+      player_name: "Rae Hill",
+      game_id: "0022500001",
+      game_date: "2026-01-14",
+      team_id: 1610612754,
+      team_abbr: "IND",
+      opponent_team_id: 1610612753,
+      opponent_team_abbr: "ORL",
+      wl: "W" as const,
+      venue: "home",
+      pts: 21,
+      reb: 9,
+      ast: 4,
+      stats: { season: stage.season },
+    },
+  };
+  r.support = { count: 74, records: [entry], linked_groups: 0, links: [] };
+  expect(planStudy(r).story?.gameSample?.games).toBe(74);
+  const { container } = render(
+    <StudyHeadline result={r} wording="Internal stage" />,
+  );
+  for (const el of [container, copyCard(container)]) {
+    expect(el).toHaveTextContent("26.733");
+    expect(el).toHaveTextContent("74 games");
+    expect(el).not.toHaveTextContent(/Internal stage|0.7426/);
+  }
+  r.support.count = 1;
+  expect(planStudy(r).story).toBeUndefined();
+  r.support.count = 74;
+  r.stages[0].groups = 2;
+  expect(planStudy(r).story).toBeUndefined();
+  r.stages[0].groups = 1;
+  entry.game.player_id = 8;
+  expect(planStudy(r).story).toBeUndefined();
+  entry.game.player_id = 9;
+  r.support.scope = "Some games only";
+  expect(planStudy(r).story).toBeUndefined();
+});

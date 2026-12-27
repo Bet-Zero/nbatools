@@ -7,7 +7,7 @@ type Reading = {
   value: string;
   unit: string;
   missing?: boolean;
-  interval?: boolean;
+  wide?: boolean;
   frequency?: boolean;
 };
 
@@ -50,7 +50,7 @@ export default function SingleHero({
               className={
                 first.missing
                   ? "wordValue"
-                  : first.interval
+                  : first.wide
                     ? "rangeValue"
                     : undefined
               }

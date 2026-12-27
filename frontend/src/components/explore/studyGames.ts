@@ -145,6 +145,10 @@ export async function readAppearances(
         !g ||
         entry.stage !== stage.name ||
         !matchesBoundary(stage, row, entry) ||
+        (stage.window?.mode === "running" &&
+          (!g.game_id ||
+            g.player_name !== row.labels.player ||
+            (!records.length && g.game_id !== row.keys.window))) ||
         (stage.rank?.focus_id &&
           (subject === "player"
             ? g.player_name !== row.labels.player
@@ -199,12 +203,14 @@ export async function readAppearances(
 
 // A player can change clubs midseason. The most recent page or a name
 // alone is never sufficient evidence for a single-club portrait.
-export function studyClub(records?: StudyAppearance[]) {
-  if (!records?.length) return;
+export function studyClub(records?: Support[]) {
+  if (!records?.[0]?.game) return;
   const { team_abbr: team, team_id: teamId } = records[0].game;
   if (
     matchesClub(teamId, team) &&
-    records.every(({ game: g }) => g.team_id === teamId && g.team_abbr === team)
+    records.every(
+      ({ game: g }) => g?.team_id === teamId && g?.team_abbr === team,
+    )
   )
     return { team, teamId };
 }

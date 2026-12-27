@@ -39,6 +39,7 @@ import styles from "./Study.module.css";
 
 type Props = {
   hideTable?: boolean;
+  milestone?: string;
   possibleGames?: import("../explore/studyStory").StudyStory["possibleGames"];
   allRecords?: Support[];
   scrollOwner?: object;
@@ -62,7 +63,10 @@ function Value({
   summary?: Props["possibleGames"];
 }) {
   const c = r.columns[k];
-  const display = (v: string | number | null) => format(v, c.unit, c.precision);
+  const display = (v: string | number | null) =>
+    c.unit === "date" && typeof v === "string"
+      ? shortDate(v)
+      : format(v, c.unit, c.precision);
   const unsure = row.evidence.uncertain_measures.includes(k);
   const parts = rateLabels(row, k);
   const missing = row.missing.includes(k);
@@ -222,6 +226,7 @@ function Evidence({
 export default function StudyAnswer({
   allRecords,
   hideTable,
+  milestone,
   possibleGames,
   result: r,
   scrollOwner,
@@ -257,7 +262,7 @@ export default function StudyAnswer({
     pending.current = false;
     focusGame(trigger);
   }, [returned, r]);
-  const ranking = current.rank;
+  const ranking = milestone ? undefined : current.rank;
   const nouns: Record<string, string> = {
     player: "player",
     team: "team",
@@ -273,7 +278,8 @@ export default function StudyAnswer({
         ? (nouns[note.keys[0]] ?? "group")
         : "group";
   const attendance = attendanceFor(r);
-  const rowName = (row: StudyRow) => (attendance ? "Games" : name(row));
+  const rowName = (row: StudyRow) =>
+    attendance ? "Games" : milestone ? row.labels.player : name(row);
   const primary = compact ? featured(r)[0] : undefined;
   const preferred = [
     ranking?.column,
@@ -281,7 +287,7 @@ export default function StudyAnswer({
     ...(current.compute ?? []).map((f) => f.id),
   ];
   const columns = compact
-    ? studyColumns(r)
+    ? studyColumns(r, milestone)
     : [
         ...new Set([
           ...preferred.filter((v): v is string => !!v),
@@ -499,6 +505,7 @@ export default function StudyAnswer({
                         "Rank · "
                       ))}
                     {note.keys
+                      .filter((k) => !milestone || k !== "window")
                       .map((k) =>
                         compact
                           ? readable(k).replace(/^./, (c) => c.toUpperCase())
@@ -563,33 +570,34 @@ export default function StudyAnswer({
                       }
                     >
                       <th scope="row">
-                        {(e.verified_rank != null || e.rank_range) && (
-                          <div
-                            data-tied={(row.tied ?? 0) > 1 || undefined}
-                            className={
-                              e.position_complete && e.ties_complete
-                                ? styles.rank
-                                : undefined
-                            }
-                          >
-                            {e.verified_rank}
-                            {!e.position_complete && (
-                              <small className={styles.warn}>
-                                {e.verified_rank == null
-                                  ? "Possible rank "
-                                  : "Provisional "}
-                                {e.rank_range?.join("–")}
-                              </small>
-                            )}
-                            {!e.ties_complete ? (
-                              <small className={styles.warn}>
-                                Ties uncertain
-                              </small>
-                            ) : row.tied && row.tied > 1 ? (
-                              " · " + row.tied + " tied"
-                            ) : null}
-                          </div>
-                        )}
+                        {!milestone &&
+                          (e.verified_rank != null || e.rank_range) && (
+                            <div
+                              data-tied={(row.tied ?? 0) > 1 || undefined}
+                              className={
+                                e.position_complete && e.ties_complete
+                                  ? styles.rank
+                                  : undefined
+                              }
+                            >
+                              {e.verified_rank}
+                              {!e.position_complete && (
+                                <small className={styles.warn}>
+                                  {e.verified_rank == null
+                                    ? "Possible rank "
+                                    : "Provisional "}
+                                  {e.rank_range?.join("–")}
+                                </small>
+                              )}
+                              {!e.ties_complete ? (
+                                <small className={styles.warn}>
+                                  Ties uncertain
+                                </small>
+                              ) : row.tied && row.tied > 1 ? (
+                                " · " + row.tied + " tied"
+                              ) : null}
+                            </div>
+                          )}
                         {r.drill != null || row.context.empty ? (
                           rowName(row)
                         ) : (
@@ -601,6 +609,11 @@ export default function StudyAnswer({
                             }
                           >
                             {rowName(row)}
+                            {milestone && (
+                              <small className={styles.drill}>
+                                View supporting games →
+                              </small>
+                            )}
                             {possibleGames && (
                               <small className={styles.drill}>
                                 View one possible game log →
@@ -628,6 +641,10 @@ export default function StudyAnswer({
                         {Object.entries(row.context)
                           .filter(
                             ([k]) =>
+                              !(
+                                milestone &&
+                                (k === "window_start" || k === "window_end")
+                              ) &&
                               !(
                                 compact &&
                                 k === "window_size" &&

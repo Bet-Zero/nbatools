@@ -131,7 +131,9 @@ export function studyValue(r: StudyResult, row: StudyRow, k: string) {
   return format(value, c.unit, c.precision);
 }
 
-export function studyColumns(r: StudyResult) {
+// In a verified first crossing the appearance clock is exactly GP.
+// Keep the raw clock and rank in the structured result.
+export function studyColumns(r: StudyResult, milestone?: string) {
   return [
     ...new Set([
       "games",
@@ -139,7 +141,7 @@ export function studyColumns(r: StudyResult) {
       ...Object.keys(r.columns).filter((k) => k !== "slots"),
       "slots",
     ]),
-  ].filter((k) => k in r.columns);
+  ].filter((k) => k in r.columns && !(milestone && k === "slots"));
 }
 
 /** Translate a weighted benchmark back to the measure that was averaged.

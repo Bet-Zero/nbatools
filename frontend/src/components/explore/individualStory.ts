@@ -1,4 +1,4 @@
-import type { StudyResult,StudyRow } from "../../api/study";
+import type { StudyResult, StudyRow } from "../../api/study";
 import { missedGames } from "../../lib/missedGames";
 import { ratings, singleRating } from "../../lib/studies";
 import { describeStep } from "../../lib/search";
@@ -21,8 +21,7 @@ export function individualStory(r: StudyResult): StudyStory | undefined {
     r.rank_complete === false ||
     r.group_count !== 1 ||
     r.rows.length !== 1 ||
-    r.offset ||
-    r.has_more
+    (!r.support && (r.offset || r.has_more))
   )
     return;
   const [row] = r.rows;
@@ -112,11 +111,11 @@ export function individualStory(r: StudyResult): StudyStory | undefined {
       conditions: a.filters.map((f) => describeStep(f)).join(" · "),
     };
   }
-  return sampleStory(r,row)??focusStory(r,row);
+  return sampleStory(r, row) ?? focusStory(r, row);
 }
 
-function focusStory(r:StudyResult,row:StudyRow):StudyStory|undefined{
-  const e=row.evidence;
+function focusStory(r: StudyResult, row: StudyRow): StudyStory | undefined {
+  const e = row.evidence;
   const [s] = r.request.stages;
   if (
     r.request.stages.length !== 1 ||

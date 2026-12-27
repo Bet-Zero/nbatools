@@ -106,12 +106,13 @@ function studyGrid(
       ],
     };
   }
-  const sorted = studyColumns(data);
+  const milestone = plan?.story?.milestone;
+  const sorted = studyColumns(data, milestone);
   const shooting = shootingRank(data);
   const primary = featured(data)[0];
   const alternatives = data.rows.some((r) => r.evidence.outcomes?.length);
   const stage = data.request.stages.find((x) => x.name === data.view);
-  const ranked = !!stage?.rank;
+  const ranked = !!stage?.rank && !milestone;
   const attendance = attendanceFor(data);
   const heading = (key: string) => {
     if (shooting && key === shooting.key) return studyLabel(data, key);
@@ -191,7 +192,8 @@ function studyGrid(
           ? "Sample"
           : playerRating
             ? "Season · Player"
-            : stage?.kind === "games" && stage.by?.join() === "player"
+            : milestone ||
+                (stage?.kind === "games" && stage.by?.join() === "player")
               ? "Player"
               : "Group",
         fixed: true,
@@ -207,7 +209,10 @@ function studyGrid(
     ],
     rows: data.rows.map((r) => [
       ...(ranked ? [position(r)] : []),
-      [attendance ? "Games" : name(r), ...timing(data, r)].join(" · ") +
+      [
+        attendance ? "Games" : milestone ? r.labels.player : name(r),
+        ...timing(data, r),
+      ].join(" · ") +
         membership(r) +
         (alternatives && r.evidence.outcomes?.length
           ? " · Possible histories · " + histories(data, r).join(" OR ")
@@ -216,7 +221,9 @@ function studyGrid(
       ...sorted.map((k) => {
         const c = data.columns[k];
         const show = (v: number | string | null) =>
-          format(v, c.unit, c.precision);
+          c.unit === "date" && typeof v === "string"
+            ? shortDate(v)
+            : format(v, c.unit, c.precision);
         const basis = rateLabels(r, k)
           ?.map((v) => v ?? "?")
           .join("/");

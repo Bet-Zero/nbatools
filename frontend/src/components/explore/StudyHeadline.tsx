@@ -132,7 +132,7 @@ function Story({
           </div>
         ) : (
           <div className={"heroValue" + (!who ? " count" : "")}>
-            <strong>{value}</strong> <span>{unit}</span>
+            <strong>{value && cardText(value)}</strong> <span>{unit}</span>
           </div>
         )}
         {sample && (

@@ -685,24 +685,26 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
     sample,
     step,
     scope,
-    standalone: story?.gameSample?.frequency
+    standalone: story?.milestone
       ? story.sentence
-      : story?.tableTitle
-        ? [
-            story.displayName ??
-              Object.values(story.identity?.labels ?? {}).join(" · "),
-            story.heading,
-            story.unit || story.tableTitle,
-            timeframe,
-            story.sentence,
-            story.conditions,
-            story.coverage,
-          ]
-            .filter(Boolean)
-            .join(" · ")
-        : scope
-          ? [step, timeframe, scope].filter(Boolean).join(" · ")
-          : undefined,
+      : story?.gameSample?.frequency
+        ? story.sentence
+        : story?.tableTitle
+          ? [
+              story.displayName ??
+                Object.values(story.identity?.labels ?? {}).join(" · "),
+              story.heading,
+              story.unit || story.tableTitle,
+              timeframe,
+              story.sentence,
+              story.conditions,
+              story.coverage,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : scope
+            ? [step, timeframe, scope].filter(Boolean).join(" · ")
+            : undefined,
     ranges,
     timeframe,
   };

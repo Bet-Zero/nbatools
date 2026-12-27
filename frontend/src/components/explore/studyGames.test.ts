@@ -53,6 +53,7 @@ const item: StudyTarget = {
 function appearance(i: number) {
   const game: Game = {
     game_id: String(i),
+    player_name: "Rae",
     opponent_team_id: 1610612753,
     opponent_team_abbr: "ORL",
     wl: "W",
@@ -233,3 +234,24 @@ it.each(["valid", "lost", "date", "wrong player", "qualifier included"])(
       await expect(work).rejects.toMatchObject({ code: "generation_changed" });
   },
 );
+
+it("rejects a different game at the endpoint of a running total, even on the same date", async () => {
+  const result = structuredClone(parent);
+  result.rows[0].keys.window = "0022500003";
+  const source = { ...stage, window: { mode: "running" as const } };
+  result.request.stages = [source];
+  vi.mocked(runSearch).mockResolvedValueOnce({
+    ...reply(0),
+    rows: result.rows,
+    request: result.request,
+  });
+  await expect(
+    readAppearances(
+      { ...item, result, stage: source },
+      new AbortController().signal,
+      [],
+      () => {},
+      () => 1,
+    ),
+  ).rejects.toThrow(/changed/);
+});

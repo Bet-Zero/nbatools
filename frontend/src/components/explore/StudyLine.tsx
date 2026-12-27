@@ -30,6 +30,37 @@ export default function StudyLine({
 }) {
   const { stage: s, dates, games, attempts, crossing } = sample;
   const season = s.season.replace("-", "–") + " " + s.season_type.toLowerCase();
+  if (story.milestone)
+    return (
+      <>
+        <SingleHero
+          who={who}
+          art={art}
+          tag={story.heading}
+          readings={[
+            {
+              value: story.value!,
+              unit: story.unit,
+              wide: /^\d{4}$/.test(story.unit),
+            },
+          ]}
+        />
+        {style === "Classic" ? (
+          <p className="matchSummary">{cardText(story.sentence)}</p>
+        ) : (
+          <p className="matchScope">
+            {cardText(
+              "Reached " +
+                story.milestone +
+                " in " +
+                sampleCount(games, "games") +
+                " · " +
+                season,
+            )}
+          </p>
+        )}
+      </>
+    );
   if (sample.frequency) {
     return (
       <>

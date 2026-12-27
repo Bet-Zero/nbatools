@@ -415,3 +415,142 @@ it("gives a verified personal milestone the same player average and immediate ev
   r.stages[0].complete = false;
   expect(studyStory(r)?.gameSample).toBeUndefined();
 });
+
+function achieved(view: string) {
+  const r = example(crossing, [{}]);
+  r.view = view;
+  for (const stage of r.request.stages) {
+    if (stage.kind === "games") {
+      stage.player_ids = [1];
+      stage.season = "2025-26";
+      stage.end_season = undefined;
+    }
+  }
+  for (const s of r.stages) {
+    Object.assign(s, {
+      complete: true,
+      membership_complete: true,
+      rank_complete: true,
+      groups: 1,
+    });
+  }
+  Object.assign(r.stages[0], { keys: ["player", "window"] });
+  const row = r.rows[0];
+  row.evidence.eligibility_complete = true;
+  const end = "2026-01-13";
+  const date = { label: "Date", unit: "date", precision: 0, dimension: "date" };
+  if (view === "rolling") {
+    row.keys.window = "0022500123";
+    row.labels.window = "0022500123";
+    Object.assign(row.context, { window_start: "2025-10-23", window_end: end });
+    Object.assign(row.values, {
+      games: 32,
+      slots: 32,
+      total_reb: 253,
+      first_date: "2025-10-23",
+      last_date: end,
+    });
+    r.columns = {
+      games: { ...date, label: "Games", unit: "games" },
+      total_reb: { ...date, label: "Total rebounds", unit: "REB" },
+      first_date: { ...date, label: "First date" },
+      last_date: { ...date, label: "Last date" },
+      slots: { ...date, label: "Clock positions", unit: "positions" },
+    };
+    Object.assign(row.evidence, { verified_tied: 1, verified_rank: 1 });
+  } else {
+    row.rank = null;
+    row.tied = null;
+    row.values.start = end;
+    r.columns = { start: { ...date, label: "Start" } };
+  }
+  return r;
+}
+it("keeps a verified milestone understandable before and after it becomes the cutoff date", () => {
+  for (const view of ["rolling", "first"]) {
+    const r = achieved(view);
+    const story = studyStory(r);
+    expect(story?.tableTitle).toMatch(/milestone/i);
+    if (view === "rolling") {
+      expect(story?.gameSample?.games).toBe(32);
+    } else expect(story?.gameSample).toBeUndefined();
+    const { container } = render(
+      <StudyHeadline
+        result={r}
+        wording="How many assists after the milestone?"
+      />,
+    );
+    for (const el of [container, copyCard(container)]) {
+      expect(el).toHaveTextContent("Rae Hill");
+      expect(el).toHaveTextContent("250 rebounds");
+      expect(el).toHaveTextContent(/Jan 13.*2026/);
+      if (view === "rolling") {
+        expect(el).toHaveTextContent("253");
+        expect(el).toHaveTextContent(/32 games/);
+      }
+      expect(el).not.toHaveTextContent(
+        /Window|0022500123|Qualifying|rank 1|Clock positions|lowest first|How many assists/i,
+      );
+    }
+  }
+});
+it.each(["rolling", "first"])(
+  "never treats a later crossing or uncertain date as a verified first in %s",
+  (view) => {
+    const r = achieved(view),
+      run = r.request.stages[0];
+    if (run.kind !== "games" || !run.rank) throw Error();
+    run.rank.order = "desc";
+    expect(studyStory(r)).toBeUndefined();
+    run.rank.order = "asc";
+    r.rows[0].keys.player = 2;
+    expect(studyStory(r)).toBeUndefined();
+    r.rows[0].keys.player = 1;
+    r.rows[0].evidence.uncertain_measures = [
+      view === "rolling" ? "total_reb" : "start",
+    ];
+    expect(studyStory(r)).toBeUndefined();
+    r.rows[0].evidence.uncertain_measures = [];
+    r.stages[0].complete = false;
+    expect(studyStory(r)).toBeUndefined();
+  },
+);
+
+it("keeps an earlier date meaningful over its linked records without taking a count from a different step", () => {
+  const r = achieved("first"),
+    source = achieved("rolling").rows[0];
+  const entry = {
+    stage: "rolling",
+    game: {
+      player_id: 1,
+      player_name: "Rae Hill",
+      game_id: String(source.keys.window),
+      game_date: String(source.values.last_date),
+      team_id: 1610612754,
+      team_abbr: "IND",
+      opponent_team_id: 1610612753,
+      opponent_team_abbr: "ORL",
+      wl: "W" as const,
+      venue: "home",
+      pts: 21,
+      reb: 9,
+      ast: 4,
+      stats: { season: "2025-26" },
+    },
+  };
+  r.drill = 0;
+  r.has_more = true;
+  r.support = {
+    count: 32,
+    records: [entry],
+    linked_groups: 1,
+    links: [{ stage: "rolling", row: source }],
+  };
+  expect(studyStory(r)?.sentence).toContain("250 rebounds");
+  expect(studyStory(r)?.sentence).toContain("32 games");
+  source.values.last_date = "2026-01-14";
+  expect(studyStory(r)).toBeUndefined();
+  source.values.last_date = "2026-01-13";
+  source.keys.player = 2;
+  expect(studyStory(r)).toBeUndefined();
+});

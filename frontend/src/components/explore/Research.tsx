@@ -140,7 +140,15 @@ export default function Research({
     readAppearances,
     games,
   );
-  const club = games ? studyClub(evidence.logs[games.label]?.games) : undefined;
+  const club = games
+    ? studyClub(evidence.logs[games.label]?.games)
+    : "view" in answer &&
+        plan?.story?.gameSample &&
+        !answer.has_more &&
+        !answer.offset &&
+        answer.support?.count === answer.support?.records.length
+      ? studyClub(answer.support?.records)
+      : undefined;
   const [showStats, toggleStats] = usePresentation(result, "studyLine", false);
   const split =
     "view" in answer
@@ -175,7 +183,8 @@ export default function Research({
   const team =
     empty && empty.art
       ? empty.art.team
-      : games && games.subject === "player"
+      : (games || club) &&
+          (plan?.story?.gameSample?.stage.subject ?? "player") === "player"
         ? club?.team
         : "view" in answer
           ? answer.group_count === 1
@@ -618,6 +627,7 @@ export default function Research({
           {study ? (
             <StudyAnswer
               hideTable={!!games && !showStats}
+              milestone={plan?.story?.milestone}
               possibleGames={plan?.story?.possibleGames}
               scrollOwner={result}
               result={r}

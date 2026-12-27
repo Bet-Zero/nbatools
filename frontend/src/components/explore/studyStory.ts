@@ -1,7 +1,13 @@
 import type { GameFrequency } from "./studyFrequency";
 import { ratingOpponents, restricted, windowLeader } from "./studySample";
 import { uncertainWindow } from "./studyWindow";
-import { crossingSample } from "./studyBoundary";
+import {
+  simpleSample,
+  runningTarget,
+  milestoneStep,
+  crossingSample,
+  supportingStory,
+} from "./studyBoundary";
 import { individualStory } from "./individualStory";
 import { missedGames } from "../../lib/missedGames";
 import { playerCount } from "../../lib/playerCount";
@@ -47,6 +53,7 @@ export type StudyStory = {
   line?: { value: string; unit: string }[];
   detail?: string;
   tableTitle?: string;
+  milestone?: string;
   sentence: string;
   conditions?: string;
   coverage?: string;
@@ -55,16 +62,6 @@ export type StudyStory = {
 };
 
 const list = new Intl.ListFormat("en");
-const counts: Record<string, string> = {
-  pts: "points",
-  ast: "assists",
-  reb: "rebounds",
-  fg3m: "made threes",
-  stl: "steals",
-  blk: "blocks",
-  minutes: "minutes",
-  tov: "turnovers",
-};
 function sameSeason(
   a: GameStage,
   b: Extract<Stage, { kind: "games" | "ratings" }>,
@@ -73,22 +70,6 @@ function sameSeason(
     a.season === b.season &&
     a.end_season === b.end_season &&
     a.season_type === b.season_type
-  );
-}
-function simpleSample(s: GameStage) {
-  return !(
-    s.bands?.length ||
-    s.subtotals?.length ||
-    s.grid ||
-    s.opposed ||
-    s.start_date ||
-    s.end_date ||
-    s.game_ids?.length ||
-    s.team_ids?.length ||
-    s.opponent_ids?.length ||
-    s.compute?.length ||
-    s.shots ||
-    (s.basis && s.basis !== "game")
   );
 }
 function minimums(s: GameStage) {
@@ -302,37 +283,12 @@ function milestone(r: StudyResult, s: GameStage): StudyStory | undefined {
   )
     return;
   const run = r.request.stages.find((x) => x.name === dates.source);
-  if (
-    run?.kind !== "games" ||
-    run.window?.mode !== "running" ||
-    !sameSeason(s, run) ||
-    run.steps?.length ||
-    run.period ||
-    run.member ||
-    run.boundary ||
-    run.having?.length !== 1 ||
-    !simpleSample(run) ||
-    run.minimums?.length ||
-    run.window.after?.length ||
-    run.window.min_age ||
-    run.window.max_age ||
-    run.window.max_gap
-  )
-    return;
-  const target = run.having[0];
-  const stat = counts[target.column.replace(/^total_/, "")];
+  if (run?.kind !== "games" || !sameSeason(s, run)) return;
+  const target = runningTarget(run);
   const key = s.measures[0];
   const unit = labels[key.replace(/^avg_/, "")];
-  if (
-    !target.column.startsWith("total_") ||
-    !stat ||
-    target.op !== "ge" ||
-    typeof target.value !== "number" ||
-    !key.startsWith("avg_") ||
-    !unit
-  )
-    return;
-  const mark = amount(target.value) + " " + stat;
+  if (!target || !key.startsWith("avg_") || !unit) return;
+  const { mark } = target;
   const direction = { gt: "After", ge: "From", lt: "Before", le: "Through" }[
     bound.op
   ];
@@ -618,12 +574,11 @@ function distinctPlayers(r: StudyResult): StudyStory | undefined {
 }
 
 export function studyStory(r: StudyResult): StudyStory | undefined {
-  if (
-    r.possible_entrants?.length ||
-    r.withheld?.length ||
-    r.request.stages.at(-1)?.name !== r.view
-  )
-    return;
+  if (r.possible_entrants?.length || r.withheld?.length) return;
+  const mark = milestoneStep(r);
+  if (mark)
+    return r.drill != null || r.support ? supportingStory(r, mark) : mark;
+  if (r.request.stages.at(-1)?.name !== r.view) return;
   const stage = r.request.stages.at(-1)!;
   if (stage.kind === "summary") {
     const summary = distinctPlayers(r) ?? seasons(r, stage);
@@ -633,8 +588,12 @@ export function studyStory(r: StudyResult): StudyStory | undefined {
     const uncertain = uncertainWindow(r, stage);
     if (uncertain) return uncertain;
   }
-  if (r.drill != null || r.support) return;
   const individual = individualStory(r);
+  if (r.drill != null || r.support)
+    return supportingStory(
+      r,
+      individual ?? (stage.kind === "games" ? milestone(r, stage) : undefined),
+    );
   if (individual) return individual;
   if (stage.kind === "games")
     return (

@@ -128,7 +128,7 @@ export default function PeriodHeadline({
           who={who}
           art={rowArt(row, q)}
           tag={tag}
-          readings={[{ value: label, unit: "", interval: true }]}
+          readings={[{ value: label, unit: "", wide: true }]}
           basis={basis}
         />
         {style === "Classic" && (
