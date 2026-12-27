@@ -10,6 +10,39 @@ Check the [production website](https://nbatools.vercel.app) and its
 version from work under review. [Period and action samples](data.md#records-within-a-game)
 have narrower coverage than game totals.
 
+## Search review standard
+
+Read the answer with the question hidden. A fan should understand who did
+what, when, over how many games and under which conditions. Choose the answer
+from the resolved request and verified evidence before applying a style.
+Classic includes a short basketball sentence. Keep the player, team mark,
+accent and compact controls stable across small edits. Use a neutral fallback
+for mixed teams. Distinguish the seasons searched from a player's career.
+Keep material uncertainty and delays close to the finding. Put routine
+definitions in **What counted?** and leave charts closed.
+
+Try the same player's last ten games as a list, an average, a count and a
+filtered line. The list should summarize the actual games, the average lead
+with the stat and the count name the unit. On a single-player answer with
+game evidence, expect five recent qualifying games or all if fewer. Check
+the total, reach the full line and every game, sort the full sample and
+return from a box score to the same row with keyboard focus. Splits keep
+both logs one tap away. Rankings, comparisons, periods and linked studies
+retain their own evidence. Explain gaps. Never summarize from a visible page.
+
+Use one decimal for ordinary averages and shooting percentages across the
+card, table, charts and sharing. Keep counts whole, preserve small nonzero
+differences and special units, and use source precision for calculations,
+rankings, inspection and structured files.
+
+Compare actual phone and desktop screenshots with the approved designs,
+including 320 and 375 px, enlarged text, light and dark themes and all four
+styles. Check an unfamiliar subject, a changed filter, saved and shared
+answers and downloaded graphics. Verify the same game IDs, evidence order
+and artwork permissions. Style changes should reuse the answer. Have an
+independent reviewer read cards before seeing the queries, then check them
+against the requests and records. Repair and rerun any material failure.
+
 ## Try Search locally
 
 Type a name and a stat such as “Maxey PPG”. Picking a player or team inserts
@@ -30,7 +63,7 @@ Escape to dismiss suggestions. You can always type the entire question.
    the sample. When a current season has overdue games, the note covers the
    league. It does not establish which players missed games.
    From “Maxey total points without Embiid in wins in 2025–26”, **APG** or
-   **assists per game** changes the answer to 101 assists in 16 games (6.31
+   **assists per game** changes the answer to 101 assists in 16 games (6.3
    APG). **Add APG** keeps the 479 total points alongside that average.
    **Add assists** instead inherits the total. Use **Replace points with APG**
    to change one column, or **per game** to change just the calculation.

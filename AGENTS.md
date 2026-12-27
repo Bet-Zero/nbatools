@@ -10,6 +10,13 @@ after setup. Skip data downloads for code-only work.
 Read the relevant guide linked from README.md. Keep the code that owns a behavior
 and its focused tests together in the same change.
 
+- For Search UI work, follow the [Search review standard](docs/product.md#search-review-standard).
+  Inspect the rendered app against the accepted visual references. Try nearby
+  questions and an unfamiliar variation. Check standalone clarity, identity,
+  hierarchy, spacing, precision and access to the exact evidence. Use the real
+  controls and inspect downloaded graphics. Repair material failures and recheck
+  them before owner review. Report unverified paths. Passing tests alone cannot
+  establish product acceptance.
 - Keep statistical requests
   structured and composable from the first implementation. Interpretation only
   translates intent. It must be testable without NBA data.
