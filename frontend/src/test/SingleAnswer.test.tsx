@@ -1009,3 +1009,22 @@ it("restores the last inspected game inside a supporting record's box, even on F
     window.removeEventListener("popstate", pop);
   }
 });
+
+it("shows a verified streak length just once and keeps the dates with the player in the graphic", () => {
+  const r = streak();
+  const table = evidence(r).grid;
+  expect(table.columns.map((c) => c.name)).toEqual(["Player", "Games"]);
+  expect(table.columns[1].featured).toBe(true);
+  expect(table.rows).toEqual([["Sam Wing\nNov 22 – Nov 27, 2025", "6"]]);
+  expect(evidence(answer("count")).grid.columns.map((c) => c.name)).toEqual([
+    "Player",
+    "Games",
+  ]);
+  // A displayed count that differs from GP is not a duplicate.
+  r.rows[0].answer_value = 2;
+  const distinct = evidence(r).grid;
+  expect(distinct.rows[0].slice(1)).toEqual(["6", "2"]);
+  r.rows[0].answer_value = 6;
+  r.complete = false;
+  expect(evidence(r).grid.columns.map((c) => c.name)).toContain("GP");
+});

@@ -397,7 +397,7 @@ it("counts every streak and names only the latest verifiable dates, including in
   expect(
     Array.from(copyCard(container).querySelectorAll("time"), (t) => t.dateTime),
   ).toEqual(["2025-12-01", "2025-12-09"]);
-  expect(exportEvidence(r).grid.rows[0][0]).toMatch(/2025-11-01 to 2025-11-09/);
+  expect(exportEvidence(r).grid.rows[0][0]).toMatch(/Nov 1 – Nov 9, 2025/);
   rerender(<GameHeadline result={{ ...r, has_more: true, group_count: 12 }} />);
   expect(container).toHaveTextContent("12 streaks");
   expect(container).not.toHaveTextContent("Latest");

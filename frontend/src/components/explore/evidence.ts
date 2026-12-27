@@ -1,5 +1,5 @@
 import { gameLabel } from "./logs";
-import { shortDate } from "./gameScope";
+import { dateSpan, shortDate } from "./gameScope";
 import { observedSample } from "./singleSample";
 import { periodBounds } from "./periodBounds";
 import { dimensionLabel, opponentTable, groupColumn } from "./groupFinding";
@@ -349,6 +349,21 @@ function gameGrid(data: GameResult): Grid {
         r.sample.games === r.sample.performances &&
         r.evidence?.sample_complete !== false,
     );
+  // A game count is already the sample when both quantities are verified
+  // to be identical. Preserve separate GP for rates and uncertain counts.
+  const countsSample =
+    games &&
+    data.complete === true &&
+    !measures &&
+    q.calculation === "count" &&
+    data.unit === "games" &&
+    data.rows.every(
+      (r) =>
+        !r.evidence?.uncertain_measures.length &&
+        r.sample.denominator == null &&
+        (r.answer_value === undefined ? r.value : r.answer_value) ===
+          r.sample.performances,
+    );
   const sample =
     split || games
       ? "GP"
@@ -366,7 +381,9 @@ function gameGrid(data: GameResult): Grid {
     columns: [
       ...(q.rank ? [{ name: "#", fixed: true }] : []),
       { name: group, fixed: true },
-      { name: observed ? "Confirmed GP" : sample, fixed: true },
+      ...(countsSample
+        ? []
+        : [{ name: observed ? "Confirmed GP" : sample, fixed: true }]),
       ...(measures
         ? measures.map((k) => ({
             name: catalog[k].label,
@@ -374,7 +391,13 @@ function gameGrid(data: GameResult): Grid {
             featured: (q.analysis?.rank_by ?? measures[0]) === k,
             rankBy: q.analysis?.rank_by === k,
           }))
-        : [{ name: displayUnit(data), featured: true, rankBy: !!q.rank }]),
+        : [
+            {
+              name: countsSample ? "Games" : displayUnit(data),
+              featured: true,
+              rankBy: !!q.rank,
+            },
+          ]),
       ...(basis ? [{ name: basis.name }] : []),
       ...ids.map((id) => ({ name: team(id) })),
     ],
@@ -386,11 +409,17 @@ function gameGrid(data: GameResult): Grid {
           ? dimensionLabel(data, r)
           : identity(r, data)) +
         (q.sequence && r.sample.start_date && r.sample.end_date
-          ? "\n" + r.sample.start_date + " to " + r.sample.end_date
+          ? "\n" + dateSpan(r.sample.start_date, r.sample.end_date)
           : "") +
         membership(r),
-      String(r.sample.performances) +
-        (!observed && r.evidence?.sample_complete === false ? " verified" : ""),
+      ...(countsSample
+        ? []
+        : [
+            String(r.sample.performances) +
+              (!observed && r.evidence?.sample_complete === false
+                ? " verified"
+                : ""),
+          ]),
       ...(measures
         ? measures.map((k) => {
             const spec = catalog[k],
