@@ -2,6 +2,7 @@ import catalog from "../../api/statLines.json";
 import {
   singleSample,
   streakSample,
+  observedSample,
   sameSample,
   sameGames,
 } from "./singleSample";
@@ -27,7 +28,7 @@ export type SampleRow = {
 };
 /** Two taps while the first with/without request is pending share its work.
  * A failed first request never silently retries the other side. */
-export function logReader(parent: GameResult) {
+export function logReader(parent?: GameResult) {
   type Pair = {
     first: GameResult;
     controller: AbortController;
@@ -45,7 +46,7 @@ export function logReader(parent: GameResult) {
     const peer =
       item.result === parent
         ? parent.counterpart
-        : item.result === parent.counterpart
+        : item.result === parent?.counterpart
           ? parent
           : undefined;
     if (
@@ -99,7 +100,10 @@ export async function loadGames(
   // sample can enter the reusable log cache, charts, filters or exports.
   signal.throwIfAborted();
   const prior = !saved.length && matchingLog(result, row);
-  const single = singleSample(result, true) || !!streakSample(result);
+  const single =
+    singleSample(result, true) ||
+    !!streakSample(result) ||
+    !!observedSample(result);
   if (prior && (!single || sameGames(result, row, row.game_ids, prior)))
     return prior;
   if (

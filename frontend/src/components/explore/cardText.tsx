@@ -3,7 +3,7 @@
 export function keepUnits(text: string) {
   return text
     .replace(
-      /(\d\+?) (?=(?:home |road |regular-season |playoff |total |free throw |three-point |field goal |bench )?(?:appearances?|games?|wins?|loss(?:es)?|assists?|points?|minutes?|rebounds?|steals?|blocks?|turnovers?|attempts?|shots?|threes?|[A-Z]{2,5})\b)/g,
+      /(\d\+?) (?=(?:confirmed )?(?:home |road |regular-season |playoff |total |free throw |three-point |field goal |bench )?(?:appearances?|games?|wins?|loss(?:es)?|assists?|points?|minutes?|rebounds?|steals?|blocks?|turnovers?|attempts?|shots?|threes?|[A-Z]{2,5})\b)/g,
       "$1\u00a0",
     )
     .replace(

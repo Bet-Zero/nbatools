@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type ComponentProps } from "react";
 import type { SearchResult } from "../api/study";
 import { countData, isComplete } from "../lib/collection";
 import { useCollection } from "./explore/collection";
@@ -20,6 +20,7 @@ export function FullSelection({
   selfContainedCard,
   playerName,
   studyPlan,
+  logs,
 }: Props & {
   close: () => void;
   collection: ReturnType<typeof useCollection>;
@@ -27,11 +28,13 @@ export function FullSelection({
   selfContainedCard?: boolean;
   playerName?: string;
   studyPlan?: ReturnType<typeof planStudy>;
+  logs?: ComponentProps<typeof Share>["logs"];
 }) {
   const selection = evidence(data, playerName, studyPlan);
   const share = (
     <Share
       {...selection}
+      logs={logs}
       selfContainedCard={selfContainedCard}
       english={english}
       collection={isComplete(data) ? undefined : collection}

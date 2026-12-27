@@ -7,7 +7,8 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Game, GameResult } from "../../api/search";
+import type { SearchResult } from "../../api/study";
+import type { Game } from "../../api/search";
 import { ApiRequestError } from "../../api/requestError";
 import usePresentation from "../../hooks/usePresentation";
 import { logPageSize, logReader, type SampleRow, type LogView } from "./logs";
@@ -57,12 +58,23 @@ function initialLog(item?: SampleRow): Record<string, Log> {
 /** One verified copy per row and answer. A table, chart, panel and export
  * can read it independently without issuing another drill. */
 export default function useGameLogs(
-  result: GameResult,
+  result: SearchResult,
   columns?: string[],
   initial?: SampleRow,
 ) {
-  const read = useMemo(() => logReader(result), [result]);
-  return useLogPages(result, read, initial, columns, initialLog(initial));
+  // Research also mounts the study reader. Its state belongs to the
+  // opposite branch of this union, even when no game log is active.
+  const read = useMemo(
+    () => logReader("view" in result ? undefined : result),
+    [result],
+  );
+  return useLogPages(
+    "view" in result ? result.rows : result,
+    read,
+    initial,
+    columns,
+    initialLog(initial),
+  );
 }
 
 export type LogTarget = { label: string; key?: string } & (

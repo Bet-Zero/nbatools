@@ -95,6 +95,19 @@ export function bounds(
   return values.join("–");
 }
 
+// Keep ordinary display precision when it separates the possibilities.
+// A smaller interval must stay distinguishable, even on a compact card.
+export function outcomeRange(
+  range: [number, number],
+  key: string,
+  rate: boolean,
+) {
+  if (!rate && !key.startsWith("avg_")) return bounds(range, "number", 2);
+  const labels = range.map((v) => basketballNumber(v, rate));
+  if (labels[0] !== labels[1]) return labels.join("–");
+  return bounds(range, rate ? "fraction" : "number", 2);
+}
+
 // The engine supplies counts or weighted shooting totals. Format each
 // input for display only, without dividing the labels to obtain the rate.
 export function rateLabels(row: StudyRow, key: string) {

@@ -1,4 +1,5 @@
 import { gameLabel } from "./logs";
+import { observedSample } from "./singleSample";
 import { periodBounds } from "./periodBounds";
 import { dimensionLabel, opponentTable, groupColumn } from "./groupFinding";
 import type { planStudy } from "./presentation";
@@ -29,6 +30,7 @@ import {
   name,
   format,
   histories,
+  outcomeRange,
   bounds,
   possibilities,
 } from "../../lib/studyDisplay";
@@ -273,6 +275,7 @@ function gameGrid(data: GameResult): Grid {
         ...q.analysis.measures,
       ]),
     ];
+  const observed = observedSample(data);
   const interval = periodBounds(data);
   const basis = interval?.attempts
     ? {
@@ -322,7 +325,7 @@ function gameGrid(data: GameResult): Grid {
     columns: [
       ...(q.rank ? [{ name: "#", fixed: true }] : []),
       { name: group, fixed: true },
-      { name: sample, fixed: true },
+      { name: observed ? "Confirmed GP" : sample, fixed: true },
       ...(measures
         ? measures.map((k) => ({
             name: catalog[k].label,
@@ -346,7 +349,7 @@ function gameGrid(data: GameResult): Grid {
           : "") +
         membership(r),
       String(r.sample.performances) +
-        (r.evidence?.sample_complete === false ? " verified" : ""),
+        (!observed && r.evidence?.sample_complete === false ? " verified" : ""),
       ...(measures
         ? measures.map((k) => {
             const spec = catalog[k],
@@ -356,7 +359,10 @@ function gameGrid(data: GameResult): Grid {
             const range = r.evidence?.value_ranges[k];
             const value = r.evidence?.uncertain_measures.includes(k)
               ? range
-                ? "Possible " + bounds(range, spec.unit, precision)
+                ? "Possible " +
+                  (observed
+                    ? outcomeRange(range, k, spec.unit === "fraction")
+                    : bounds(range, spec.unit, precision))
                 : "No exact value"
               : v == null
                 ? r.missing?.includes(k)
@@ -464,6 +470,8 @@ export function evidence(
         ? "Team matchups"
         : data.display_order
           ? "Result · Sorted by " + data.display_order
-          : "Result",
+          : observedSample(data)
+            ? "Stat line"
+            : "Result",
   };
 }

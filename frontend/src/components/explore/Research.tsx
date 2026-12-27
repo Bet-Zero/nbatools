@@ -1,8 +1,11 @@
-import { useLogPages } from "./useGameLogs";
+import { GameListShare } from "./Share";
+import useGameLogs, { useLogPages } from "./useGameLogs";
 import { readAppearances, studyLog, studyClub } from "./studyGames";
 import StudyLog, { SubjectLog } from "./StudyLog";
 import { periodBounds } from "./periodBounds";
-import { periodSample, streakSample } from "./singleSample";
+import { BoardHeadline } from "./BoardHeadline";
+import { requestedColumns } from "./boardColumns";
+import { observedSample, periodSample, streakSample } from "./singleSample";
 import { shortDate } from "./gameScope";
 import { shootingRank } from "../../lib/shooting";
 import type { SearchStep } from "../../hooks/useSearch";
@@ -123,8 +126,15 @@ export default function Research({
   const overview = study ? studyIdentities(r, label) : undefined;
   const plan = "view" in answer ? planStudy(answer, overview) : undefined;
   const games = "view" in answer ? studyLog(answer, plan?.story) : undefined;
+  const confirmed = "view" in answer ? undefined : observedSample(answer);
   const direct =
-    !("view" in answer) && (periodSample(answer) ?? streakSample(answer));
+    !("view" in answer) &&
+    (confirmed ?? periodSample(answer) ?? streakSample(answer));
+  const subjectLogs = useGameLogs(result, undefined, direct || undefined);
+  const list =
+    confirmed && confirmed.result.request.calculation === "games"
+      ? confirmed
+      : undefined;
   const evidence = useLogPages(
     study ? result : result.rows,
     readAppearances,
@@ -329,6 +339,14 @@ export default function Research({
                 playerName={playerName}
                 style={card}
               />
+            ) : confirmed ? (
+              <BoardHeadline
+                result={answer}
+                columns={requestedColumns(answer)}
+                style={card}
+                heading=""
+                total={answer.group_count}
+              />
             ) : split ? (
               <>
                 <SplitHeadline plan={split.plan} card={card} />
@@ -437,11 +455,28 @@ export default function Research({
               </button>
             </footer>
             {panel === "share" &&
-              (countData(r).total > 0 ? (
+              (list ? (
+                <GameListShare
+                  item={list}
+                  source={subjectLogs}
+                  english={english}
+                  wording={wording}
+                  close={close}
+                />
+              ) : countData(r).total > 0 ? (
                 <FullSelection
                   collection={table.collection}
                   result={table.selection}
                   originalPage={r}
+                  logs={
+                    confirmed
+                      ? {
+                          samples: [confirmed],
+                          source: subjectLogs,
+                          refresh: refresh ?? (() => apply(r.request)),
+                        }
+                      : undefined
+                  }
                   playerName={playerName}
                   studyPlan={!lookup ? plan : undefined}
                   selfContainedCard={
@@ -506,6 +541,7 @@ export default function Research({
             <div className="explore" style={colors}>
               <SubjectLog
                 item={direct}
+                source={subjectLogs}
                 open={showStats}
                 show={() => toggleStats(!showStats)}
                 refresh={refresh ?? (() => apply(r.request))}
@@ -602,7 +638,7 @@ export default function Research({
             </>
           ) : (
             <GameAnswer
-              hideTable={!!direct && !showStats}
+              hideTable={!!list || (!!direct && !showStats)}
               scrollOwner={result}
               selection={
                 !("view" in table.selection) && table.full

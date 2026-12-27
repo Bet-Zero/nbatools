@@ -56,6 +56,111 @@ function verifiedSample(r: GameResult) {
         !evidence.uncertain_measures.length))
   );
 }
+export function exclusionNote(r: GameResult) {
+  return (
+    "Excluded " +
+    r.excluded +
+    (r.excluded === 1 ? " row" : " rows") +
+    " with unresolved appearances or conditions."
+  );
+}
+
+// An incomplete answer can still identify every game that certainly
+// qualified. Keep these games in Research, separate from complete samples,
+// reusable metric caches, ranks, comparisons and uncertain period credits.
+export function observedSample(r: GameResult) {
+  const {
+    request: q,
+    rows: [row],
+    excluded: n,
+  } = r;
+  if (
+    !singleSubject(r) ||
+    r.complete !== false ||
+    !n ||
+    !Number.isSafeInteger(n) ||
+    n < 1 ||
+    r.offset ||
+    r.has_more ||
+    r.drill != null ||
+    r.counterpart ||
+    r.membership_complete === false ||
+    r.display_complete === true ||
+    r.rank_complete === false ||
+    r.population_note ||
+    q.period ||
+    q.limit ||
+    q.min_attempts ||
+    q.minimum !== 1 ||
+    q.split_difference ||
+    !r.notes.includes(exclusionNote(r)) ||
+    row.rank != null ||
+    (row.tied ?? 1) !== 1 ||
+    row.sample.games !== row.sample.performances ||
+    new Set(row.game_ids).size !== row.game_ids.length ||
+    row.game_ids.some((id) => !id) ||
+    !row.sample.start_date ||
+    !row.sample.end_date ||
+    row.missing?.length
+  )
+    return;
+  if (q.calculation === "games") {
+    if (
+      q.analysis ||
+      !Array.isArray(row.value) ||
+      !row.value.length ||
+      row.answer_value != null ||
+      !sameGames(r, row, row.game_ids, row.value)
+    )
+      return;
+  } else if (
+    !Number.isFinite(row.value) ||
+    row.value !== row.answer_value ||
+    row.game_ids.length !== row.sample.performances
+  )
+    return;
+
+  const plan = q.analysis,
+    e = row.evidence;
+  if (plan) {
+    if (
+      plan.top ||
+      plan.minimums.length ||
+      plan.having.length ||
+      !plan.measures.length ||
+      r.membership_complete !== true ||
+      !e?.membership_complete ||
+      !e.eligibility_complete ||
+      e.sample_complete ||
+      e.missing?.length ||
+      plan.measures.some((k) => {
+        const v = row.values?.[k],
+          limits = e.value_ranges[k];
+        return (
+          v == null ||
+          !Number.isFinite(v) ||
+          (!!limits &&
+            (!limits.every(Number.isFinite) || limits[0] > v || limits[1] < v))
+        );
+      })
+    )
+      return;
+  } else if (
+    e ||
+    (q.calculation === "rate" &&
+      !(row.sample.denominator != null && row.sample.denominator > 0))
+  )
+    return;
+  return {
+    result: r,
+    row,
+    drill: row.drill_index ?? 0,
+    label: "Confirmed games",
+    excluded: n,
+    note: exclusionNote(r),
+  };
+}
+
 // A game list carries only a short prefix of IDs. For longer answers the
 // server also bounds the IDs on the parent row. Verify the drill itself,
 // including each seam, before showing it or allowing a complete download.
@@ -102,12 +207,12 @@ export function sameGames(
 export function sameSample(parent: GameResult, page: GameResult) {
   const a = parent.rows[0],
     b = page.rows[0];
+  const observed = observedSample(parent);
   return (
     page.group_count === 1 &&
     page.rows.length === 1 &&
     page.complete === parent.complete &&
     page.membership_complete !== false &&
-    page.display_complete !== false &&
     !page.context_only &&
     !page.additional_possible_groups &&
     !page.possible_entrants?.length &&
@@ -120,12 +225,24 @@ export function sameSample(parent: GameResult, page: GameResult) {
     a.team_name === b.team_name &&
     JSON.stringify(a.team_abbrs) === JSON.stringify(b.team_abbrs) &&
     JSON.stringify(a.sample) === JSON.stringify(b.sample) &&
-    (!a.evidence || !!b.evidence) &&
-    (!b.evidence ||
-      (b.evidence.eligibility_complete &&
-        b.evidence.membership_complete &&
-        b.evidence.sample_complete &&
-        !b.evidence.uncertain_measures.length))
+    (observed
+      ? page.excluded === observed.excluded &&
+        page.notes.includes(observed.note) &&
+        page.display_complete === parent.display_complete &&
+        page.membership_complete === parent.membership_complete &&
+        page.rank_complete === parent.rank_complete &&
+        page.population_note === parent.population_note &&
+        a.answer_value === b.answer_value &&
+        JSON.stringify(a.evidence) === JSON.stringify(b.evidence) &&
+        JSON.stringify(a.values) === JSON.stringify(b.values) &&
+        JSON.stringify(a.rate_inputs) === JSON.stringify(b.rate_inputs)
+      : page.display_complete !== false &&
+        (!a.evidence || !!b.evidence) &&
+        (!b.evidence ||
+          (b.evidence.eligibility_complete &&
+            b.evidence.membership_complete &&
+            b.evidence.sample_complete &&
+            !b.evidence.uncertain_measures.length)))
   );
 }
 

@@ -497,7 +497,9 @@ export function describeRequest(request: GameRequest, names?: Names) {
   if (request.matchup) return describeScope(request, names);
   if (request.analysis) return "Stat lines · " + describeScope(request, names);
   return [
-    metricLabel(request.metric, request.period),
+    ...(independent.has(request.calculation)
+      ? []
+      : [metricLabel(request.metric, request.period)]),
     calculationLabel(request.calculation, request.period, request.metric),
     describeScope(request, names),
   ].join(" · ");

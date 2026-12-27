@@ -16,7 +16,11 @@ import { shortDate, dateSpan, sampleParts } from "../../explore/gameScope";
 import SingleHero from "../../explore/SingleHero";
 import PeriodHeadline from "../../explore/PeriodHeadline";
 import { periodBounds, creditWarning } from "../../explore/periodBounds";
-import { periodSample, streakSample } from "../../explore/singleSample";
+import {
+  observedSample,
+  periodSample,
+  streakSample,
+} from "../../explore/singleSample";
 import { findingStory } from "../../explore/findingStory";
 import { cardText } from "../../explore/cardText";
 import { planGame, featured } from "../../explore/presentation";
@@ -600,6 +604,7 @@ export default function GameAnswer({
   const by = groups(request);
   const opponents = tools && opponentTable(result);
   const bounded = tools && periodBounds(result);
+  const observed = tools && observedSample(result);
   const group = groupColumn(request, !!opponents);
   function rowLabel(row: ResultRow) {
     if (
@@ -984,10 +989,13 @@ export default function GameAnswer({
             <ResultActions result={result} graphic={title(result)} />
           </>
         )}
-        {((log?.preview && log.games.length < log.group.sample.performances) ||
+        {((!hideTable &&
+          log?.preview &&
+          log.games.length < log.group.sample.performances) ||
           split) && (
           <div className={styles.controls}>
-            {log?.preview &&
+            {!hideTable &&
+              log?.preview &&
               log.games.length < log.group.sample.performances && (
                 <Button
                   size="sm"
@@ -1125,8 +1133,15 @@ export default function GameAnswer({
               <h3>What counted?</h3>
               <p>{describeScope(request, result.identities)}</p>
               <p>
-                {counts(result, matched)} matched · {counts(result, qualified)}{" "}
-                qualifying
+                {observed
+                  ? plural(observed.row.sample.performances, "confirmed game") +
+                    " · " +
+                    plural(observed.excluded, "unresolved game") +
+                    " excluded"
+                  : counts(result, matched) +
+                    " matched · " +
+                    counts(result, qualified) +
+                    " qualifying"}
               </p>
               <p>
                 {rateBasis[metric] && rateBasis[metric] + " · "}Through{" "}

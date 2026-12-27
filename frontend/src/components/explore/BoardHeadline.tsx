@@ -1,4 +1,5 @@
 import SingleHero from "./SingleHero";
+import { outcomeRange } from "../../lib/studyDisplay";
 import { featured, planBoard } from "./presentation";
 import { shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
@@ -82,6 +83,16 @@ export function BoardHeadline({
     (q.analysis || (ranked && q.calculation === "average")) && small.length > 0;
   const solo = lineStory(data, requested);
   const tell = style === "Classic" && solo;
+  const observed = solo?.observed;
+  const possible =
+    observed &&
+    columns.flatMap((c) => {
+      const e = lead.evidence,
+        range = e?.value_ranges[c.key];
+      return range && e?.uncertain_measures.includes(c.key)
+        ? [c.title + " " + outcomeRange(range, c.key, !!c.fraction)]
+        : [];
+    });
   const line = !!q.analysis || q.calculation === "games";
   const sampleNote =
     "Separate player appearances. Add head to head for opposing games.";
@@ -422,6 +433,18 @@ export function BoardHeadline({
               ))}
             </p>
           )}
+          {observed && (
+            <p className="note">
+              {cardText(
+                "Partial · Excludes " +
+                  plural(observed.excluded, "game") +
+                  " that may also qualify." +
+                  (possible?.length
+                    ? " Possible ranges · " + possible.join(" · ")
+                    : ""),
+              )}
+            </p>
+          )}
           {(solo.extra || solo.fallback) && (
             <p className="note">{solo.fallback || solo.extra}</p>
           )}
@@ -499,6 +522,8 @@ export function BoardHeadline({
                 q.steps.some((s) => "stat" in s && s.stat === "tov")
               : !routineNote(n)) &&
             n !== sampleNote &&
+            n !== observed?.note &&
+            !(observed && n === "Uncertain values use verified games only.") &&
             !(solo?.career && outsideFranchiseEra(n, lead.sample.start_date)) &&
             !(
               shooting?.absence &&

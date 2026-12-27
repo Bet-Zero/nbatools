@@ -9,6 +9,7 @@ import {
   combinedClubs,
   teammateSplit,
 } from "../../lib/groupDisplay";
+import { exclusionNote } from "./singleSample";
 import { routineNote } from "./lineStory";
 import { groups, describeScope, namesFor } from "../../lib/search";
 import { displayUnit, placement } from "../../lib/resultDisplay";
@@ -168,11 +169,7 @@ export function scopedSplit(r: GameResult) {
 // split for comparison, table expansion or calculation purposes.
 export function observedSplit(r: GameResult) {
   const q = r.request;
-  const note =
-    "Excluded " +
-    r.excluded +
-    (r.excluded === 1 ? " row" : " rows") +
-    " with unresolved appearances or conditions.";
+  const note = exclusionNote(r);
   if (
     r.complete !== false ||
     !r.excluded ||

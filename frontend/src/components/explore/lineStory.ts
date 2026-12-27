@@ -6,7 +6,7 @@ import { name, cardValue, type Column } from "./boardColumns";
 import { clubName, dateSpan, gameScope } from "./gameScope";
 import { competition } from "./split";
 
-import { singleSample } from "./singleSample";
+import { observedSample, singleSample } from "./singleSample";
 
 export function turnoverDefinition(note: string) {
   return (
@@ -19,6 +19,8 @@ export function routineNote(n: string) {
     n === "Regular season by default." ||
     n === "Average interpreted as points per game." ||
     n === "Team minutes use five times the verified game duration." ||
+    n ===
+      "Player minutes use the NBA log clock where both team totals match the verified game duration." ||
     n ===
       "Historical player minutes use reported box precision unless a more precise clock is verified. Unverified rounded zeros cannot supply playing time." ||
     /^Default season: \d{4}-\d{2}\.$/.test(n) ||
@@ -38,7 +40,8 @@ const start = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 // The same scope travels with the hero, even when a style shortens the prose.
 // The visible log is deliberately not an input to the answer.
 export function lineStory(result: GameResult, columns: Column[]) {
-  if (!singleSample(result)) return;
+  const observed = observedSample(result);
+  if (!observed && !singleSample(result)) return;
   const { request: q } = result;
   const row = result.rows[0],
     s = row.sample,
@@ -87,7 +90,9 @@ export function lineStory(result: GameResult, columns: Column[]) {
     end = "";
   const simple = scope && scope.before;
   const subject = start(scope?.who ?? (team ? clubName(who) : who));
-  const games = scope?.games ?? plural(n, "qualifying game");
+  const label = (text: string) =>
+    observed ? text.replace(/^(\d+) /, "$1 confirmed ") : text;
+  const games = label(scope?.games ?? plural(n, "qualifying game"));
   const period = scope?.when ?? "";
   const time = period ? " " + period + "." : ".";
   const within = " in " + games + time;
@@ -198,7 +203,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
         " in ";
       value =
         amount(n) +
-        " " +
+        (observed ? " confirmed " : " ") +
         (n === 1
           ? simple.noun.replace(/losses$/, "loss").replace(/(win|game)s$/, "$1")
           : simple.noun);
@@ -287,7 +292,9 @@ export function lineStory(result: GameResult, columns: Column[]) {
         q.season_type
       : competition(q);
   const selection = start(
-    scope?.contextGames ?? games.replace(/^(his|their) last /, "Last "),
+    scope?.contextGames
+      ? label(scope.contextGames)
+      : games.replace(/^(his|their) last /, "Last "),
   );
   const context = [
     frequency != null
@@ -304,6 +311,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     : "";
   return {
     lead,
+    observed,
     value,
     end,
     condition: facet,

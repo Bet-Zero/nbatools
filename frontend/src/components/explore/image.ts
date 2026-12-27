@@ -69,6 +69,7 @@ export function panelSize(grid: Grid) {
   // uncertain sample needs space for whole words, even in a seven-column table.
   const widths: Record<string, number> = {
     GP: 48,
+    "Confirmed GP": 98,
     Player: 142,
     Team: 122,
     Group: 120,

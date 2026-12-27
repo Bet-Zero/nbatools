@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { StudyResult } from "../../api/study";
 import type { StudyTarget, StudyAppearance } from "./studyGames";
-import useGameLogs, { type useLogPages, type LogTarget } from "./useGameLogs";
+import type { GameLogs, useLogPages, LogTarget } from "./useGameLogs";
 import type { Game } from "../../api/search";
 import type { GameOrigin } from "./GameScore";
 import { gameLabel, logMetric, type SampleRow } from "./logs";
@@ -16,9 +16,9 @@ type Details = { open: boolean; show: () => void; refresh: () => void };
 
 export function SubjectLog({
   item,
+  source,
   ...details
-}: Details & { item: SampleRow }) {
-  const source = useGameLogs(item.result, undefined, item);
+}: Details & { item: SampleRow; source: GameLogs }) {
   const log = source.logs[item.label];
   return (
     <SampleLog
@@ -126,7 +126,7 @@ function SampleLog<I extends LogTarget>({
   );
   const busy = source.pending.includes(key);
   const totals =
-    open && !("caption" in origin)
+    open && !("caption" in origin) && !origin.request.analysis
       ? Object.entries(origin.rows[0].sample.totals ?? {}).filter(
           ([key, v]) => Object.hasOwn(labels, key) && typeof v === "number",
         )
@@ -135,7 +135,12 @@ function SampleLog<I extends LogTarget>({
     totals.length ? (
       <section className="periodDetails">
         <h3>
-          {!("caption" in origin) && (origin.request.period || "Streak")} totals
+          {!("caption" in origin) &&
+            (origin.request.period
+              ? origin.request.period + " totals"
+              : origin.request.sequence
+                ? "Streak totals"
+                : "Totals for confirmed games")}
         </h3>
         <div className="profileNumbers">
           {totals.map(([k, v]) => (
