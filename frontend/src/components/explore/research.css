@@ -190,9 +190,6 @@
 .researchCard .emptyReply p {
   padding: 0;
 }
-.answerCard.researchCard footer {
-  flex-wrap: nowrap;
-}
 .answerCard.researchCard footer small {
   font-size: 0.705rem;
 }
@@ -445,13 +442,6 @@
   }
   .researchCard:not(.Minimal) .researchHero:not(.story) .heroValue > strong {
     font-size: min(2.125rem, 23cqi);
-  }
-  .answerCard.researchCard footer {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-  .answerCard.researchCard footer small {
-    flex-basis: 100%;
   }
 }
 

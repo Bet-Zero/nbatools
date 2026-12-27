@@ -1238,6 +1238,21 @@
 .answerCard footer {
   flex-wrap: wrap;
 }
+/* Keep all three tap targets together at enlarged text sizes. Both the
+   date and the season can use a full line before the actions wrap. */
+.answerCard footer:has(> button) {
+  flex-wrap: nowrap;
+}
+@container (max-width:17rem) {
+  .answerCard footer:has(> button) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding-top: 6px;
+  }
+  .answerCard footer:has(> button) small {
+    flex-basis: 100%;
+  }
+}
 .evidence > .spread h3 {
   flex: 1 1 auto;
 }
