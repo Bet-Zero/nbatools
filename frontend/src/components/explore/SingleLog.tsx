@@ -2,6 +2,7 @@ import type { GameLogs } from "./useGameLogs";
 import { GameLog } from "./Games";
 import { logMetric, type SampleRow } from "./logs";
 import LogProgress from "./LogProgress";
+import { useAnswerPending } from "../../hooks/useSearch";
 import Icon from "./Icon";
 
 export default function SingleLog({
@@ -23,6 +24,7 @@ export default function SingleLog({
     <button
       type="button"
       className="openLine"
+      disabled={useAnswerPending()}
       onClick={(e) => details(e.currentTarget)}
     >
       Full stat line <Icon name="forward" size={14} />

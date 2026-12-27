@@ -109,8 +109,12 @@ export default function Person({
     games,
     partial,
     error: logError,
-    view: logView = defaultLog,
+    view: sharedView = defaultLog,
   } = source.logs[logKey] ?? {};
+  // A temporary local threshold is a different set of games. Keep its
+  // page and sort separate from the original answer underneath.
+  const [matchingView, changeMatches] = useState(defaultLog);
+  const logView = preview ? matchingView : sharedView;
   const values = games?.map((g) => gameValue(g, metric));
   const available =
     !!values?.length &&
@@ -266,6 +270,7 @@ export default function Person({
                     className="passOnly"
                     aria-pressed={preview}
                     onClick={() => {
+                      if (!preview) changeMatches({ ...sharedView, offset: 0 });
                       filter(!preview);
                       hide(false);
                       share(false);
@@ -295,11 +300,12 @@ export default function Person({
                       max={10000}
                       step="any"
                       value={threshold}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        changeMatches((v) => ({ ...v, offset: 0 }));
                         limit(
                           Math.min(10000, Math.max(0, Number(e.target.value))),
-                        )
-                      }
+                        );
+                      }}
                     />{" "}
                     {gameLabel(metric)}
                   </label>
@@ -388,7 +394,11 @@ export default function Person({
                     }
                     metric={metric}
                     view={logView}
-                    onView={(v) => source.view(logKey, v)}
+                    onView={(v) =>
+                      preview
+                        ? changeMatches((old) => ({ ...old, ...v }))
+                        : source.view(logKey, v)
+                    }
                     hide={() => hide(true)}
                   />
                 </div>

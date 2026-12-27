@@ -11,7 +11,13 @@ import type { SearchResult } from "../../api/study";
 import type { Game } from "../../api/search";
 import { ApiRequestError } from "../../api/requestError";
 import usePresentation from "../../hooks/usePresentation";
-import { logPageSize, logReader, type SampleRow, type LogView } from "./logs";
+import {
+  defaultLog,
+  logPageSize,
+  logReader,
+  type SampleRow,
+  type LogView,
+} from "./logs";
 
 type PendingLog = {
   controller: AbortController;
@@ -267,7 +273,16 @@ export function useLogPages<I extends LogTarget, T>(
     continuation,
     preview: (item: I) => void load(item, logPageSize),
     stale,
-    view: (key: string, view: LogView) => update(key, { view }),
+    // Keep a single page cursor with its order, including while the same
+    // sample is mounted in the inline log and the stat panel.
+    view: (key: string, patch: Partial<LogView>) =>
+      set((old) => ({
+        ...old,
+        [key]: {
+          ...old[key],
+          view: { ...(old[key]?.view ?? defaultLog), ...patch },
+        },
+      })),
   };
 }
 

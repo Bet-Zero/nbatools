@@ -891,3 +891,26 @@ it("explains a team's pooled win rate using the actual wins, not a repeated perc
   expect(card).toHaveTextContent("The North Stars won 2 of 6 games");
   expect(card).not.toHaveTextContent(/posted|2\/6/);
 });
+
+it("keeps Back on the answer trail during an unfinished edit", async () => {
+  const { ui } = open(answer("average"));
+  const first = await screen.findByRole("button", {
+    name: /Open game 0022500137/,
+  });
+  const line = screen.getByRole("button", { name: "Full stat line" });
+  const send = vi.fn(() => new Promise<Response>(() => {}));
+  vi.stubGlobal("fetch", send);
+  fireEvent.click(screen.getByRole("button", { name: "Quick edit" }));
+  const edit = within(ui.container.querySelector<HTMLElement>(".quickEdit")!);
+  fireEvent.click(edit.getByRole("button", { name: "APG" }));
+  fireEvent.click(edit.getByText("Update answer"));
+  await waitFor(() => expect(send).toHaveBeenCalled());
+  expect(first).toBeDisabled();
+  expect(line).toBeDisabled();
+  fireEvent.click(first.closest("tr")!);
+  expect(window.history.state?.nbaBox).toBeFalsy();
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel update" }));
+  await waitFor(() => expect(line).toBeEnabled());
+  expect(first).toBeEnabled();
+  expect(send).toHaveBeenCalledOnce();
+});

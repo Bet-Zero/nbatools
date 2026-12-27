@@ -35,7 +35,7 @@ export default function Chart({
   plan?: SplitPlan;
   source: GameLogs;
   refresh: () => void;
-  reveal: (row: SampleRow) => void;
+  reveal?: (row: SampleRow) => void;
 }) {
   const load = (sample: SampleRow) => source.expand(sample, false, true);
   const first = logMetric(rows[0].result);
@@ -262,7 +262,12 @@ export default function Chart({
             {rows.map((x) => {
               const value = summary(x);
               return (
-                <button type="button" key={x.label} onClick={() => reveal(x)}>
+                <button
+                  type="button"
+                  key={x.label}
+                  disabled={!reveal}
+                  onClick={() => reveal?.(x)}
+                >
                   <div className="spread">
                     {sampleLabel(x)}
                     <small>

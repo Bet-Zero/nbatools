@@ -14,6 +14,7 @@ import { focusGame } from "../../lib/gameFocus";
 import { teamName, matchupStat as measure } from "../../lib/search";
 import ResultActions from "../ResultActions";
 import RetryButton from "../RetryButton";
+import { useAnswerPending } from "../../hooks/useSearch";
 import { Box } from "./Games";
 
 const pageSize = 50;
@@ -29,6 +30,7 @@ export default function Details({
   opponent?: number;
   closeDetails: () => void;
 }) {
+  const pendingAnswer = useAnswerPending();
   const [offset, page] = useState(0),
     [issue, fail] = useState(""),
     [batch, set] = useState<GameResult>(),
@@ -250,7 +252,7 @@ export default function Details({
               <button
                 data-game-index={offset + i}
                 aria-current={selected === offset + i}
-                disabled={loading}
+                disabled={pendingAnswer || loading}
                 onClick={() => {
                   history.pushState({ ...history.state, nbaBox: true }, "");
                   original.current = last.current = offset + i;

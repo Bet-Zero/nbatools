@@ -1,7 +1,7 @@
 import { singleSample } from "./singleSample";
 import SingleLog from "./SingleLog";
 import { shootingRank } from "../../lib/shooting";
-import type { SearchStep } from "../../hooks/useSearch";
+import { useAnswerPending, type SearchStep } from "../../hooks/useSearch";
 import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
 import { rowArt } from "./artwork";
@@ -94,6 +94,7 @@ export default function Board({
   english?: string;
   back?: () => void;
 }) {
+  const pendingAnswer = useAnswerPending();
   const { prefs, accent, update } = useContext(Settings);
   const [size, resize] = usePresentation(
       result,
@@ -189,6 +190,7 @@ export default function Board({
     button?: HTMLButtonElement,
     openGames = false,
   ) {
+    if (pendingAnswer) return;
     if (button) trigger.current = button;
     history.pushState({ ...history.state, nbaPerson: true }, "");
     inspect(openGames ? { ...item, openGames } : item);
@@ -625,6 +627,7 @@ export default function Board({
                                 .filter(Boolean)
                                 .join(" · ")}
                               title={name(r)}
+                              disabled={pendingAnswer}
                               onClick={(e) => show(item, e.currentTarget)}
                             >
                               {badge && (
@@ -667,6 +670,7 @@ export default function Board({
                               {r.sample.performances ? (
                                 <button
                                   className="openGames"
+                                  disabled={pendingAnswer}
                                   type="button"
                                   aria-label={
                                     "Game log for " +
@@ -768,8 +772,11 @@ export default function Board({
               rows={pool}
               source={gameSource}
               refresh={refresh}
-              reveal={(item) =>
-                show(item, document.activeElement as HTMLButtonElement)
+              reveal={
+                pendingAnswer
+                  ? undefined
+                  : (item) =>
+                      show(item, document.activeElement as HTMLButtonElement)
               }
             />
           )}

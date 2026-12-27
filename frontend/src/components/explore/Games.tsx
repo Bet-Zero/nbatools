@@ -1,3 +1,4 @@
+import { useAnswerPending } from "../../hooks/useSearch";
 import Icon from "./Icon";
 import { logColumns } from "./logColumns";
 import { artSeason } from "../../lib/artwork";
@@ -44,6 +45,7 @@ export function BoxLink({
   onReturn?: (index: number) => void;
   pageOnly?: boolean;
 }) {
+  const pending = useAnswerPending();
   const [selected, open] = useState<number | null>(null);
   const at = games.indexOf(game);
   const moved = useRef<number | undefined>(undefined);
@@ -58,6 +60,7 @@ export function BoxLink({
     <span className="explore">
       <button
         type="button"
+        disabled={pending}
         className="boxLink"
         data-box-entry={at}
         aria-label={"Full box score for " + game.game_id + " " + game.game_date}
@@ -327,29 +330,31 @@ export function GameLog({
   overview?: () => void;
   continuation?: Continuation;
   view?: LogView;
-  onView?: (v: LogView) => void;
+  onView?: (v: Partial<LogView>) => void;
 }) {
   // Study games are mapped from stable verified records on each return.
   const owner = "caption" in result ? result.records : games;
   const [local, setLocal] = usePresentation(owner, "logView", defaultLog);
   const options = view ?? local;
-  const { sort, asc, venue } = options;
-  const [all, expand] = usePresentation(owner, "all", false);
-  const [offset, move] = usePresentation(owner, "logOffset", 0);
+  const { sort, asc, venue, expanded: all = false, offset = 0 } = options;
+  function update(patch: Partial<LogView>) {
+    if (onView) onView(patch);
+    else setLocal((v) => ({ ...v, ...patch }));
+  }
   const [index, setIndex] = useState<number | null>(null);
   const [selected, mark] = usePresentation(owner, "selected", "");
   const root = useRef<HTMLElement>(null);
   const opened = useRef("");
   const viewed = useRef("");
   const reordering = continuation?.reordering;
+  const locked = useAnswerPending() || reordering;
   const change = async (next: Partial<LogView>) => {
     // Sorting a prefix could make an older performance look like a leader.
     // Apply the requested ordering only after every game is verified.
     if (continuation) {
       if (!(await continuation.load(true))) return;
     }
-    move(0);
-    (onView ?? setLocal)({ ...options, ...next });
+    update({ offset: 0, ...next });
   };
   const [showLine, setLine] = usePresentation(owner, "logColumns", false);
   const study = "caption" in result;
@@ -401,7 +406,7 @@ export function GameLog({
     start + (overview ? 3 : all ? logPageSize : 5),
   );
   function open(i: number) {
-    if (reordering || !list[i]) return;
+    if (locked || !list[i]) return;
     history.pushState({ ...history.state, nbaBox: true }, "");
     opened.current = list[i].game_id;
     setIndex(i);
@@ -437,7 +442,7 @@ export function GameLog({
       next + logPageSize <= list.length ||
       (await continuation.load())
     )
-      move(next);
+      update({ offset: next });
   }
   function rows() {
     return (
@@ -451,8 +456,7 @@ export function GameLog({
                 aria-pressed={includeAll === allGames}
                 onClick={() => {
                   if (includeAll === allGames) return;
-                  move(0);
-                  expand(false);
+                  update({ offset: 0, expanded: false });
                   include(allGames);
                 }}
               >
@@ -468,7 +472,10 @@ export function GameLog({
         )}
         {paged && (
           <div className="spread logPages">
-            <button disabled={!start} onClick={() => move(start - logPageSize)}>
+            <button
+              disabled={!start}
+              onClick={() => update({ offset: start - logPageSize })}
+            >
               Previous games
             </button>
             <button
@@ -551,13 +558,13 @@ export function GameLog({
                   data-match={
                     filters && includeAll ? matching.has(g) : undefined
                   }
-                  aria-disabled={reordering || undefined}
+                  aria-disabled={locked || undefined}
                   aria-selected={selected === g.game_id}
                   onClick={() => open(start + i)}
                 >
                   <td>
                     <button
-                      disabled={reordering}
+                      disabled={locked}
                       aria-label={"Open game " + g.game_id + " " + g.game_date}
                       aria-description={
                         filters && includeAll
@@ -638,8 +645,7 @@ export function GameLog({
                     !(await continuation.load())
                   )
                     return;
-                  move(0);
-                  expand(!all);
+                  update({ offset: 0, expanded: !all });
                 }}
               >
                 {all ? "Show fewer" : "Show all " + total + " games"}
@@ -697,8 +703,10 @@ export function GameLog({
           index={index}
           setIndex={(i) => {
             if (i >= 3 && overview) overview();
-            if (i >= 5) expand(true);
-            move(Math.floor(i / logPageSize) * logPageSize);
+            update({
+              offset: Math.floor(i / logPageSize) * logPageSize,
+              expanded: all || i >= 5,
+            });
             setIndex(i);
           }}
           close={close}

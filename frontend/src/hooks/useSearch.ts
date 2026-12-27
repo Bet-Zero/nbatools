@@ -1,5 +1,6 @@
 import {
   createContext,
+  useContext,
   useEffect,
   useEffectEvent,
   useRef,
@@ -47,6 +48,10 @@ export const FollowUpAction = createContext<{
   busy: boolean;
   cancel: () => void;
 } | null>(null);
+
+// A pending replacement must push directly after the answer it replaces.
+// Opening another detail on the old answer would leave a phantom Back step.
+export const useAnswerPending = () => useContext(FollowUpAction)?.busy ?? false;
 
 type ContextEdit = { words: string } | { notes: string[] };
 

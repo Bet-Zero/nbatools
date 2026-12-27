@@ -3,7 +3,13 @@ import catalog from "../api/statLines.json";
 export const gameValue = (g: Game, k: string) =>
   k === "pts" || k === "ast" || k === "reb" ? g[k] : g.stats?.[k];
 
-export type LogView = { sort: string; asc: boolean; venue: string };
+export type LogView = {
+  sort: string;
+  asc: boolean;
+  venue: string;
+  expanded?: boolean;
+  offset?: number;
+};
 export const defaultLog: LogView = { sort: "Date", asc: false, venue: "" };
 function sortValue(g: Game, sort: string) {
   if (sort === "Date" || sort === "date") return g.game_date;

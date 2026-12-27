@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
+import useGameLogs from "./useGameLogs";
 import { GameLog } from "./Games";
 import { newRequest } from "../../lib/search";
 import type { Game, GameResult } from "../../api/search";
@@ -86,4 +87,47 @@ it("keeps an available prefix readable without presenting it as the sorted sampl
     "none",
   );
   expect(screen.getByText("1–50 of 176 games")).toBeVisible();
+});
+
+it("returns to the same ordered page when another view of the log changes its sort", () => {
+  const games = Array.from({ length: 61 }, (_, i) => ({
+    game_id: String(i),
+    game_date: "2025-10-20",
+    pts: i,
+    wl: "W",
+    team_abbr: "ATL",
+    opponent_team_abbr: "TOR",
+    venue: "away",
+  })) as unknown as Game[];
+  const result = { request: newRequest() } as GameResult;
+  function Views({ both }: { both: boolean }) {
+    const source = useGameLogs(result);
+    const log = (
+      <GameLog
+        result={result}
+        games={games}
+        metric="pts"
+        view={source.logs.row?.view}
+        onView={(v) => source.view("row", v)}
+      />
+    );
+    return (
+      <>
+        <div>{log}</div>
+        {both && <aside>{log}</aside>}
+      </>
+    );
+  }
+  const ui = render(<Views both={false} />);
+  fireEvent.click(screen.getByText("Show all 61 games"));
+  fireEvent.click(screen.getByText("Next games"));
+  ui.rerender(<Views both />);
+  expect(screen.getAllByText("51–61 of 61 games")).toHaveLength(2);
+  fireEvent.click(screen.getAllByText("PTS")[1]);
+  ui.rerender(<Views both={false} />);
+  expect(screen.getByText("1–50 of 61 games")).toBeVisible();
+  expect(ui.container.querySelector("tr[data-game]")).toHaveAttribute(
+    "data-game",
+    "60",
+  );
 });
