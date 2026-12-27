@@ -451,6 +451,7 @@
 }
 .answerCard:has(.singleHero) .note {
   padding-top: 0.45rem;
+  text-wrap: pretty;
 }
 .answerCard.Minimal .singleHero {
   min-height: 102px;

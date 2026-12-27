@@ -1132,3 +1132,44 @@ it("names the opponent in a team record, even away from its header", () => {
     /The North Clubs went 3–1 in 4 games against the South Stars/,
   );
 });
+
+it.each(["Classic", "Context", "Comparison", "Minimal"])(
+  "retains the covered seasons and the actual clubs on a reopened %s answer without English notes",
+  (style) => {
+    const r = scoring([21.2]);
+    Object.assign(r.request, {
+      season: "2005-06",
+      end_season: "2021-22",
+      opponent_ids: [7],
+    });
+    r.identities = {
+      teams: [{ id: 7, name: "South Stars", abbr: "STR" }],
+      players: [],
+    };
+    Object.assign(r.rows[0].sample, {
+      start_date: "2006-01-06",
+      end_date: "2019-03-18",
+    });
+    r.rows[0].team_abbrs = ["MIL", "NOP"];
+    const { container } = render(
+      <BoardHeadline
+        result={r}
+        columns={requestedColumns(r)}
+        heading=""
+        total={1}
+        style={style}
+      />,
+    );
+    for (const el of [container, copyCard(container)]) {
+      expect(el).toHaveTextContent("For MIL and NOP");
+      expect(el).toHaveTextContent("Earlier games excluded");
+      expect(el).toHaveTextContent("2005–06 through 2021–22");
+      expect(el).not.toHaveTextContent(/career|NBA data since/i);
+      expect(el).toHaveTextContent(/70 games/);
+      if (style === "Classic")
+        expect(el).toHaveTextContent(
+          /averaged 21.2 points in 70 games against the South Stars/,
+        );
+    }
+  },
+);

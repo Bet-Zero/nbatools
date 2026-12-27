@@ -7,13 +7,13 @@ import AnswerQuestion from "./AnswerQuestion";
 
 const request = { ...newRequest(), season: "2024-25", player_ids: [123] };
 const caption = "Player’s scoring in 2024–25";
-function open(english?: string) {
+function open(english?: string, label = caption) {
   const ask = vi.fn();
   function Question() {
     const [editing, set] = useState(false);
     return (
       <AnswerQuestion
-        title={caption}
+        title={label}
         english={english}
         request={request}
         editing={editing}
@@ -25,7 +25,7 @@ function open(english?: string) {
     );
   }
   render(<Question />);
-  fireEvent.click(screen.getByText(caption));
+  fireEvent.click(screen.getByText(label));
   return { ask, input: screen.getByRole("combobox") };
 }
 it("keeps a display caption separate from the verified editable definition", () => {
@@ -55,4 +55,16 @@ it("opens the submitted words without prompting and cancels an edit after dismis
   fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
   expect(screen.getByText(caption)).toHaveFocus();
   expect(ask).not.toHaveBeenCalled();
+});
+
+it("keeps thresholds together in the question bar without changing the editable words", () => {
+  const text = "3P% in wins with 6+ assists in 2025-26";
+  const { input } = open(text, text);
+  expect(input).toHaveValue(text);
+  fireEvent.keyDown(input, { key: "Escape" });
+  const closed = screen.getByText(text);
+  expect(closed.textContent).toContain("6+\u00a0assists");
+  expect(closed).toHaveAttribute("title", text);
+  fireEvent.click(closed);
+  expect(screen.getByRole("combobox")).toHaveValue(text);
 });

@@ -114,20 +114,31 @@ export function lineStory(result: GameResult, columns: Column[]) {
   const label = (text: string) =>
     observed ? text.replace(/^(\d+) /, "$1 confirmed ") : text;
   const games = label(scope?.games ?? plural(n, "qualifying game"));
-  const period = scope?.when ?? "";
+  // A fixed save or link has the resolved range, even when the original
+  // English coverage note isn't present. Never imply a player's debut.
+  const range =
+    scope && q.end_season && q.end_season !== q.season
+      ? q.season.replace("-", "–") +
+        " through " +
+        q.end_season.replace("-", "–")
+      : "";
+  const period = range
+    ? "in the " + q.season_type.toLowerCase()
+    : (scope?.when ?? "");
   const time = period ? " " + period + "." : ".";
   const within = " in " + games + time;
   // Be especially clear when the sample reaches the database boundary.
   // Do not imply the first recorded box is the start of a playing career.
   const boundary =
-    scope?.career &&
+    (scope?.career || range) &&
     (!s.start_date ||
       s.start_date < `${Number(q.season.slice(0, 4)) + 1}-07-01`);
-  let facet = boundary
-    ? ["Data since " + q.season.replace("-", "–"), scope.tag]
-        .filter(Boolean)
-        .join(" · ")
-    : scope?.tag;
+  let facet =
+    boundary && scope?.career
+      ? ["Data since " + q.season.replace("-", "–"), scope.tag]
+          .filter(Boolean)
+          .join(" · ")
+      : scope?.tag;
   const years = dateSpan(s.start_date, s.end_date);
   const teams = row.team_abbrs ?? [];
   const recorded = teams.length > 1 ? " for " + list.format(teams) : "";
@@ -135,7 +146,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     !team &&
     multi &&
     !gameList &&
-    !scope?.career &&
+    !range &&
     teams.length === 1 &&
     !q.team_ids?.length &&
     !scope?.matchup &&
@@ -289,7 +300,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     lead = subject + " averaged ";
     value = number + " points";
     end =
-      scope?.career && scope.opponent && !q.steps.length && !q.team_ids?.length
+      range && scope?.opponent && !q.steps.length && !q.team_ids?.length
         ? " in " +
           plural(
             n,
@@ -302,30 +313,18 @@ export function lineStory(result: GameResult, columns: Column[]) {
           "."
         : " in " +
           games +
-          (!team && !scope?.career && !q.team_ids?.length && !scope?.matchup
+          (!team && !range && !q.team_ids?.length && !scope?.matchup
             ? recorded
             : "") +
           time;
   } else if (multi) {
-    if (
-      !!q.end_season &&
-      scope?.opponent &&
-      !q.steps.length &&
-      !q.team_ids?.length
-    ) {
+    if (range && scope?.opponent && !q.steps.length && !q.team_ids?.length) {
       lead = who + " faced " + clubName(scope.opponent) + " in ";
       value = plural(
         n,
         q.season_type === "Playoffs" ? "playoff game" : "regular-season game",
       );
-      end = (scope.career ? "" : recorded) + ".";
-      if (!scope.career)
-        end +=
-          " The search covers " +
-          q.season.replace("-", "–") +
-          " through " +
-          q.end_season.replace("-", "–") +
-          ".";
+      end = ".";
     } else {
       // The line already carries the requested measures. State what
       // connects the games, without reading every number back to the fan.
@@ -336,7 +335,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
           : " played in ");
       value = games;
       end =
-        (!team && !scope?.career && !q.team_ids?.length && !scope?.matchup
+        (!team && !range && !q.team_ids?.length && !scope?.matchup
           ? recorded
           : "") + time;
     }
@@ -375,15 +374,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     value = number + " " + c.title;
     end = within;
   }
-  const span = scope?.career
-    ? q.season_type
-    : q.end_season
-      ? q.season.replace("-", "–") +
-        " through " +
-        q.end_season.replace("-", "–") +
-        " · " +
-        q.season_type
-      : competition(q);
+  const span = range || scope?.career ? q.season_type : competition(q);
   const selection = start(
     scope?.contextGames
       ? label(scope.contextGames)
@@ -395,7 +386,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
       : selection !== facet && selection,
     gameList && !outcome && record && record + " record",
     scope && span,
-    !scope?.career && recorded.trim(),
+    !range && !scope?.career && recorded.trim(),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -409,7 +400,20 @@ export function lineStory(result: GameResult, columns: Column[]) {
     end,
     condition: facet,
     focus: scope?.career || event ? undefined : scope?.focus,
-    boundary,
+    coverage:
+      range || scope?.career
+        ? [
+            recorded &&
+              "For " +
+                (teams.length === 2 ? list.format(teams) : teams.join(", ")),
+            scope?.career
+              ? !boundary && "NBA data since " + q.season.replace("-", "–")
+              : range,
+            boundary && "Earlier games excluded",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "",
     frequency: frequency == null ? undefined : won ? "win rate" : "of games",
     shots,
     record,
@@ -418,10 +422,6 @@ export function lineStory(result: GameResult, columns: Column[]) {
     fallback,
     context,
     career: scope?.career,
-    clubs:
-      scope?.career && recorded
-        ? "For " + (teams.length === 2 ? list.format(teams) : teams.join(", "))
-        : "",
   };
 }
 

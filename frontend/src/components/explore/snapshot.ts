@@ -43,6 +43,7 @@ function paint(root: HTMLElement) {
       "letter-spacing",
       "line-height",
       "white-space",
+      "text-wrap",
       "overflow",
       "overflow-wrap",
       "word-break",

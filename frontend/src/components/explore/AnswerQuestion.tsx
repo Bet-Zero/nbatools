@@ -3,6 +3,7 @@ import type { ResolvedRequest } from "../../api/study";
 import { definitionText } from "../../lib/definitionText";
 import QueryBar from "../QueryBar";
 import Icon from "./Icon";
+import { keepUnits } from "./cardText";
 import "./answerQuestion.css";
 
 type Props = {
@@ -59,7 +60,7 @@ export default function AnswerQuestion({
           <Icon name="search" size={18} />
         )}
         <button className="wording" title={title} ref={opener} onClick={change}>
-          {title}
+          {keepUnits(title)}
         </button>
         <button aria-label="Quick edit" onClick={quick}>
           <Icon name="edit" />

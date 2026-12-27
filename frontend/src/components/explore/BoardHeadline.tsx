@@ -445,6 +445,7 @@ export function BoardHeadline({
               )}
             </p>
           )}
+          {solo.coverage && <p className="note">{cardText(solo.coverage)}</p>}
           {(solo.extra || solo.fallback) && (
             <p className="note">{solo.fallback || solo.extra}</p>
           )}
@@ -524,7 +525,11 @@ export function BoardHeadline({
             n !== sampleNote &&
             n !== observed?.note &&
             !(observed && n === "Uncertain values use verified games only.") &&
-            !(solo?.career && outsideFranchiseEra(n, lead.sample.start_date)) &&
+            !(
+              solo?.career &&
+              (n.startsWith("Career and all-time coverage begins") ||
+                outsideFranchiseEra(n, lead.sample.start_date))
+            ) &&
             !(
               shooting?.absence &&
               n ===
@@ -533,18 +538,7 @@ export function BoardHeadline({
         )
         .map((n) => (
           <p className="note" key={n}>
-            {solo?.career && n.startsWith("Career and all-time coverage begins")
-              ? cardText(
-                  [
-                    solo.clubs,
-                    solo.boundary
-                      ? "Earlier games excluded"
-                      : "NBA data since " + q.season.replace("-", "–"),
-                  ]
-                    .filter(Boolean)
-                    .join(" · "),
-                )
-              : cardText(n)}
+            {cardText(n)}
           </p>
         ))}
     </>
