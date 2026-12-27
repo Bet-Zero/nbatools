@@ -4,7 +4,12 @@ import { newRequest } from "../../lib/search";
 import type { Game, GameResult, ResultRow } from "../../api/search";
 import type { SampleRow } from "./logs";
 import { club, findRow } from "./leader";
-import { PlayerBars, PlayerStats, PlayerComparison } from "./PlayerViews";
+import {
+  PlayerBars,
+  PlayerStats,
+  PlayerComparison,
+  PlayerHeading,
+} from "./PlayerViews";
 import { requestedColumns } from "./boardColumns";
 
 const result = {
@@ -92,4 +97,41 @@ it("keeps each player's sample and values separate in the focused comparison", (
       .map((c) => c.textContent);
   expect(cells("GP")).toEqual(["4", "2"]);
   expect(cells("PPG")).toEqual(["23.0", "17.0"]);
+});
+
+it("keeps the sample and eligibility in the full line without turning the heading into a list of its own columns", () => {
+  const parent: GameResult = {
+    ...result,
+    group_count: 1,
+    notes: ["Career and all-time coverage begins with the 1996-97 season."],
+    rows: [row],
+    request: {
+      ...result.request,
+      rank: undefined,
+      player_ids: [1],
+      season: "1996-97",
+      end_season: "2025-26",
+      analysis: {
+        version: "1",
+        measures: ["avg_pts", "avg_reb", "avg_ast"],
+        minimums: [{ stat: "games", by: ["player"], minimum: 3 }],
+        having: [],
+        within: [],
+      },
+    },
+  };
+  const { container } = render(
+    <PlayerHeading item={{ ...item, result: parent }} cols={cols} total={1} />,
+  );
+  const scope = container.querySelector(".profileScope");
+  expect(scope).toHaveTextContent("NBA coverage");
+  expect(scope).toHaveTextContent("1996–97 through 2025–26 regular season");
+  expect(scope).toHaveTextContent("Wins");
+  expect(scope).toHaveTextContent(/Minimum 3 games/);
+  expect(scope).not.toHaveTextContent(
+    /points per game|rebounds per game|assists per game|Luka|Player 1/i,
+  );
+  expect(container.querySelector(".profileHeading")).toHaveTextContent(
+    "Luka Dončić",
+  );
 });

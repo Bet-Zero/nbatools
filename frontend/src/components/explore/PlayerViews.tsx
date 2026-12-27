@@ -16,6 +16,7 @@ import {
 import "./player.css";
 
 import { club } from "./leader";
+import { singleSubject } from "./singleSample";
 function Identity({
   row,
   result,
@@ -68,6 +69,15 @@ export function PlayerHeading({
   total: number;
 }) {
   const { row, result } = item;
+  // The identity and the stat line are already visible. Keep filters,
+  // evaluation order and qualifications, including limits on coverage.
+  const identified = singleSubject(result) && result.rows[0] === row;
+  const career =
+    identified &&
+    result.request.end_season &&
+    result.notes.some((n) =>
+      n.startsWith("Career and all-time coverage begins"),
+    );
   return (
     <>
       <div className="profileHeading">
@@ -83,7 +93,8 @@ export function PlayerHeading({
         )}
       </div>
       <small className="profileScope">
-        {describeScope(result.request, result.identities)
+        {career && "NBA coverage · "}
+        {describeScope(result.request, result.identities, identified)
           .replace(/ · All (players|teams)(?= · |$)/, "")
           .replace(/ · (Highest|Lowest) first$/, "")
           .replace(/Min\. (\d+) games per (player|team)/, "Min. $1 GP")
