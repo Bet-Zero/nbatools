@@ -1,3 +1,5 @@
+import { gameLabel } from "./logs";
+import { periodBounds } from "./periodBounds";
 import { dimensionLabel, opponentTable, groupColumn } from "./groupFinding";
 import type { planStudy } from "./presentation";
 import {
@@ -31,6 +33,7 @@ import {
   possibilities,
 } from "../../lib/studyDisplay";
 import {
+  amount,
   displayUnit,
   gameStat,
   placement,
@@ -211,7 +214,7 @@ function gameGrid(data: GameResult): Grid {
         { name: "Game", fixed: true },
         { name: "Result", fixed: true },
         ...fields.map((k) => ({
-          name: k.toUpperCase(),
+          name: gameLabel(k),
           featured: k === data.request.metric,
         })),
       ],
@@ -270,6 +273,21 @@ function gameGrid(data: GameResult): Grid {
         ...q.analysis.measures,
       ]),
     ];
+  const interval = periodBounds(data);
+  const basis = interval?.attempts
+    ? {
+        name: "Made / Att",
+        value:
+          amount(data.rows[0].sample.numerator) +
+          " / " +
+          interval.attempts.map(amount).join("–"),
+      }
+    : interval?.total && q.calculation === "average"
+      ? {
+          name: "Total " + gameLabel(q.metric),
+          value: interval.total.map(amount).join("–"),
+        }
+      : undefined;
   const split = teammateSplit(q);
   const opponents = opponentTable(data);
   const group =
@@ -313,6 +331,7 @@ function gameGrid(data: GameResult): Grid {
             rankBy: q.analysis?.rank_by === k,
           }))
         : [{ name: displayUnit(data), featured: true, rankBy: !!q.rank }]),
+      ...(basis ? [{ name: basis.name }] : []),
       ...ids.map((id) => ({ name: team(id) })),
     ],
     rows: data.rows.map((r) => [
@@ -355,33 +374,36 @@ function gameGrid(data: GameResult): Grid {
             return value + (basis ? " · " + basis : "");
           })
         : [
-            r.evidence?.uncertain_measures.length
-              ? Object.entries(r.evidence.value_ranges)
-                  .map(
-                    ([k, v]) =>
-                      (Object.keys(r.evidence!.value_ranges).length === 1
-                        ? "Possible"
-                        : readable(k)) +
-                      " " +
-                      (v
-                        ? bounds(
-                            v,
-                            k.endsWith("_pct") ? "fraction" : "number",
-                            3,
-                          )
-                        : "No exact value"),
-                  )
-                  .join(" · ") || "No exact value"
-              : valueText(data, r) +
-                (shooting
-                  ? "\n" + shooting.inputs(r).basis
-                  : r.sample.denominator != null
-                    ? " · " +
-                      (r.sample.numerator ?? "?") +
-                      "/" +
-                      r.sample.denominator
-                    : ""),
+            interval
+              ? "Within " + interval.label
+              : r.evidence?.uncertain_measures.length
+                ? Object.entries(r.evidence.value_ranges)
+                    .map(
+                      ([k, v]) =>
+                        (Object.keys(r.evidence!.value_ranges).length === 1
+                          ? "Possible"
+                          : readable(k)) +
+                        " " +
+                        (v
+                          ? bounds(
+                              v,
+                              k.endsWith("_pct") ? "fraction" : "number",
+                              3,
+                            )
+                          : "No exact value"),
+                    )
+                    .join(" · ") || "No exact value"
+                : valueText(data, r) +
+                  (shooting
+                    ? "\n" + shooting.inputs(r).basis
+                    : r.sample.denominator != null
+                      ? " · " +
+                        (r.sample.numerator ?? "?") +
+                        "/" +
+                        r.sample.denominator
+                      : ""),
           ]),
+      ...(basis ? [basis.value] : []),
       ...ids.map((id) => {
         const c = data.matchup?.cells?.find(
           (c) => c.team === r.team_id && c.opponent === id,

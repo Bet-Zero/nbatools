@@ -6,6 +6,9 @@ import { newRequest } from "../lib/search";
 import type { Game, GameResult, SearchPage } from "../api/search";
 import { loadGames, gameCell } from "../components/explore/logs";
 import { supportingAverage } from "../components/explore/boardColumns";
+import { evidence } from "../components/explore/evidence";
+import { periodBounds } from "../components/explore/periodBounds";
+import { periodSample } from "../components/explore/singleSample";
 import { clearGameLogs } from "../api/logCache";
 
 const games: Game[] = [14, 20, 15, 19, 22, 48].map((pts, i) => ({
@@ -443,4 +446,173 @@ it("keeps a ranked player's games one key away and restores the GP trigger", asy
   fireEvent.click(screen.getByRole("button", { name: "Back to results" }));
   await waitFor(() => expect(trigger).toHaveFocus());
   expect(sent.filter((p) => p.drill != null)).toHaveLength(1);
+});
+
+function unresolvedPeriod() {
+  const r = answer("rate");
+  r.request.steps = [];
+  r.complete = false;
+  r.membership_complete = true;
+  r.period_measure = "fg_pct";
+  r.request.period = "Q2";
+  r.notes = [
+    "Some 2025-26 Regular Season player period totals differ from later game credits for FGA. The affected period is unknown.",
+  ];
+  const row = r.rows[0];
+  row.answer_value = null;
+  row.value = null;
+  delete row.line;
+  row.sample = {
+    ...row.sample,
+    average: null,
+    denominator: null,
+    numerator: 17,
+  };
+  row.evidence = {
+    sample_complete: true,
+    eligibility_complete: true,
+    membership_complete: true,
+    position_complete: null,
+    ties_complete: null,
+    verified_rank: null,
+    verified_tied: null,
+    rank_range: null,
+    missing: ["fg_pct"],
+    uncertain_measures: ["fg_pct"],
+    value_ranges: { fg_pct: [17 / 37, 17 / 36] },
+    rate_ranges: { fg_pct: [null, [36, 37]] },
+  };
+  return r;
+}
+it("answers with the supported shooting range and opens the disputed games through the original drill", async () => {
+  const r = unresolvedPeriod();
+  const { ui, logIds, sent } = open(
+    r,
+    undefined,
+    games.map((g) => ({
+      ...g,
+      stats: {
+        ...g.stats,
+        period: "Q2",
+        final_team_pts: 104,
+        final_opp_pts: 100,
+        team_pts: 20,
+        opp_pts: 21,
+        fg_pct: null,
+        fga: null,
+        fga_min: 3,
+        fga_max: 4,
+      },
+    })),
+  );
+  await screen.findByRole("button", { name: "Save query" }, { timeout: 3800 });
+  const card = ui.container.querySelector(".answerCard")!;
+  expect(card.querySelector(".hero")).toHaveTextContent(
+    /Sam Wing.*2nd quarter.*FG%.*range.*45\.95%–47\.22%/i,
+  );
+  expect(card).toHaveTextContent(
+    /Sam Wing made 17 second-quarter shots in 6 games during the 2025–26 regular season\./,
+  );
+  expect(card).toHaveTextContent(/36–37 attempts/);
+  expect(evidence(r).grid.rows[0].slice(-2)).toEqual([
+    "Within 45.95%–47.22%",
+    "17 / 36–37",
+  ]);
+  expect(card).toHaveTextContent(/which quarter/i);
+  expect(card).not.toHaveTextContent(
+    /Totals ·|No exact value FG|Membership confirmed/i,
+  );
+  expect(screen.getByRole("table")).toHaveTextContent("Within 45.95%–47.22%");
+  expect(sent).toHaveLength(1);
+  expect(logIds()).toHaveLength(0);
+  const inspect = screen.getByRole("button", {
+    name: /View games for Sam Wing/,
+  });
+  expect(inspect).toHaveTextContent(/View 6 games/);
+  fireEvent.click(inspect);
+  await waitFor(() => expect(sent[1]?.drill).toBe(0));
+  await screen.findByText("Supporting periods");
+  const table = screen.getByRole("table", { name: "Supporting periods" });
+  expect(table).toHaveTextContent(/W 104–100.*Q2 20–21/);
+  expect(table).toHaveTextContent(/Uncertain.*3–4 FGA/);
+  expect(ui.container.querySelector(".answerCard .hero")).toHaveTextContent(
+    "45.95%–47.22%",
+  );
+});
+it("keeps a provisional average separate from its supporting total", async () => {
+  const r = unresolvedPeriod();
+  r.request.calculation = "average";
+  r.request.metric = "reb";
+  r.period_measure = "avg_reb";
+  r.unit = "REB / Q2";
+  r.notes = [r.notes[0].replace("FGA", "REB")];
+  const row = r.rows[0];
+  row.sample.numerator = null;
+  row.evidence = {
+    ...row.evidence!,
+    missing: ["avg_reb", "total_reb"],
+    uncertain_measures: ["avg_reb", "total_reb"],
+    rate_ranges: {},
+    value_ranges: { avg_reb: [21 / 6, 23 / 6], total_reb: [21, 23] },
+  };
+  const { ui, sent } = open(r);
+  await screen.findByRole("button", { name: "Save query" }, { timeout: 3800 });
+  const card = ui.container.querySelector(".answerCard")!;
+  expect(card.querySelector(".hero")).toHaveTextContent(
+    /rebounds per 2nd quarter.*3\.50–3\.83/i,
+  );
+  expect(evidence(r).grid.rows[0].slice(-2)).toEqual([
+    "Within 3.50–3.83",
+    "21–23",
+  ]);
+  expect(card).toHaveTextContent(
+    /between 21 and 23 second-quarter rebounds in 6 games/,
+  );
+  expect(sent).toHaveLength(1);
+});
+
+it("keeps the bounded presentation out of ordinary logs and rejects uncertain membership or a mismatched measure", () => {
+  const r = unresolvedPeriod();
+  expect(periodBounds(r)).toBeDefined();
+  expect(periodSample(r)).toBeUndefined();
+  const row = r.rows[0],
+    evidence = row.evidence!;
+  for (const other of [
+    { ...r, membership_complete: false },
+    { ...r, has_more: true },
+    { ...r, period_measure: "fg3_pct" },
+    { ...r, additional_possible_groups: 1 },
+    { ...r, possible_entrants: ["A player"] },
+    { ...r, rows: [{ ...row, player_id: 4242 }] },
+    { ...r, rows: [{ ...row, answer_value: 0.55 }] },
+    {
+      ...r,
+      rows: [{ ...row, evidence: { ...evidence, sample_complete: false } }],
+    },
+    {
+      ...r,
+      rows: [{ ...row, evidence: { ...evidence, membership_complete: false } }],
+    },
+    {
+      ...r,
+      rows: [
+        { ...row, evidence: { ...evidence, eligibility_complete: false } },
+      ],
+    },
+    {
+      ...r,
+      rows: [
+        {
+          ...row,
+          evidence: {
+            ...evidence,
+            value_ranges: { fg_pct: [0.71, 0.41] as [number, number] },
+          },
+        },
+      ],
+    },
+  ]) {
+    expect(periodBounds(other)).toBeUndefined();
+    expect(periodSample(other)).toBeUndefined();
+  }
 });

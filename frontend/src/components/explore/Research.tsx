@@ -1,6 +1,7 @@
 import { useLogPages } from "./useGameLogs";
 import { readAppearances, studyLog, studyClub } from "./studyGames";
 import StudyLog, { PeriodLog } from "./StudyLog";
+import { periodBounds } from "./periodBounds";
 import { periodSample } from "./singleSample";
 import { shortDate } from "./gameScope";
 import { shootingRank } from "../../lib/shooting";
@@ -429,17 +430,19 @@ export default function Research({
                   selfContainedCard={
                     "view" in answer
                       ? !!plan?.story || !!plan?.scope
-                      : answer.drill == null &&
-                        (!!split ||
-                          !!planGame(answer) ||
-                          !!answer.matchup ||
-                          !!rankAnswer(answer, answer.unit) ||
-                          (!!answer.request.period &&
-                            answer.request.calculation === "total" &&
-                            answer.group_count === 1 &&
-                            !!answer.rows[0]?.evidence?.value_ranges[
-                              answer.period_measure ?? ""
-                            ]))
+                      : !!periodBounds(answer) ||
+                        !!periodSample(answer) ||
+                        (answer.drill == null &&
+                          (!!split ||
+                            !!planGame(answer) ||
+                            !!answer.matchup ||
+                            !!rankAnswer(answer, answer.unit) ||
+                            (!!answer.request.period &&
+                              answer.request.calculation === "total" &&
+                              answer.group_count === 1 &&
+                              !!answer.rows[0]?.evidence?.value_ranges[
+                                answer.period_measure ?? ""
+                              ])))
                   }
                   english={nested ? undefined : english}
                   close={close}

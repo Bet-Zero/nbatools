@@ -1,7 +1,7 @@
 import type { GameResult, Game, ResultRow } from "../../api/search";
 
 // A single row of a leaderboard or an unfinished split is not a solo answer.
-export function singleSample(r: GameResult, allowPeriod = false) {
+export function singleSubject(r: GameResult) {
   const { request: q, rows } = r,
     row = rows[0];
   const team = q.subject === "team",
@@ -10,28 +10,16 @@ export function singleSample(r: GameResult, allowPeriod = false) {
     row &&
     r.group_count === 1 &&
     rows.length === 1 &&
-    !r.offset &&
-    !r.has_more &&
-    r.drill == null &&
     ids?.length === 1 &&
     ids[0] === (team ? row.team_id : row.player_id) &&
     (team ? row.team_name : row.player_name) &&
     q.group_by === (q.subject ?? "player") &&
-    r.complete !== false &&
-    r.display_complete !== false &&
-    r.membership_complete !== false &&
     !r.context_only &&
     !r.additional_possible_groups &&
     !r.possible_entrants?.length &&
-    (!row.evidence ||
-      (row.evidence.eligibility_complete &&
-        row.evidence.membership_complete &&
-        row.evidence.sample_complete &&
-        !row.evidence.uncertain_measures.length)) &&
     row.sample.performances > 0 &&
     !q.rank &&
     !q.matchup &&
-    (!q.period || allowPeriod) &&
     !q.sequence &&
     !q.court_minutes &&
     !q.split_by_player &&
@@ -44,6 +32,24 @@ export function singleSample(r: GameResult, allowPeriod = false) {
   );
 }
 
+export function singleSample(r: GameResult, allowPeriod = false) {
+  const evidence = r.rows[0]?.evidence;
+  return (
+    singleSubject(r) &&
+    !r.offset &&
+    !r.has_more &&
+    r.drill == null &&
+    r.complete !== false &&
+    r.display_complete !== false &&
+    r.membership_complete !== false &&
+    (!r.request.period || allowPeriod) &&
+    (!evidence ||
+      (evidence.eligibility_complete &&
+        evidence.membership_complete &&
+        evidence.sample_complete &&
+        !evidence.uncertain_measures.length))
+  );
+}
 // A game list carries only a short prefix of IDs. For longer answers the
 // server also bounds the IDs on the parent row. Verify the drill itself,
 // including each seam, before showing it or allowing a complete download.

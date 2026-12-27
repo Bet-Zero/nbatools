@@ -21,7 +21,7 @@ export function keepUnits(text: string) {
 // Preserve the actual characters for assistive technology, copy and Share.
 export function cardText(value: string) {
   const label = keepUnits(value);
-  const parts = label.split(/(\b\d{1,4}–\d{1,4}\b)/);
+  const parts = label.split(/(\b\d[\d,]*(?:\.\d+)?%?–\d[\d,]*(?:\.\d+)?\b%?)/);
   return parts.length === 1
     ? label
     : parts.map((part, i) =>

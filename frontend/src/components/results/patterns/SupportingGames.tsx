@@ -148,6 +148,10 @@ export default function SupportingGames({
           <strong className={game.wl === "W" ? styles.win : styles.loss}>
             {game.wl}
           </strong>
+          {result.request.period &&
+            game.stats?.final_team_pts != null &&
+            game.stats.final_opp_pts != null &&
+            " " + game.stats.final_team_pts + "–" + game.stats.final_opp_pts}
           {game.stats?.team_pts != null && game.stats.opp_pts != null && (
             <small className={styles.detail}>
               {result.request.period && result.request.period + " "}
@@ -174,6 +178,31 @@ export default function SupportingGames({
           const seconds = game.stats?.appearance_seconds;
           if (typeof seconds === "number") return amount(seconds) + "s";
           if (typeof stat === "number") return amount(stat) + "m";
+        }
+        // A disputed input must remain visible beside an unavailable rate.
+        if (
+          key === metric &&
+          stat == null &&
+          result.request.period &&
+          game.stats
+        ) {
+          const s = game.stats;
+          const affected = keys.find(
+            (k) =>
+              k !== key &&
+              s[k] == null &&
+              s[k + "_min"] != null &&
+              s[k + "_max"] != null,
+          );
+          if (affected)
+            return (
+              <>
+                Uncertain
+                <small className={styles.detail}>
+                  {gameStat(affected, null, s)} {affected.toUpperCase()}
+                </small>
+              </>
+            );
         }
         return gameStat(key, stat, game.stats);
       },

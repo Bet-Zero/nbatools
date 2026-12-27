@@ -3,7 +3,12 @@ import Art, { HeroArt } from "./Art";
 import { cardText } from "./cardText";
 import "./boardHeadline.css";
 
-type Reading = { value: string; unit: string; missing?: boolean };
+type Reading = {
+  value: string;
+  unit: string;
+  missing?: boolean;
+  interval?: boolean;
+};
 
 // Identity and spacing survive a change of evidence provider. The caller
 // selects and formats the readings and supplies only verified club context.
@@ -32,17 +37,25 @@ export default function SingleHero({
       <div className="cardSubject">
         <div className="matchIdentity">
           <h2>
-            {art.team && <Art {...art} label={art.team} />}
+            {art.person && art.team && <Art {...art} label={art.team} />}
             {who}
           </h2>
         </div>
         {tag && <h4>{cardText(tag)}</h4>}
         {readings.length === 1 ? (
           <div className="heroValue">
-            <strong className={first.missing ? "wordValue" : undefined}>
+            <strong
+              className={
+                first.missing
+                  ? "wordValue"
+                  : first.interval
+                    ? "rangeValue"
+                    : undefined
+              }
+            >
               {first.value}
             </strong>{" "}
-            <span>{first.unit}</span>
+            {first.unit && <span>{first.unit}</span>}
           </div>
         ) : (
           <div className="multi singleStats" data-size={readings.length}>

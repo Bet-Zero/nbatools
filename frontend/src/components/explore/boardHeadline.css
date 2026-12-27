@@ -355,6 +355,14 @@
 .singleHero .matchIdentity h2 {
   text-wrap: pretty;
 }
+.singleHero .matchArt.singleClub:has(.crest) {
+  container-type: inline-size;
+}
+.singleHero .matchArt.singleClub .crest {
+  min-width: 0;
+  width: min(76px, 90%);
+  font-size: min(1.25rem, 26cqi);
+}
 .singleHero .cardSubject .heroValue {
   display: flex;
   align-items: baseline;
@@ -370,6 +378,11 @@
 }
 .singleHero .heroValue:has(+ .shotBasis) strong {
   font-size: clamp(1.9rem, 24cqi, 3rem);
+}
+.singleHero .cardSubject .heroValue > strong.rangeValue {
+  font-size: clamp(1.26rem, 12.7cqi, 2.35rem);
+  line-height: 1.2;
+  letter-spacing: -0.052em;
 }
 .singleHero .heroValue span {
   white-space: normal;
@@ -468,14 +481,16 @@
   .answerCard .singleHero > :is(.portrait, .uniform, .singleClub) {
     max-width: 26%;
     width: 26%;
-    height: auto;
+    height: 28cqi;
+    object-fit: contain;
+    object-position: center top;
     right: 0;
     top: 5px;
     bottom: auto;
   }
   .singleHero .matchIdentity {
-    padding-right: 24%;
-    min-height: 18cqi;
+    padding-right: 26%;
+    min-height: 28cqi;
   }
   .singleHero .heroValue {
     overflow-wrap: normal;

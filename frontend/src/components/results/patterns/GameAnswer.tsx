@@ -15,6 +15,7 @@ import {
 import { shortDate } from "../../explore/gameScope";
 import SingleHero from "../../explore/SingleHero";
 import PeriodHeadline from "../../explore/PeriodHeadline";
+import { periodBounds, creditWarning } from "../../explore/periodBounds";
 import { periodSample } from "../../explore/singleSample";
 import { findingStory } from "../../explore/findingStory";
 import { cardText } from "../../explore/cardText";
@@ -219,7 +220,9 @@ function headlineValue(result: GameResult, named: ResultRow, card = false) {
   const label = rating
     ? metricLabels[request.metric]
     : rate
-      ? unit.replace("%", winContext.has(request.metric) ? "rate" : "").trim()
+      ? value.endsWith("%")
+        ? unit.replace("%", winContext.has(request.metric) ? "rate" : "").trim()
+        : unit
       : countUnit.replaceAll("_", " ");
   return (
     <strong className={styles.measure}>
@@ -596,6 +599,7 @@ export default function GameAnswer({
   const count = games ? games.length : rows.length;
   const by = groups(request);
   const opponents = tools && opponentTable(result);
+  const bounded = tools && periodBounds(result);
   const group = groupColumn(request, !!opponents);
   function rowLabel(row: ResultRow) {
     if (
@@ -673,6 +677,11 @@ export default function GameAnswer({
           }
         >
           {rowLabel(row)}
+          {bounded && (
+            <small className={styles.detail}>
+              View {plural(row.sample.performances, "game")}
+            </small>
+          )}
           {(!opponents || (row.team_abbrs?.length ?? 0) > 1) &&
             playerTeams(row)}
           {membershipNote(result, row)}
@@ -767,7 +776,11 @@ export default function GameAnswer({
       render: (row) => (
         <>
           {valueText(result, row)}
-          {valueNote(result, row)}
+          {bounded ? (
+            <small className={styles.uncertain}>Within {bounded.label}</small>
+          ) : (
+            valueNote(result, row)
+          )}
         </>
       ),
     });
@@ -1314,6 +1327,8 @@ export function GameHeadline({
       ? r.rows.filter((x) => x.rank === 1 && (x.tied ?? 0) > 1)
       : [];
   const singleGame = Array.isArray(q.group_by) && q.group_by.includes("game");
+  const bounded = periodBounds(r);
+  const exactPeriod = periodSample(r);
   const periodTotal = !!period && !!first && r.group_count === 1;
   const scope = describeScope(
     q,
@@ -1555,7 +1570,7 @@ export function GameHeadline({
   );
   return (
     <>
-      {periodSample(r) ? (
+      {exactPeriod || bounded ? (
         <PeriodHeadline result={r} style={style} />
       ) : header ? (
         <>
@@ -1591,12 +1606,14 @@ export function GameHeadline({
           )
           .map((n) => (
             <p className="note" key={n}>
-              {periodTotal &&
-              /period totals differ from later game credits.*affected period is unknown/i.test(
-                n,
-              )
-                ? "The period totals and final box scores disagree. We can’t tell which period changed, so the exact total is uncertain."
-                : n}
+              {bounded || exactPeriod
+                ? creditWarning(n, q.period, !!bounded)
+                : periodTotal &&
+                    /period totals differ from later game credits.*affected period is unknown/i.test(
+                      n,
+                    )
+                  ? "The period totals and final box scores disagree. We can’t tell which period changed, so the exact total is uncertain."
+                  : n}
             </p>
           ))}
       {r.population_note && <p className="note">{r.population_note}</p>}
