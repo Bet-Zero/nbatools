@@ -323,9 +323,17 @@ def question_words(text: str) -> str:
     text = re.sub(
         r"\b(?:(?:in|throughout) (?:the )?(?:nba|league) history|ever)\b", "all time", text
     )
+    # Remove only a verb paired with its own box credit. Keep the whole
+    # comparison so that "or more" includes the boundary and keeps its order.
+    quantity = r"(?:at least |at most |over |under )?\d+(?:\+| or more| or fewer)? "
     text = re.sub(
-        r"\b(?:make|makes|made|making) (?=(?:at least |over |under )?\d+\+? "
+        rf"\b(?:make|makes|made|making) (?={quantity}"
         r"(?:threes|3 pointers|3pm|field goals|free throws)\b)",
+        "",
+        text,
+    )
+    text = re.sub(
+        rf"\b(?:grab|grabs|grabbed|grabbing) (?={quantity}(?:rebounds?|boards|reb)\b)",
         "",
         text,
     )

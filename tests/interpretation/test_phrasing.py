@@ -411,3 +411,33 @@ def test_consistency_requires_an_explicit_measure_and_ranks_small_spreads_first(
         read("Which 25 PPG scorers were most consistent in 2024-25?")
     with pytest.raises(Clarification):
         read("Which 20 PPG scorers were most consistent by standard deviation and median steals?")
+
+
+@pytest.mark.parametrize(
+    "action, equivalent, stat, low, high",
+    [
+        ("make five or more threes", "have 5+ threes", "fg3m", 5, None),
+        ("make 3 or fewer field goals", "have at most 3 field goals", "fgm", None, 3),
+        ("make ten or more free throws", "have 10+ free throws", "ftm", 10, None),
+        ("grab 15+ rebounds", "record at least 15 rebounds", "reb", 15, None),
+        ("grab 8 or more rebounds", "have 8+ rebounds", "reb", 8, None),
+    ],
+)
+def test_named_box_actions_preserve_the_comparison_and_count(action, equivalent, stat, low, high):
+    def count(words):
+        return read(f"How many games did Jay Blue {words} in 2025-26?")
+
+    q = count(action)
+    assert q == count(equivalent)
+    assert q.calculation == "count" and q.player_ids == (31,)
+    (step,) = q.steps
+    assert (step.stat, step.min_value, step.max_value) == (stat, low, high)
+
+
+def test_counting_rebounds_with_an_outcome_leaves_other_actions_unresolved():
+    q = read("How many times did Lee grab 15+ rebounds in a loss in 2025-26?")
+    assert q == read("How many times did Lee record 15+ rebounds in a loss in 2025-26?")
+    assert q.calculation == "count" and q.steps[-1].wl == "L"
+    for action in ("grab 5+ threes", "make 7 or more rebounds", "almost make five or more threes"):
+        with pytest.raises((Unsupported, Clarification)):
+            read(f"How many games did Avery {action} in 2025-26?")
