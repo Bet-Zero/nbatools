@@ -19,6 +19,7 @@ import { studyEvidenceTitle } from "./studyStory";
 import { shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
 import { countSeason, nearTen, seasonRecords } from "./studyRoster";
+import { clockBounds } from "./studyRates";
 import { studyPrecision } from "./studyPair";
 import { featured, studyColumns, studyLabel, studyHeader } from "./studyCard";
 import { timing } from "./studyContext";
@@ -57,14 +58,14 @@ import {
 } from "../../lib/resultDisplay";
 import type { Grid } from "./image";
 
-function position(r: StudyRow | ResultRow, game?: GameResult) {
+function position(r: StudyRow | ResultRow, game?: GameResult, bounds = false) {
   const e = r.evidence;
   if (
     ("sample" in r && game && !placement(game, r).certain) ||
     e?.position_complete === false
   )
     return e?.rank_range
-      ? (game ? "Possible " : "Bounds ") + e.rank_range.join("–")
+      ? (bounds ? "Bounds " : "Possible ") + e.rank_range.join("–")
       : "Unresolved";
   const n = e?.verified_rank ?? r.rank;
   if (n == null) return "—";
@@ -129,6 +130,7 @@ function studyGrid(
   const alternatives = data.rows.some((r) => r.evidence.outcomes?.length);
   const stage = data.request.stages.find((x) => x.name === data.view);
   const ranked = !!stage?.rank && !milestone;
+  const bounds = clockBounds(stage);
   const attendance = attendanceFor(data);
   const season = countSeason(data);
   const heading = (key: string) => {
@@ -237,7 +239,7 @@ function studyGrid(
       })),
     ],
     rows: data.rows.map((r) => [
-      ...(ranked ? [position(r)] : []),
+      ...(ranked ? [position(r, undefined, bounds)] : []),
       [
         attendance
           ? "Games"

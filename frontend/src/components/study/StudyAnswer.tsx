@@ -15,6 +15,7 @@ import {
   comparisonEvidence,
   studyPrecision,
 } from "../explore/studyPair";
+import { clockBounds } from "../explore/studyRates";
 import { countSeason, nearTen, seasonRecords } from "../explore/studyRoster";
 import { featured, studyColumns, studyHeader } from "../explore/studyCard";
 import { shortDate } from "../explore/gameScope";
@@ -351,6 +352,7 @@ export default function StudyAnswer({
         !e.position_complete &&
         !e.ties_complete,
     );
+  const conservative = ranges && clockBounds(current);
   const sortKey = r.order_by?.replace(/^-/, "");
   const sortable = compact && r.drill == null && total > 1;
   const direction = r.order_by?.startsWith("-") ? "descending" : "ascending";
@@ -546,8 +548,10 @@ export default function StudyAnswer({
         )}
         {ranges && (
           <p className={styles.ranges}>
-            Ranks use verified results. Bounds are conservative. Ties may
-            change.
+            Ranks use verified results.{" "}
+            {conservative
+              ? "Bounds are conservative. Ties may change."
+              : "Ties and places on the list may change."}
           </p>
         )}
         {!!r.rows.length && (
@@ -724,7 +728,8 @@ export default function StudyAnswer({
                         )}
                         {ranges && (
                           <small className={styles.warn}>
-                            Bounds {e.rank_range?.join("–")}
+                            {conservative ? "Bounds " : "Possible "}
+                            {e.rank_range?.join("–")}
                           </small>
                         )}
                         {!ranges && !e.membership_complete && (

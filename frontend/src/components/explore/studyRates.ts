@@ -1,4 +1,4 @@
-import type { GameStage, StudyResult, StudyRow } from "../../api/study";
+import type { GameStage, Stage, StudyResult, StudyRow } from "../../api/study";
 import { metricLabels, type Metric } from "../../api/search";
 import { amount, plural } from "../../lib/resultDisplay";
 import { format } from "../../lib/studyDisplay";
@@ -123,6 +123,17 @@ function calculation(s: GameStage, r: StudyResult, row: StudyRow) {
   };
 }
 
+// Missing clocks can leave the field wider than the set of players who
+// can actually beat a verified rate. A focused peer rank is a separate result.
+export function clockBounds(s?: Stage) {
+  return (
+    s?.kind === "games" &&
+    !!s.rank &&
+    !s.rank.focus_id &&
+    !!s.compute?.some((x) => x.op === "per_minute")
+  );
+}
+
 // A returned row can be fully measured without a guaranteed position.
 // Name only its verified inputs and the supplied interval, never a winner
 // based on the first visible row or a reconstructed missing clock.
@@ -190,6 +201,7 @@ export function rankedRate(
   if (partial) {
     if (
       !result.minutes ||
+      !clockBounds(s) ||
       r.rank_complete !== false ||
       typeof who !== "string" ||
       typeof row.keys.player !== "number" ||
