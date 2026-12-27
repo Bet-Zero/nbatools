@@ -1,4 +1,12 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { BoxLink } from "../components/explore/Games";
+import { restoreDetail } from "../hooks/useDetailHistory";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { Game, GameResult } from "../api/search";
 import { report } from "../lib/resultExport";
@@ -946,4 +954,58 @@ it("restores the same answer panel on Forward without adding an extra Back step 
   expect(history.state).toEqual(state);
   expect(button).toHaveFocus();
   expect(sent).toHaveLength(1);
+});
+
+it("skips Forward into a hidden game log instead of trapping focus in an invisible dialog", async () => {
+  const { ui } = open(answer("games"));
+  const dialog = await panel();
+  const entry = history.state;
+  fireEvent.click(dialog.getAllByRole("button", { name: /Open game/ })[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "Back to games" }));
+  await waitFor(() =>
+    expect(ui.container.querySelector("dialog.finalBox")).toBeNull(),
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "Stats" }));
+  const back = vi.spyOn(history, "back");
+  history.forward();
+  await waitFor(() => expect(back).toHaveBeenCalled());
+  await waitFor(() => expect(history.state).toEqual(entry));
+  expect(ui.container.querySelector("dialog.finalBox")).toBeNull();
+  fireEvent.click(dialog.getByRole("button", { name: "Back to results" }));
+  await waitFor(() =>
+    expect(ui.container.querySelector("dialog.person")).toBeNull(),
+  );
+});
+
+it("restores the last inspected game inside a supporting record's box, even on Forward", async () => {
+  const returned = vi.fn();
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  const ui = render(
+    <BoxLink
+      game={games[0]}
+      games={games}
+      result={answer("average")}
+      onReturn={returned}
+    />,
+  );
+  const pop = () => {
+    if (history.state?.nbaBox) restoreDetail();
+  };
+  window.addEventListener("popstate", pop);
+  try {
+    fireEvent.click(screen.getByText("Box score"));
+    fireEvent.click(screen.getByRole("button", { name: "Next game" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("2 of 6");
+    fireEvent.click(screen.getByRole("button", { name: "Back to games" }));
+    await waitFor(() => expect(returned).toHaveBeenCalledWith(1));
+    history.forward();
+    expect(await screen.findByRole("dialog")).toHaveTextContent("2 of 6");
+    fireEvent.click(screen.getByRole("button", { name: "Back to games" }));
+    await waitFor(() =>
+      expect(ui.container.querySelector("dialog")).toBeNull(),
+    );
+    expect(returned).toHaveBeenCalledTimes(2);
+  } finally {
+    window.removeEventListener("popstate", pop);
+  }
 });

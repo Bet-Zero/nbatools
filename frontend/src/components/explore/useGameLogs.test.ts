@@ -356,6 +356,8 @@ it.each([false, true])(
     });
     expect(result.current.logs.Subject.error).toMatch(/Paused/);
     expect(result.current.logs.Subject.view?.offset).toBeUndefined();
+    // Moving between two boxes on this same page reports the same view.
+    act(() => result.current.view("Subject", { offset: 0, expanded: true }));
     await act(async () => {
       await result.current.resume(item);
     });
@@ -372,3 +374,25 @@ it.each([false, true])(
     }
   },
 );
+
+it("retries just the interrupted preview, even on a long sample", async () => {
+  const { item, batch } = historyOf(128);
+  next.mockReset();
+  next
+    .mockRejectedValueOnce(new Error("Interrupted"))
+    .mockResolvedValueOnce(batch(0))
+    .mockResolvedValueOnce(batch(50))
+    .mockResolvedValueOnce(batch(100));
+  const owner = { ...data };
+  const { result } = renderHook(() => useGameLogs(owner));
+  act(() => result.current.preview(item));
+  await waitFor(() => expect(result.current.logs.Subject?.error).toBeTruthy());
+  await act(async () => {
+    await result.current.resume(item);
+  });
+  expect(next.mock.calls.map(([q]) => "offset" in q && q.offset)).toEqual([
+    0, 0,
+  ]);
+  expect(result.current.logs.Subject.partial).toHaveLength(50);
+  expect(result.current.logs.Subject.games).toBeUndefined();
+});

@@ -39,6 +39,7 @@ type Log<T = Game> = {
   open?: boolean;
   view?: LogView;
   interrupted?: { patch: Partial<LogView>; complete: boolean };
+  retryTarget?: number;
   games?: T[];
   partial?: T[];
   error?: string;
@@ -163,7 +164,11 @@ export function useLogPages<I extends LogTarget, T>(
     };
     const controller = new AbortController();
     queue((old) => [...old, key]);
-    update(key, { error: undefined, retryAt: undefined });
+    update(key, {
+      error: undefined,
+      retryAt: undefined,
+      retryTarget: undefined,
+    });
     const signal = AbortSignal.any([
       controller.signal,
       AbortSignal.timeout(30000),
@@ -207,6 +212,7 @@ export function useLogPages<I extends LogTarget, T>(
         }
         update(key, {
           retryAt: e instanceof ApiRequestError ? e.retryAt : undefined,
+          retryTarget: demand.target,
           error: signal.aborted ? "The game log timed out." : e.message,
         });
         return false;
@@ -234,14 +240,28 @@ export function useLogPages<I extends LogTarget, T>(
   }, [key, result]);
   // The same sample can be mounted both inline and in the stat panel.
   function view(key: string, patch: Partial<LogView>) {
-    set((old) => ({
-      ...old,
-      [key]: {
-        ...old[key],
-        interrupted: undefined,
-        view: { ...(old[key]?.view ?? defaultLog), ...patch },
-      },
-    }));
+    set((old) => {
+      const log = old[key];
+      const before = {
+        offset: 0,
+        expanded: false,
+        ...(log?.view ?? defaultLog),
+      };
+      // Moving to a neighboring box on the same page isn't a new log
+      // action. Don't lose a pending sort or destination on that return.
+      const unchanged = Object.entries(patch).every(
+        ([k, v]) => before[k as keyof LogView] === v,
+      );
+      if (unchanged) return old;
+      return {
+        ...old,
+        [key]: {
+          ...log,
+          interrupted: undefined,
+          view: { ...(log?.view ?? defaultLog), ...patch },
+        },
+      };
+    });
   }
   async function move(item: I, patch: Partial<LogView>, complete: boolean) {
     const key = item.key ?? item.label;
@@ -259,8 +279,13 @@ export function useLogPages<I extends LogTarget, T>(
     }
   }
   function resume(item: I) {
-    const plan = logs[item.key ?? item.label]?.interrupted;
-    return plan ? move(item, plan.patch, plan.complete) : load(item, Infinity);
+    const log = logs[item.key ?? item.label];
+    const plan = log?.interrupted;
+    if (plan) return move(item, plan.patch, plan.complete);
+    // A preview only needs its first page. A withdrawn file reader must
+    // never upgrade that retry into a request for every game.
+    const count = log?.partial?.length ?? 0;
+    return load(item, Math.max(log?.retryTarget ?? 0, count + logPageSize));
   }
   function continuation(item: I): Continuation | undefined {
     const key = item.key ?? item.label;
@@ -286,7 +311,11 @@ export function useLogPages<I extends LogTarget, T>(
       active.controller.abort();
       requests.current.delete(key);
       queue((old) => old.filter((s) => s !== key));
-      if (!quiet) update(key, { error: "Stopped loading these games." });
+      if (!quiet)
+        update(key, {
+          error: "Stopped loading these games.",
+          retryTarget: active.demand.target,
+        });
     }
   }
   return {

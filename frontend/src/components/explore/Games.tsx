@@ -50,6 +50,7 @@ export function BoxLink({
   const [selected, open] = useState<number | null>(null);
   const at = games.indexOf(game);
   const moved = useRef<number | undefined>(undefined);
+  const lastGame = useRef<string | undefined>(undefined);
   const close = useCallback(() => {
     open(null);
     if (moved.current != null && moved.current !== at)
@@ -58,7 +59,12 @@ export function BoxLink({
   }, [onReturn, at]);
   const remember = useDetailHistory("nbaBox", (id: string) => {
     if (pending || at < 0 || id !== game.game_id) return false;
-    open(at);
+    const target = lastGame.current ?? id;
+    const next =
+      target === id ? at : games.findIndex((g) => g.game_id === target);
+    if (next < 0) return false;
+    moved.current = next;
+    open(next);
     return true;
   });
   if (at < 0 || !/^00[24]\d{7}$/.test(game.game_id)) return null;
@@ -71,6 +77,7 @@ export function BoxLink({
         data-box-entry={at}
         aria-label={"Full box score for " + game.game_id + " " + game.game_date}
         onClick={() => {
+          lastGame.current = game.game_id;
           remember(game.game_id);
           open(at);
         }}
@@ -84,6 +91,7 @@ export function BoxLink({
           result={result}
           pageOnly={pageOnly}
           setIndex={(next) => {
+            lastGame.current = games[next].game_id;
             moved.current = next;
             open(next);
           }}
@@ -416,7 +424,16 @@ export function GameLog({
   }
   const remember = useDetailHistory("nbaBox", (id: string) => {
     const at = visible.findIndex((g) => g.game_id === (viewed.current || id));
-    if (locked || at < 0 || details) return false;
+    // A hidden profile tab keeps its log mounted to preserve the cursor.
+    // Opening a modal inside it would make the visible tab inert.
+    if (
+      locked ||
+      at < 0 ||
+      details ||
+      !root.current ||
+      root.current.closest("[hidden]")
+    )
+      return false;
     enterBox(start + at);
     return true;
   });
