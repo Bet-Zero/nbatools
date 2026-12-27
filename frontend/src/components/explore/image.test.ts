@@ -200,3 +200,16 @@ it("substitutes an ordinary team badge only for restricted primary team marks", 
   expect(exported.innerHTML).not.toContain("unavailable");
   expect(card.querySelectorAll("img")).toHaveLength(5);
 });
+
+it("keeps the league sample and appearance heading intact in a phone graphic", () => {
+  const { cells } = panelSize({
+    columns: [
+      { name: "League", fixed: true },
+      { name: "Appearances", fixed: true },
+      { name: "3P%", featured: true },
+    ],
+    rows: [["NBA players", "2000", "31.2%"]],
+  });
+  expect(cells[0]).toBeGreaterThanOrEqual(100);
+  expect(cells[1]).toBeGreaterThanOrEqual(104);
+});

@@ -1,6 +1,7 @@
 import { gameLabel, rankedMatchup, finalScore } from "./logs";
 import { dateSpan, shortDate } from "./gameScope";
 import { namedMark, observedSample } from "./singleSample";
+import { leagueLine } from "./leagueLine";
 import { periodBounds } from "./periodBounds";
 import {
   dimensionLabel,
@@ -361,6 +362,7 @@ function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
           value: interval.total.map(amount).join("–"),
         }
       : undefined;
+  const league = leagueLine(data);
   const split = teammateSplit(q);
   const opponents = opponentTable(data);
   const group =
@@ -368,7 +370,9 @@ function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
       ? "Streak"
       : q.sequence === "rolling"
         ? "Window"
-        : groupColumn(q, !!opponents);
+        : league
+          ? "League"
+          : groupColumn(q, !!opponents);
   const individualGames =
     (!q.basis || q.basis === "game") &&
     data.rows.length > 0 &&
@@ -400,6 +404,7 @@ function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
   const performances = gameRows(data) || namedMark(data) === "open";
   const showSample = !countsSample && !performances;
   function gameName(r: ResultRow) {
+    if (league) return league.who;
     const label = identity(r, data);
     if (!performances || group !== "Game") return label;
     const date = r.sample.start_date!;
@@ -427,7 +432,12 @@ function gameGrid(data: GameResult, rankedGames?: Game[]): Grid {
       { name: group, fixed: true, paired: performances && group === "Game" },
       ...(!showSample
         ? []
-        : [{ name: observed ? "Confirmed GP" : sample, fixed: true }]),
+        : [
+            {
+              name: observed ? "Confirmed GP" : (league?.sampleLabel ?? sample),
+              fixed: true,
+            },
+          ]),
       ...(measures
         ? measures.map((k) => ({
             name: catalog[k].label,

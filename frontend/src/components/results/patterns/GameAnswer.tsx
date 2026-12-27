@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { groupIdentity as identity } from "../../../lib/groupDisplay";
 import { sortableColumns, type Sorting } from "./sortableColumns";
 import { countData } from "../../../lib/collection";
+import { leagueLine } from "../../explore/leagueLine";
 import { cutoffNote, rankAnswer } from "../../explore/rankAnswer";
 import { rowArt, sampleTeam } from "../../explore/artwork";
 import { shootingRank } from "../../../lib/shooting";
@@ -613,9 +614,11 @@ export default function GameAnswer({
   const bounded = tools && periodBounds(result);
   const observed = tools && observedSample(result);
   const mark = tools && namedMark(selection ?? result);
-  const group = groupColumn(request, !!opponents);
+  const league = tools && leagueLine(result);
+  const group = league ? "League" : groupColumn(request, !!opponents);
   const singleGames = !!tools && ((!opened && !!mark) || gameRows(result));
   function rowLabel(row: ResultRow) {
+    if (league) return league.who;
     if (
       opponents ||
       (tools &&
@@ -721,7 +724,7 @@ export default function GameAnswer({
           }
           aria-label={
             "View games for " +
-            identity(row, result) +
+            (league?.who ?? identity(row, result)) +
             (request.sequence ? " " + dateRange(row.sample) : "") +
             (rankedGames ? " " + (rankedMatchup(row, rankedGames) ?? "") : "")
           }
@@ -785,7 +788,7 @@ export default function GameAnswer({
             : "Periods"
           : by.some((dim) => dim === (subject ?? "player"))
             ? "GP"
-            : "Rows",
+            : (league?.sampleLabel ?? "Rows"),
         minWidth: "0",
         numeric: true,
         render: sampleCount,
@@ -1402,6 +1405,7 @@ export function GameHeadline({
   const q = r.request,
     first = r.rows[0];
   const partial = (r.display_complete ?? r.complete) === false;
+  const league = leagueLine(r);
   const finding = planGame(r, performance);
   const narrative =
     finding && (style === "Classic" || finding.kind === "streak")
@@ -1516,7 +1520,16 @@ export function GameHeadline({
         amount(game.row.sample.denominator) +
         " attempts"
       : "";
-  const scopeNote = story ? (
+  const scopeNote = league ? (
+    <>
+      <p className="matchSummary">
+        {cardText(style === "Classic" ? league.sentence : league.scope)}
+      </p>
+      {style === "Classic" && league.dates && (
+        <p className="note">{league.dates}</p>
+      )}
+    </>
+  ) : story ? (
     <>
       <p className="matchSummary">{cardText(story.sentence)}</p>
       {story.scope && <p className="note">{cardText(story.scope)}</p>}
@@ -1524,68 +1537,75 @@ export function GameHeadline({
   ) : (
     <p>{cardText(runScope || finding?.scope || scope)}</p>
   );
-  const header =
-    run && finding?.kind === "streak" && finding.who ? (
-      <SingleHero
-        who={finding.who}
-        art={rowArt(run.row, q)}
-        tag={[
-          q.sequence === "current" ? "Streak at last game" : finding.heading,
-          (story || runScope) && runCondition,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        readings={[
-          {
-            value: String(run.row.sample.games),
-            unit: run.row.sample.games === 1 ? "game" : "games",
-          },
-        ]}
-        basis={dateSpan(run.row.sample.start_date, run.row.sample.end_date)}
-      />
-    ) : game && game.subject && finding?.kind === "game" ? (
-      <SingleHero
-        who={game.subject}
-        clubs={game.clubs}
-        art={
-          tied
-            ? {
-                ...rowArt(game.row, q),
-                team:
-                  !r.has_more || q.subject === "team"
-                    ? sampleTeam(r.rows.map((row) => ({ row })))
-                    : undefined,
-                teamId: undefined,
-              }
-            : rowArt(game.row, q)
-        }
-        tag={finding.heading}
-        readings={[{ value: valueText(r, game.row), unit: displayUnit(r) }]}
-        basis={
-          tied
-            ? r.has_more || openTie
-              ? undefined
-              : tiedDates(r)
-            : [
-                shootingLine,
-                ...(story
-                  ? []
-                  : [
-                      shortDate(dateRange(game.row.sample)),
-                      game.score?.label,
-                      game.opponent && "vs " + game.opponent,
-                      game.result === "W"
-                        ? "Win"
-                        : game.result === "L"
-                          ? "Loss"
-                          : "",
-                    ]),
-              ]
-                .filter(Boolean)
-                .join(" · ")
-        }
-      />
-    ) : undefined;
+  const header = league ? (
+    <SingleHero
+      who={league.who}
+      art={{}}
+      tag="League average"
+      readings={[{ value: league.value, unit: league.unit }]}
+      basis={league.basis}
+    />
+  ) : run && finding?.kind === "streak" && finding.who ? (
+    <SingleHero
+      who={finding.who}
+      art={rowArt(run.row, q)}
+      tag={[
+        q.sequence === "current" ? "Streak at last game" : finding.heading,
+        (story || runScope) && runCondition,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      readings={[
+        {
+          value: String(run.row.sample.games),
+          unit: run.row.sample.games === 1 ? "game" : "games",
+        },
+      ]}
+      basis={dateSpan(run.row.sample.start_date, run.row.sample.end_date)}
+    />
+  ) : game && game.subject && finding?.kind === "game" ? (
+    <SingleHero
+      who={game.subject}
+      clubs={game.clubs}
+      art={
+        tied
+          ? {
+              ...rowArt(game.row, q),
+              team:
+                !r.has_more || q.subject === "team"
+                  ? sampleTeam(r.rows.map((row) => ({ row })))
+                  : undefined,
+              teamId: undefined,
+            }
+          : rowArt(game.row, q)
+      }
+      tag={finding.heading}
+      readings={[{ value: valueText(r, game.row), unit: displayUnit(r) }]}
+      basis={
+        tied
+          ? r.has_more || openTie
+            ? undefined
+            : tiedDates(r)
+          : [
+              shootingLine,
+              ...(story
+                ? []
+                : [
+                    shortDate(dateRange(game.row.sample)),
+                    game.score?.label,
+                    game.opponent && "vs " + game.opponent,
+                    game.result === "W"
+                      ? "Win"
+                      : game.result === "L"
+                        ? "Loss"
+                        : "",
+                  ]),
+            ]
+              .filter(Boolean)
+              .join(" · ")
+      }
+    />
+  ) : undefined;
   const answer = (
     <>
       <div className="hero researchHero">

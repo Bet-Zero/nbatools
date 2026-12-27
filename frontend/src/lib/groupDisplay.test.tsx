@@ -714,3 +714,101 @@ it("separates a confirmed conditional leader from an uncertain total in prose an
     expect(card).not.toHaveTextContent(/scored 565/);
   }
 });
+
+function pooled(): GameResult {
+  const stats = {
+    ...sample,
+    games: 3,
+    performances: 12,
+    players: 5,
+    teams: 4,
+    total: null,
+    average: 7 / 19,
+    numerator: 7,
+    denominator: 19,
+  };
+  return {
+    ...fixture,
+    complete: true,
+    group_count: 1,
+    matched: stats,
+    qualified: stats,
+    unit: "3P%",
+    request: {
+      ...fixture.request,
+      subject: "player",
+      metric: "fg3_pct",
+      calculation: "rate",
+      group_by: "all",
+      rank: null,
+    },
+    rows: [
+      {
+        ...controlled.rows[0],
+        player_id: null,
+        player_name: null,
+        sample: stats,
+        value: stats.average,
+      },
+    ],
+  };
+}
+it("describes a league rate with the shooting basis, distinct games and separate player appearances", () => {
+  const r = pooled();
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const el of [container, copyCard(container)]) {
+    expect(el).toHaveTextContent(
+      /NBA players shot 36.8% from three in 3 games during the 2025–26 regular season/,
+    );
+    expect(el).toHaveTextContent(/7 of 19/);
+    expect(el).not.toHaveTextContent(/All matches|12 games/);
+  }
+  expect(exportEvidence(r).grid.columns.map((c) => c.name)).toContain(
+    "Appearances",
+  );
+  expect(exportEvidence(r).grid.rows[0].join(" ")).toMatch(
+    /NBA players 12 36.8%.*7\/19/,
+  );
+  for (const style of ["Context", "Minimal", "Comparison"]) {
+    rerender(<GameHeadline result={r} style={style} />);
+    expect(container).toHaveTextContent(
+      /NBA players.*36.8%.*7 of 19.*3 games.*2025–26/,
+    );
+  }
+});
+it("names the winning team sample and keeps it out of restricted or unverified answers", () => {
+  const r = pooled();
+  r.unit = "APG";
+  r.request = {
+    ...r.request,
+    subject: "team",
+    steps: [{ venue: "away" }, { wl: "W" }],
+    metric: "ast",
+    calculation: "average",
+  };
+  r.rows[0].sample = {
+    ...sample,
+    games: 3,
+    team_games: 3,
+    players: 0,
+    wins: 3,
+    losses: 0,
+  };
+  r.rows[0].value = 50 / 3;
+  r.matched = r.qualified = r.rows[0].sample;
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  expect(container).toHaveTextContent(
+    /NBA teams averaged 16.7 assists in 3 road wins during the 2025–26 regular season/,
+  );
+  expect(exportEvidence(r).grid.columns.map((c) => c.name)).toContain(
+    "Team games",
+  );
+  for (const next of [
+    { ...r, complete: false },
+    { ...r, request: { ...r.request, team_ids: [34] } },
+    { ...r, request: { ...r.request, steps: [{ last: 3 }] } },
+  ] as GameResult[]) {
+    rerender(<GameHeadline result={next} />);
+    expect(container).not.toHaveTextContent(/NBA teams averaged/);
+  }
+});

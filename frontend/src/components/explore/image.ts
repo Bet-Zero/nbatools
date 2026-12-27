@@ -77,6 +77,9 @@ export function panelSize(grid: Grid) {
     Streak: 202,
     Window: 202,
     Sample: 66,
+    League: 110,
+    Appearances: 112,
+    "Team games": 104,
     Split: 128,
     // Reserve the full ISO date and cell padding on every game-log panel.
     Date: 114,

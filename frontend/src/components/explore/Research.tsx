@@ -4,6 +4,7 @@ import { GameListShare } from "./Share";
 import useGameLogs, { useLogPages } from "./useGameLogs";
 import { readAppearances, studyLog, studyClub } from "./studyGames";
 import StudyLog, { SubjectLog } from "./StudyLog";
+import { leagueLine } from "./leagueLine";
 import { periodBounds } from "./periodBounds";
 import { BoardHeadline } from "./BoardHeadline";
 import { requestedColumns } from "./boardColumns";
@@ -520,7 +521,8 @@ export default function Research({
                   selfContainedCard={
                     "view" in answer
                       ? !!plan?.story || !!plan?.scope
-                      : !!periodBounds(answer) ||
+                      : !!leagueLine(answer) ||
+                        !!periodBounds(answer) ||
                         !!direct ||
                         (answer.drill != null &&
                           planGame(answer)?.kind === "game") ||
