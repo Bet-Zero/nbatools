@@ -783,9 +783,10 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
     const { container, rerender } = render(view());
     for (const el of [container, copyCard(container)]) {
       expect(el.querySelector(".hero")).toHaveTextContent(
-        /5 wins in last 9 games/i,
+        /looking back up to 9 games/i,
       );
       expect(el).toHaveTextContent(/4.6\s*APG/);
+      expect(el).toHaveTextContent(/5 wins/i);
       expect(el).not.toHaveTextContent(/last 9 wins/);
       if (style === "Classic")
         expect(el).toHaveTextContent(/averaged 4.6 assists/);
@@ -975,3 +976,64 @@ it("does not suggest a qualifying floor for unfiltered cumulative standings", ()
   rerender(display(20));
   expect(container).not.toHaveTextContent("among all players");
 });
+
+it.each(["Classic", "Context", "Comparison", "Minimal"])(
+  "distinguishes a lookback cap from the number of games and keeps the opponent in %s",
+  (style) => {
+    const r = scoring([95]);
+    const q = r.request;
+    Object.assign(q, {
+      subject: "team",
+      group_by: "team",
+      team_ids: [9],
+      opponent_ids: [10],
+      player_ids: [],
+      steps: [{ last: 100 }, { venue: "away" }, { wl: "W" }],
+    });
+    r.identities = {
+      players: [],
+      teams: [
+        { id: 9, name: "North Clubs" },
+        { id: 10, name: "South Stars" },
+      ],
+    };
+    Object.assign(r.rows[0], {
+      player_id: null,
+      player_name: null,
+      team_id: 9,
+      team_name: "North Clubs",
+    });
+    r.rows[0].sample.performances = 3;
+    const element = () => (
+      <BoardHeadline
+        result={r}
+        columns={requestedColumns(r)}
+        heading="Team"
+        total={1}
+        style={style}
+      />
+    );
+    const { container, rerender } = render(element());
+    const check = () => {
+      for (const el of [container, copyCard(container)]) {
+        expect(el).toHaveTextContent(/North Clubs/);
+        expect(el).toHaveTextContent(/South Stars/);
+        expect(el).toHaveTextContent(/up to 100 games/i);
+        expect(el).toHaveTextContent(/3 road wins/);
+        expect(el).not.toHaveTextContent(
+          /in last 100 games|last 100 road wins/i,
+        );
+      }
+    };
+    check();
+    q.opponent_ids = [];
+    q.steps.unshift({ side: "opponent", ids: [10] });
+    rerender(element());
+    check();
+    q.steps = [{ side: "opponent", ids: [10] }, { last: 100 }];
+    rerender(element());
+    expect(container).toHaveTextContent(/up to 100 games/i);
+    expect(container).toHaveTextContent(/3 games against the South Stars/);
+    expect(container).not.toHaveTextContent("last 100 requested");
+  },
+);

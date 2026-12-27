@@ -7,13 +7,14 @@ export function keepUnits(text: string) {
       "$1\u00a0",
     )
     .replace(
-      /(at least|at most|more than|less than|Top|Minimum) (?=\d)/g,
+      /(at least|at most|more than|less than|up to|Top|Minimum) (?=\d)/g,
       "$1\u00a0",
     )
     .replace(
       /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(?:, \d{4})?\b/g,
       (date) => date.replaceAll(" ", "\u00a0"),
     )
+    .replace(/up to\u00a0(\d)/g, "up\u00a0to\u00a0$1")
     .replace(/(\d) of (\d)/g, "$1\u00a0of\u00a0$2")
     .replace(/([≥≤<>]) (?=\d)/g, "$1\u00a0");
 }

@@ -16,7 +16,12 @@ import { name, cardValue, type Column } from "./boardColumns";
 import { BoardDifference } from "./BoardDifference";
 import { dateSpan } from "./gameScope";
 import { cardText } from "./cardText";
-import { outsideFranchiseEra, lineStory, routineNote } from "./lineStory";
+import {
+  outsideFranchiseEra,
+  lineStory,
+  routineNote,
+  turnoverDefinition,
+} from "./lineStory";
 import { sampleCount } from "./split";
 import { boardLeader, rankAnswer, rankedSample } from "./rankAnswer";
 import Art, { HeroArt } from "./Art";
@@ -476,10 +481,10 @@ export function BoardHeadline({
       {(sample?.notes ?? data.notes)
         .filter(
           (n) =>
-            (!routineNote(n) ||
-              (n.startsWith("NBA TeamGameLogs") &&
-                (requested.some((c) => c.metric === "tov") ||
-                  q.steps.some((s) => "stat" in s && s.stat === "tov")))) &&
+            (turnoverDefinition(n)
+              ? requested.some((c) => c.metric === "tov") ||
+                q.steps.some((s) => "stat" in s && s.stat === "tov")
+              : !routineNote(n)) &&
             n !== sampleNote &&
             !(solo?.career && outsideFranchiseEra(n, lead.sample.start_date)) &&
             !(

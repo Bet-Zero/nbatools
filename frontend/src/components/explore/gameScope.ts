@@ -267,18 +267,20 @@ export function gameScope(r: GameResult) {
   const opponent = q.opponent_ids?.length
     ? namesFor(q.opponent_ids, "teams", identities)
     : "";
-  const against = opponent && !team ? "against " + clubName(opponent) : "";
+  const against =
+    opponent && (!team || limit) ? "against " + clubName(opponent) : "";
   const matchup = [clubs, against].filter(Boolean).join(" ");
-  let tag = opponent
-    ? team
-      ? "Against " + opponent
-      : "vs " +
-        (identities?.teams.find(
-          (t) => t.id === q.opponent_ids?.[0] && q.opponent_ids.length === 1,
-        )?.abbr ?? opponent)
-    : limit
-      ? "Last " + sampleCount(limit, before.noun)
-      : before.tag;
+  let tag =
+    opponent && !(team && limit)
+      ? team
+        ? "Against " + opponent
+        : "vs " +
+          (identities?.teams.find(
+            (t) => t.id === q.opponent_ids?.[0] && q.opponent_ids.length === 1,
+          )?.abbr ?? opponent)
+      : limit
+        ? "Last " + sampleCount(limit, before.noun)
+        : before.tag;
   const filtered = window >= 0 && window < q.steps.length - 1;
   let contextGames;
   let games = [sampleCount(count, before.noun), matchup, before.suffix]
@@ -286,37 +288,45 @@ export function gameScope(r: GameResult) {
     .join(" ");
   const possessive = team ? "their" : "his";
   if (limit && after) {
-    const windowName =
-      filtered && count < limit
-        ? "the most recent " + before.noun + " (up to " + limit + ")"
-        : possessive + " last " + sampleCount(limit, before.noun);
-    const from = [windowName, matchup, before.suffix].filter(Boolean).join(" ");
-    // The post-window count is exact. The request specifies the lookback
-    // cap, but the response need not give the size before filtering.
-    if (
+    // The request defines a lookback cap. Once filters follow the window
+    // the result alone can't prove how many games entered that window.
+    const cap = sampleCount(limit, before.noun);
+    const full = count === limit;
+    const range = full ? "Last " + cap : "Looking back up to " + cap;
+    const origin = [matchup, before.suffix].filter(Boolean).join(" ");
+    if (!filtered) {
+      if (full)
+        games = [possessive + " last " + cap, origin].filter(Boolean).join(" ");
+      else if (q.period) games += " (last " + limit + " requested)";
+      else tag = range;
+    } else if (
       !q.period &&
-      filtered &&
-      after.noun !== "games" &&
-      !before.suffix &&
-      !matchup
+      (!before.suffix ||
+        (!before.stats.length && before.details.length === 1 && !matchup))
     ) {
-      tag =
-        sampleCount(count, after.noun) +
-        " in last " +
-        sampleCount(limit, before.noun);
-      contextGames = after.suffix;
-      games = [
-        (count === 1 ? "that " : "those ") + sampleCount(count, after.noun),
-        after.suffix,
+      tag = [range, origin].filter(Boolean).join(" ");
+      contextGames = [sampleCount(count, after.noun), after.suffix]
+        .filter(Boolean)
+        .join(" ");
+      games = after.suffix
+        ? contextGames
+        : "the " +
+          (count === 1 ? contextGames.replace(/^1 /, "only ") : contextGames) +
+          " from that stretch";
+    } else {
+      const from = [
+        full
+          ? possessive + " last " + cap
+          : "the most recent " + before.noun + " (up to " + limit + ")",
+        origin,
       ]
         .filter(Boolean)
         .join(" ");
-    } else if (filtered)
+      tag = after.tag;
       games = [sampleCount(count, after.noun), after.suffix, "among " + from]
         .filter(Boolean)
         .join(" ");
-    else if (count === limit) games = from;
-    else games += " (last " + limit + " requested)";
+    }
   }
   const career =
     !!q.end_season &&
@@ -329,8 +339,10 @@ export function gameScope(r: GameResult) {
     ? "in the " + q.season_type.toLowerCase()
     : multi
       ? "from " + season + " (" + q.season_type.toLowerCase() + ")"
-      : (limit && !filtered && count === limit ? "of the " : "during the ") +
-        competition(q);
+      : ((limit && !filtered && count === limit) ||
+        (contextGames && !after?.suffix)
+          ? "of the "
+          : "during the ") + competition(q);
   const queryDates = dateSpan(q.start_date, q.end_date);
   return {
     who,

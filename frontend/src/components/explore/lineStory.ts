@@ -8,6 +8,12 @@ import { competition } from "./split";
 
 import { singleSample } from "./singleSample";
 
+export function turnoverDefinition(note: string) {
+  return (
+    note === "NBA TeamGameLogs totals include team-only turnovers." ||
+    note === "Team turnovers include only player credits across this sample."
+  );
+}
 export function routineNote(n: string) {
   return (
     n === "Regular season by default." ||
