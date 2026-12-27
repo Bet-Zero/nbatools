@@ -1,4 +1,4 @@
-import catalog from "../../api/statLines.json";
+import { studyInputs } from "../explore/studyGames";
 import type { Game } from "../../api/search";
 import { gameCell, gameLabel, finalScore } from "../explore/logs";
 import type { Action, Support, GameStage } from "../../api/study";
@@ -162,30 +162,20 @@ export default function SourceRecord({
   stage?: GameStage;
 }) {
   const { action, context } = record;
+  const primary =
+    stage && !compact && !action && !g.stats?.period
+      ? studyInputs(stage).slice(0, 6)
+      : [];
+  const defaults = primary.length ? primary : ["pts", "reb", "ast"];
   const conditions = new Set<string>(
     [...(stage?.steps ?? []), ...(stage?.window?.after ?? [])].flatMap((t) =>
       "stat" in t &&
       (!t.owner || t.owner === "subject") &&
-      !["pts", "reb", "ast"].includes(t.stat)
+      !defaults.includes(t.stat)
         ? [t.stat]
         : [],
     ),
   );
-  // Keep pooled shooting results traceable to makes and attempts.
-  if (!action && !g.stats?.period) {
-    for (const m of stage?.measures ?? []) {
-      if (
-        m === "fg_pct" ||
-        m === "fg3_pct" ||
-        m === "ft_pct" ||
-        m === "efg_pct" ||
-        m === "ts_pct"
-      ) {
-        for (const stat of catalog[m].inputs)
-          if (stat !== "pts") conditions.add(stat);
-      }
-    }
-  }
   const more =
     !compact &&
     !action &&
@@ -205,7 +195,15 @@ export default function SourceRecord({
                 : "")}
         </div>
       )}
-      {action ? <EventLine action={action} game={g} /> : <BoxLine game={g} />}
+      {action ? (
+        <EventLine action={action} game={g} />
+      ) : primary.length ? (
+        <div>
+          {primary.map((k) => gameCell(g, k) + " " + gameLabel(k)).join(" · ")}
+        </div>
+      ) : (
+        <BoxLine game={g} />
+      )}
       {!action && conditions.size > 0 && (
         <div>
           {[...conditions]

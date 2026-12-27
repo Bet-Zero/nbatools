@@ -363,6 +363,9 @@ it("leads with the number of players meeting aggregate thresholds, preserving al
   for (const el of [container, copyCard(container)]) {
     expect(el).toHaveTextContent("9 players");
     expect(el).toHaveTextContent(
+      "9 players had 100+ total blocks and > 75 total steals in wins against BOS.",
+    );
+    expect(el).toHaveTextContent(
       "100+ total blocks and > 75 total steals in wins against BOS",
     );
     expect(el).not.toHaveTextContent(/All groups|averaged/);

@@ -310,6 +310,23 @@ export default function StudyAnswer({
           ...Object.keys(r.columns),
         ]),
       ];
+  // A provisional field has two distinct questions: where a player sits
+  // on verified results and which positions remain possible. Share the
+  // common cutoff warning, but keep every interval beside its player.
+  const ranges =
+    compact &&
+    ranking &&
+    !ranking.within?.length &&
+    !r.rank_complete &&
+    r.rows.length > 0 &&
+    r.rows.every(
+      ({ evidence: e }) =>
+        e.rank_range &&
+        e.verified_rank != null &&
+        e.eligibility_complete &&
+        !e.position_complete &&
+        !e.ties_complete,
+    );
   const sortKey = r.order_by?.replace(/^-/, "");
   const sortable = compact && r.drill == null && total > 1;
   const direction = r.order_by?.startsWith("-") ? "descending" : "ascending";
@@ -503,6 +520,11 @@ export default function StudyAnswer({
             </Button>
           </div>
         )}
+        {ranges && (
+          <p className={styles.ranges}>
+            Ranks use verified results. Ties and places on the list may change.
+          </p>
+        )}
         {!!r.rows.length && (
           <WideTable
             owner={scrollOwner ?? r}
@@ -511,10 +533,15 @@ export default function StudyAnswer({
             label="Grouped values"
           >
             <table
+              data-ranges={ranges || undefined}
               data-comparison={
                 (compact &&
                   (!!comparisonBasis(r) ||
-                    (current.kind === "games" && current.opposed))) ||
+                    (current.kind === "games" &&
+                      (current.opposed ||
+                        (current.by?.join() === "player" &&
+                          current.rank &&
+                          current.compute?.length))))) ||
                 undefined
               }
             >
@@ -593,7 +620,11 @@ export default function StudyAnswer({
                       }
                     >
                       <th scope="row">
-                        {!milestone &&
+                        {ranges && (
+                          <span className={styles.rank}>{e.verified_rank}</span>
+                        )}
+                        {!ranges &&
+                          !milestone &&
                           (e.verified_rank != null || e.rank_range) && (
                             <div
                               data-tied={(row.tied ?? 0) > 1 || undefined}
@@ -603,7 +634,14 @@ export default function StudyAnswer({
                                   : undefined
                               }
                             >
-                              {e.verified_rank}
+                              {e.verified_rank != null &&
+                              !e.position_complete ? (
+                                <small>
+                                  #{e.verified_rank} on verified results
+                                </small>
+                              ) : (
+                                e.verified_rank
+                              )}
                               {!e.position_complete && (
                                 <small className={styles.warn}>
                                   {e.verified_rank == null
@@ -654,7 +692,12 @@ export default function StudyAnswer({
                             {row.context.change_date}
                           </small>
                         )}
-                        {!e.membership_complete && (
+                        {ranges && (
+                          <small className={styles.warn}>
+                            Possible {e.rank_range?.join("–")}
+                          </small>
+                        )}
+                        {!ranges && !e.membership_complete && (
                           <small className={styles.warn}>
                             {!e.eligibility_complete
                               ? "May not qualify"

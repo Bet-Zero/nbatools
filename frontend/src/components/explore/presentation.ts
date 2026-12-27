@@ -774,6 +774,7 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
                 story.unit || story.tableTitle,
                 timeframe,
                 story.sentence,
+                story.sample,
                 story.conditions,
                 story.coverage,
               ]

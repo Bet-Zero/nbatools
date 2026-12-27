@@ -4,7 +4,7 @@ import { checkContinuation } from "../../api/collectionBudget";
 import { ApiRequestError } from "../../api/requestError";
 import { matchesClub } from "../../lib/artworkEras";
 import type { Game } from "../../api/search";
-import type { StudyResult, Support } from "../../api/study";
+import type { GameStage, StudyResult, Support } from "../../api/study";
 import catalog from "../../api/statLines.json";
 import { labels } from "./split";
 import { logPageSize } from "./logs";
@@ -64,6 +64,27 @@ function meetingLog(r: StudyResult, story?: StudyStory) {
   }
   return { stage, games: support.count, initial: records as StudyAppearance[] };
 }
+export function studyInputs(stage: GameStage) {
+  // Study drills carry the box score inputs. A median or SD still needs
+  // its underlying field, and a pooled percentage needs makes and attempts.
+  return [
+    ...new Set(
+      stage.measures.flatMap((k) => {
+        if (Object.hasOwn(catalog, k))
+          return catalog[k as keyof typeof catalog].inputs.filter(
+            (x) => x !== "wl",
+          );
+        const field = k.replace(/^(avg|total|median|sd)_/, "");
+        return Object.hasOwn(labels, field) ||
+          ["opp_pts", "team_pts", "margin", "rest", "rest_advantage"].includes(
+            field,
+          )
+          ? [field]
+          : [];
+      }),
+    ),
+  ];
+}
 export function studyLog(r: StudyResult, story?: StudyStory) {
   const cached = meetingLog(r, story);
   const spec: StudyStory["gameSample"] = cached ?? story?.gameSample;
@@ -88,21 +109,7 @@ export function studyLog(r: StudyResult, story?: StudyStory) {
     (!frequency && stage.name !== r.view)
   )
     return;
-  // Study drills carry the box score inputs. A median or SD still needs
-  // its underlying field, and a pooled percentage needs makes and attempts.
-  const measures = stage.measures.flatMap((k) => {
-    if (Object.hasOwn(catalog, k))
-      return catalog[k as keyof typeof catalog].inputs.filter(
-        (x) => x !== "wl",
-      );
-    const field = k.replace(/^(avg|total|median|sd)_/, "");
-    return Object.hasOwn(labels, field) ||
-      ["opp_pts", "team_pts", "margin", "rest", "rest_advantage"].includes(
-        field,
-      )
-      ? [field]
-      : [];
-  });
+  const measures = studyInputs(stage);
   const fields = [...new Set([...measures, "pts", "reb", "ast"])].slice(
     0,
     Math.max(3, measures.length),

@@ -170,6 +170,13 @@ function Story({
           )}
         </div>
       )}
+      {story.proportion != null && style === "Comparison" && (
+        <div className="differences" aria-hidden="true" data-card-content>
+          <span className="barTrack">
+            <span style={{ width: story.proportion * 100 + "%" }} />
+          </span>
+        </div>
+      )}
       {story.sentence && (
         <p className="storyAnswer">{cardText(story.sentence)}</p>
       )}

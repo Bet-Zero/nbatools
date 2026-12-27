@@ -189,6 +189,9 @@ export function studyHeader(r: StudyResult, k: string, compact = true) {
   if (k === "games" && (label === "Games" || label === "Participating games"))
     return { label: "GP" };
   if (k === "total_minutes" && unit === "min") return { label: "Total MIN" };
+  if (k === "total_team_pts" && unit === "PTS") return { label: "Team PTS" };
+  if (k.startsWith("total_") && k.slice(6).toUpperCase() === unit)
+    return { label: "Total " + unit };
   const abbreviations: Record<string, string> = {
     "Points per game": "PPG",
     "Assists per game": "APG",

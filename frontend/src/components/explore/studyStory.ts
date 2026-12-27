@@ -68,6 +68,7 @@ export type StudyStory = {
   sentence: string;
   conditions?: string;
   coverage?: string;
+  proportion?: number;
   possibleGames?: { key: string; options?: { value: string; end: string }[] };
   alternatives?: { value: string; end: string }[];
 };
@@ -544,16 +545,6 @@ function distinctPlayers(r: StudyResult): StudyStory | undefined {
     totals.push({ value, month });
   }
   if (!count.monthly && totals.length !== 1) return;
-  if (!count.monthly && !count.averaged) {
-    const [{ value }] = totals;
-    return {
-      heading: count.threshold,
-      value: amount(value),
-      unit: value === 1 ? "player" : "players",
-      sentence: "",
-      tableTitle: "Players who qualified",
-    };
-  }
   const best = Math.max(...totals.map((t) => t.value));
   const months = totals
     .filter((t) => t.value === best)
@@ -568,7 +559,8 @@ function distinctPlayers(r: StudyResult): StudyStory | undefined {
     ? list.format(months.map((m) => date.format(new Date(m + "-01T00:00:00Z"))))
     : undefined;
   return {
-    heading: count.monthly ? "Most in a month" : "Qualifying players",
+    heading: count.monthly ? "Most in a month" : "",
+    tableTitle: count.monthly ? "Players by month" : "Players who qualified",
     value: amount(best),
     unit: best === 1 ? "player" : "players",
     sample: when,

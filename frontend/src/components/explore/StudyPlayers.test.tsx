@@ -1,3 +1,5 @@
+import SourceRecord from "../study/SourceRecord";
+import type { Game } from "../../api/search";
 import { render } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { GameStage, StudyResult, StudyRow } from "../../api/study";
@@ -191,4 +193,189 @@ it("distinguishes no opposing appearances, a failed minimum and incomplete evide
   expect(planStudy(r, names).story?.value).toBe("<3");
   r.complete = false;
   expect(planStudy(r, names).story).toBeUndefined();
+});
+
+function shares() {
+  const stage: GameStage = {
+    ...players,
+    by: ["player"],
+    steps: [{ wl: "W" }],
+    measures: ["total_pts", "total_team_pts", "total_minutes"],
+    minimums: [{ by: ["player"], minimum: 8, stat: "games" }],
+    compute: [
+      { op: "share", id: "portion", args: ["total_pts", "total_team_pts"] },
+      { op: "per_minute", id: "rate", args: ["total_pts", "total_minutes"] },
+    ],
+    rank: { column: "portion", order: "desc", top: 2 },
+  };
+  const r = sample(
+    stage,
+    [
+      {
+        games: 10,
+        total_pts: 255,
+        total_team_pts: 1000,
+        total_minutes: 300,
+        portion: 0.255,
+        rate: 0.85,
+      },
+      {
+        games: 10,
+        total_pts: 245,
+        total_team_pts: 1000,
+        total_minutes: 350,
+        portion: 0.245,
+        rate: 0.7,
+      },
+    ],
+    {
+      portion: "fraction",
+      rate: "PTS/min",
+      total_minutes: "min",
+      total_pts: "PTS",
+      total_team_pts: "PTS",
+    },
+  );
+  return { r, stage };
+}
+it.each(["Classic", "Context", "Comparison", "Minimal"])(
+  "keeps share and per-minute outputs ahead of inputs in %s",
+  (style) => {
+    const { r } = shares();
+    const { container } = render(
+      <StudyHeadline result={r} style={style} wording="private prompt" />,
+    );
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(/Ray Lake.*25.5%.*0.85.*PTS\/min/);
+      expect(card).toHaveTextContent(/255 of 1,000 team points.*10 wins/);
+      expect(card).toHaveTextContent(/Minimum 8 wins/);
+      expect(card).not.toHaveTextContent(
+        /portion|total_team_pts|private prompt/,
+      );
+    }
+  },
+);
+it("does not turn a different denominator, a tie or an unverified sample into a scoring leader", () => {
+  for (const mutate of [
+    (r: StudyResult) => {
+      r.rows[0].tied = 2;
+    },
+    (r: StudyResult) => {
+      r.rows[0].values.total_team_pts = 0;
+    },
+    (r: StudyResult) => {
+      r.rows[0].evidence.uncertain_measures = ["portion"];
+    },
+    (r: StudyResult) => {
+      r.rows[0].values.games = 7;
+    },
+    (r: StudyResult) => {
+      r.request.stages[0].compute![0].args![1] = "total_minutes";
+    },
+  ]) {
+    const { r } = shares();
+    mutate(r);
+    expect(planStudy(r).story).toBeUndefined();
+  }
+});
+it("distinguishes a verified rate from the uncertain position of that player at the cutoff", () => {
+  const stage: GameStage = {
+    ...players,
+    by: ["player"],
+    measures: ["total_stl", "total_minutes"],
+    compute: [
+      { op: "per_minute", id: "per", args: ["total_stl", "total_minutes"] },
+      { op: "product", id: "scaled", args: ["per", 48] },
+    ],
+    having: [{ column: "total_minutes", op: "ge", value: 900 }],
+    rank: { column: "scaled", order: "desc", top: 2 },
+  };
+  const r = sample(
+    stage,
+    [{ games: 46, total_stl: 75, total_minutes: 1200, per: 0.0625, scaled: 3 }],
+    {
+      total_stl: "STL",
+      total_minutes: "min",
+      per: "STL/min",
+      scaled: "STL/48 min",
+    },
+  );
+  r.complete = r.membership_complete = r.rank_complete = false;
+  const [row] = r.rows;
+  row.rank = row.tied = null;
+  Object.assign(row.evidence, {
+    position_complete: false,
+    membership_complete: false,
+    ties_complete: false,
+    rank_range: [1, 6],
+  });
+  r.additional_possible_groups = 5;
+  r.possible_entrants = [
+    { keys: { player: 23 }, labels: { player: "Gem Tate" } },
+  ];
+  r.notes = ["Unverified rounded zeros cannot supply playing time."];
+  const plan = planStudy(r);
+  const { container } = render(
+    <StudyHeadline result={r} style="Classic" wording="private" />,
+  );
+  for (const el of [container, copyCard(container)]) {
+    expect(el).toHaveTextContent(
+      /No confirmed leader.*Ray Lake.*3.*STL\/48 min/i,
+    );
+    expect(el).toHaveTextContent(/Provisional rank 1–6.*Ties uncertain/);
+    expect(el).toHaveTextContent(/75 steals.*1,200 minutes.*46 games/);
+    expect(el).toHaveTextContent(/Minimum 900 total minutes/);
+    expect(el).not.toHaveTextContent(/#1|led the|wins the|scaled/);
+  }
+  expect(plan.standalone).toContain("1–6");
+  row.evidence.uncertain_measures = ["scaled"];
+  expect(planStudy(r).story).toBeUndefined();
+  row.evidence.uncertain_measures = [];
+  row.evidence.eligibility_complete = false;
+  expect(planStudy(r).story).toBeUndefined();
+});
+
+it("shows the evidence for each rate before unrelated box statistics", () => {
+  const game = {
+    game_id: "12",
+    pts: 19,
+    reb: 6,
+    ast: 4,
+    stats: {
+      pts: 19,
+      ast: 4,
+      reb: 6,
+      team_pts: 102,
+      minutes: 24,
+      stl: 3,
+      blk: 0,
+      fgm: 9,
+      fga: 17,
+    },
+  } as unknown as Game;
+  for (const [measures, match] of [
+    [["total_stl", "total_minutes"], /3 STL · 24\.0 MIN/],
+    [["total_blk", "total_minutes"], /0 BLK · 24\.0 MIN/],
+    [
+      ["total_pts", "total_team_pts", "total_minutes"],
+      /19 PTS · 102 Team PTS · 24\.0 MIN/,
+    ],
+    [["fg_pct", "total_fga"], /9 FGM · 17 FGA/],
+  ] as const) {
+    const stage: GameStage = {
+      ...players,
+      by: ["player"],
+      measures: [...measures],
+    };
+    const { container } = render(
+      <SourceRecord
+        record={{ stage: stage.name, game }}
+        game={game}
+        stage={stage}
+      />,
+    );
+    expect(container.querySelector("div:nth-of-type(2)")).toHaveTextContent(
+      match,
+    );
+  }
 });

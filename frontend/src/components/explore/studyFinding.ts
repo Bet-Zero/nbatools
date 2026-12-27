@@ -1,3 +1,4 @@
+import { rankedRate } from "./studyRates";
 import { meetings } from "./studyMeetings";
 import type { Identity, Stage, StudyResult, StudyRow } from "../../api/study";
 import type { StudyStory } from "./studyStory";
@@ -33,6 +34,10 @@ export function studyFinding(
     r.withheld?.length
   )
     return;
+  if (s.kind === "games" && s.rank) {
+    const rate = rankedRate(r, s, leaders, unsafe, selected);
+    if (rate) return rate;
+  }
   if (
     unsafe ||
     r.stages.some(
