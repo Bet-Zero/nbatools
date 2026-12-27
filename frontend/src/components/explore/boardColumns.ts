@@ -14,7 +14,11 @@ import {
   matchupStat,
 } from "../../lib/search";
 import { format } from "../../lib/studyDisplay";
-import { basketballNumber, valueText } from "../../lib/resultDisplay";
+import {
+  basketballNumber,
+  individualEvent,
+  valueText,
+} from "../../lib/resultDisplay";
 import {
   display,
   labels,
@@ -208,28 +212,36 @@ function measures(result: GameResult): Column[] {
       keys.unshift(...keys.splice(keys.indexOf(plan.rank_by), 1));
     return keys.map(statColumn);
   }
+  const event =
+    result.rows.length === 1 && individualEvent(result, result.rows[0]);
   const rate =
-    ["average", "rate"].includes(q.calculation) && percentages.has(q.metric);
+    !!(event && event.rate) ||
+    (["average", "rate"].includes(q.calculation) && percentages.has(q.metric));
   return [
     {
       key: "primary",
       metric: q.metric,
       title:
-        q.calculation === "record"
-          ? "W–L"
-          : ratings.has(q.metric) && ["rate", "average"].includes(q.calculation)
-            ? metricLabel(q.metric)
-            : q.calculation === "average"
-              ? labels[q.metric] || result.unit
-              : q.calculation === "total"
-                ? matchupStat(q.metric)
-                : result.unit,
+        event && event.rate
+          ? event.title
+          : q.calculation === "record"
+            ? "W–L"
+            : ratings.has(q.metric) &&
+                ["rate", "average"].includes(q.calculation)
+              ? metricLabel(q.metric)
+              : q.calculation === "average"
+                ? labels[q.metric] || result.unit
+                : q.calculation === "total"
+                  ? matchupStat(q.metric)
+                  : result.unit,
       fraction: q.calculation === "record" || (rate && !advanced.has(q.metric)),
       percent: rate,
       description:
-        q.calculation === "record"
-          ? "Wins and losses in the selected games"
-          : definition(q.metric, q.calculation),
+        event && event.rate
+          ? "Share of games with a " + event.name
+          : q.calculation === "record"
+            ? "Wins and losses in the selected games"
+            : definition(q.metric, q.calculation),
       get: (r) => (typeof r.value === "number" ? r.value : null),
       show: (r) => valueText(result, r),
     },

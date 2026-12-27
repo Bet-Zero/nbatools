@@ -80,7 +80,12 @@ export default function Chart({
   const outcomeOnly =
     requested.length > 0 &&
     requested.every(
-      (c) => c.metric === "win_pct" || c.key === "games" || c.title === "W–L",
+      (c) =>
+        c.metric === "win_pct" ||
+        c.metric === "double_double" ||
+        c.metric === "triple_double" ||
+        c.key === "games" ||
+        c.title === "W–L",
     );
   const [view, set] = useState(
       single && keys.length && !outcomeOnly ? "Trend" : "Compare",

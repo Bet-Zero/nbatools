@@ -140,6 +140,12 @@ export function BoardHeadline({
             const label = columns.length === 1 ? "" : c.title + " ";
             return [label + shooting.inputs(r).basis];
           }
+          if (
+            c.key === "win_pct" &&
+            columns.some((x) => x.key === "wins") &&
+            columns.some((x) => x.key === "losses")
+          )
+            return [];
           const parts = r.rate_inputs?.[c.key as keyof typeof r.rate_inputs];
           return parts ? [c.title + " " + formatBasis(...parts)] : [];
         })
@@ -165,16 +171,22 @@ export function BoardHeadline({
           art={rowArt(lead, q)}
           tag={solo.condition}
           readings={columns.map((c) => ({
+            frequency: !!solo.frequency,
             unit:
-              ["games", "count"].includes(q.calculation) &&
+              solo.frequency ??
+              (["games", "count"].includes(q.calculation) &&
               lead.sample.performances === 1 &&
               c.title === "games"
                 ? "game"
-                : c.title,
+                : c.title),
             value: cardValue(lead, c),
             missing: c.get(lead) == null,
           }))}
-          basis={(columns.length === 1 && solo.shots) || bases(lead)}
+          basis={
+            solo.frequency
+              ? undefined
+              : (columns.length === 1 && solo.shots) || bases(lead)
+          }
         />
       ) : (
         <div
@@ -418,6 +430,7 @@ export function BoardHeadline({
               {cardText(
                 [
                   q.calculation === "average" &&
+                    !solo.frequency &&
                     !q.analysis &&
                     lead.sample.total != null &&
                     amount(lead.sample.total) +

@@ -1,5 +1,5 @@
 import { metricLabels, type GameResult } from "../../api/search";
-import { amount, plural } from "../../lib/resultDisplay";
+import { amount, plural, individualEvent } from "../../lib/resultDisplay";
 import { describeLine, attemptField, floorLabels } from "../../lib/statLines";
 import { describeScope } from "../../lib/search";
 import { name, cardValue, type Column } from "./boardColumns";
@@ -112,6 +112,20 @@ export function lineStory(result: GameResult, columns: Column[]) {
     subject +
     (subject.endsWith("s") ? "’ " : "’s ") +
     (teams.length > 1 ? "teams" : "team");
+  const event = individualEvent(result, row);
+  const won =
+    !multi &&
+    c.metric === "win_pct" &&
+    c.fraction &&
+    q.calculation !== "record" &&
+    basis[0] === s.wins &&
+    basis[1] === n &&
+    s.wins != null &&
+    Number.isInteger(s.wins) &&
+    s.wins >= 0 &&
+    s.wins <= n &&
+    c.get(row) === s.wins / n;
+  const frequency = event?.rate ? event.count : won ? s.wins : undefined;
   const recentLine =
     multi &&
     !unknown &&
@@ -151,6 +165,17 @@ export function lineStory(result: GameResult, columns: Column[]) {
     const none = basis[1] === 0;
     lead =
       subject + (none ? " had no attempts" : " has no verified " + c.title);
+    end = within;
+  } else if (frequency != null) {
+    if (event) facet = [start(event.name), facet].filter(Boolean).join(" · ");
+    lead = event
+      ? subject + " recorded a " + event.name + " in "
+      : (team ? subject : playerTeam) + " won ";
+    value = amount(frequency) + " of " + games;
+    end = time;
+  } else if (event) {
+    lead = subject + " recorded ";
+    value = plural(event.count, event.name);
     end = within;
   } else if (counting) {
     const stat = q.steps.find((step) => "stat" in step);
@@ -265,7 +290,9 @@ export function lineStory(result: GameResult, columns: Column[]) {
     scope?.contextGames ?? games.replace(/^(his|their) last /, "Last "),
   );
   const context = [
-    selection !== facet && selection,
+    frequency != null
+      ? amount(frequency) + " of " + selection.replace(/^Last /, "the last ")
+      : selection !== facet && selection,
     gameList && record && record + " record",
     scope && span,
     !scope?.career && recorded.trim(),
@@ -280,6 +307,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     value,
     end,
     condition: facet,
+    frequency: frequency == null ? undefined : won ? "win rate" : "of games",
     shots,
     record,
     years,

@@ -29,6 +29,12 @@ function gameMeasure(result: GameOrigin) {
 }
 
 function featured(game: Game, metric?: string) {
+  if (metric === "double_double" || metric === "triple_double")
+    return (
+      <>
+        {gameLabel(metric)} · {gameCell(game, metric)}
+      </>
+    );
   return metric && gameValue(game, metric) != null ? (
     <>
       {gameCell(game, metric)} {gameLabel(metric)}

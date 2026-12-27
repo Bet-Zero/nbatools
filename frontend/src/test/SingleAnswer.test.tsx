@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../App";
+import { report } from "../lib/resultExport";
 import { shareUrl } from "../lib/answerLink";
 import { newRequest } from "../lib/search";
 import type { Game, GameResult, SearchPage } from "../api/search";
@@ -952,4 +953,113 @@ it("does not substitute another player's value, team totals or zero when a parti
   expect(
     ui.container.querySelector(".singleLog tr[data-game] td:nth-child(5)"),
   ).toHaveTextContent("7");
+});
+
+function events(average: boolean, successes: number) {
+  const r = answer("average");
+  r.request.metric = "triple_double";
+  r.request.calculation = average ? "average" : "total";
+  r.unit = average ? "TRIPLE DOUBLE/G" : "TRIPLE DOUBLE";
+  const s = {
+    ...r.rows[0].sample,
+    total: successes,
+    average: successes / games.length,
+    totals: { ...sample.totals, triple_double: successes },
+  };
+  r.matched = r.qualified = r.rows[0].sample = s;
+  r.rows[0].value = average ? s.average : s.total;
+  return {
+    r,
+    records: games.map((g, i) => ({
+      ...g,
+      stats: { ...g.stats, triple_double: i < successes ? 1 : 0 },
+    })),
+  };
+}
+it.each([0, 2, 6])(
+  "presents the average of a verified yes/no stat as a frequency with its exact denominator (%s)",
+  async (count) => {
+    const { r, records } = events(true, count);
+    const { ui, sent } = open(r, undefined, records);
+    await screen.findByText("5 of 6 games");
+    const answer = ui.container.querySelector(".answerCard");
+    expect(answer).toHaveTextContent(/Triple-double/i);
+    const json = JSON.parse(report(r, "json"));
+    expect(json.display_unit).toBe("Triple-double rate");
+    expect(json.result.unit).toBe("TRIPLE DOUBLE/G");
+    expect(json.result.rows[0].value).toBe(count / games.length);
+    expect(report(r, "csv")).toContain("Triple-double rate");
+    expect(answer).toHaveTextContent(
+      count === 0 ? "0.0%" : count === 6 ? "100.0%" : "33.3%",
+    );
+    expect(answer).toHaveTextContent(
+      "Sam Wing recorded a triple-double in " + count + " of his last 6 games",
+    );
+    const table = ui.container.querySelector(".singleLog")!;
+    expect(table).toHaveTextContent("TD");
+    expect(table).not.toHaveTextContent("TRIPLE_DOUBLE");
+    expect(
+      [...table.querySelectorAll("tr[data-game] td:nth-child(4)")].map(
+        (n) => n.textContent,
+      ),
+    ).toEqual(
+      records.slice(0, 5).map((r) => (r.stats.triple_double ? "Yes" : "No")),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show chart" }));
+    expect(screen.getByLabelText("Chart measure")).toHaveDisplayValue(
+      /Triple-double rate/,
+    );
+    expect(sent).toHaveLength(2);
+  },
+);
+it("keeps a requested event total whole", async () => {
+  const { r, records } = events(false, 2);
+  const { ui } = open(r, undefined, records);
+  await screen.findByText("5 of 6 games");
+  expect(ui.container.querySelector(".singleHero")).toHaveTextContent(
+    /2\s*Triple-doubles/,
+  );
+  expect(ui.container.querySelector(".matchSummary")).toHaveTextContent(
+    "Sam Wing recorded 2 triple-doubles in his last 6 games",
+  );
+});
+it("explains a team's pooled win rate using the actual wins, not a repeated percentage", async () => {
+  const r = answer("rate");
+  r.request.subject = "team";
+  r.request.group_by = "team";
+  r.request.team_ids = [1];
+  delete r.request.player_ids;
+  r.request.metric = "win_pct";
+  r.request.steps = [];
+  Object.assign(r.rows[0], {
+    player_id: null,
+    player_name: null,
+    team_id: 1,
+    team_name: "North Stars",
+    value: 2 / 6,
+  });
+  r.unit = "Win %";
+  r.rows[0].sample = {
+    ...r.rows[0].sample,
+    numerator: 2,
+    denominator: 6,
+    average: 2 / 6,
+    wins: 2,
+    losses: 4,
+  };
+  const { ui } = open(
+    r,
+    undefined,
+    games.map((g, i) => ({
+      ...g,
+      player_id: null,
+      player_name: null,
+      wl: i < 2 ? "W" : "L",
+    })),
+  );
+  await screen.findByText("5 of 6 games");
+  const card = ui.container.querySelector(".answerCard");
+  expect(card).toHaveTextContent(/33.3%\s*win rate/i);
+  expect(card).toHaveTextContent("The North Stars won 2 of 6 games");
+  expect(card).not.toHaveTextContent(/posted|2\/6/);
 });

@@ -311,6 +311,8 @@ export const gameLabel = (k: string) =>
   )[k] || k.toUpperCase();
 export function gameCell(g: Game, k: string) {
   const v = gameValue(g, k);
+  if (k === "double_double" || k === "triple_double")
+    return v === 1 ? "Yes" : v === 0 ? "No" : "—";
   if (k === "minutes" && typeof g.stats?.appearance_seconds === "number")
     return basketballNumber(g.stats.appearance_seconds / 60);
   return typeof v === "number" && k === "minutes"

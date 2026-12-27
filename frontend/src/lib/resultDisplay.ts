@@ -8,6 +8,10 @@ import {
 import { advanced, independent, percentages, ratings } from "./search";
 
 export function displayUnit(result: GameResult) {
+  if (result.rows?.length === 1) {
+    const event = individualEvent(result, result.rows[0]);
+    if (event?.rate) return event.title;
+  }
   if (
     result.request.metric === "usg_pct" &&
     !independent.has(result.request.calculation)
@@ -96,6 +100,54 @@ export function gameStat(
   return percentages.has(metric) ? percentage(metric, value) : amount(value);
 }
 
+// For a single player a double- or triple-double is a yes/no observation
+// per appearance. Its average is the fraction of games with that event.
+export function individualEvent(result: GameResult, row: ResultRow) {
+  const q = result.request;
+  if (q.metric !== "double_double" && q.metric !== "triple_double") return;
+  const n = row.sample.performances,
+    count = row.sample.total;
+  const value = Array.isArray(row.value) ? row.answer_value : row.value;
+  const rate = q.calculation === "average";
+  if (
+    result.group_count !== 1 ||
+    result.context_only ||
+    n !== row.sample.games ||
+    (!rate && q.calculation !== "total") ||
+    q.analysis ||
+    q.rank ||
+    q.sequence ||
+    q.period ||
+    q.split_by_player ||
+    q.matchup ||
+    q.group_by !== "player" ||
+    q.player_ids?.length !== 1 ||
+    row.player_id !== q.player_ids[0] ||
+    (q.basis && q.basis !== "game") ||
+    result.complete === false ||
+    result.membership_complete === false ||
+    result.display_complete === false ||
+    row.evidence?.sample_complete === false ||
+    row.evidence?.membership_complete === false ||
+    row.evidence?.uncertain_measures.length ||
+    !Number.isInteger(n) ||
+    n < 1 ||
+    count == null ||
+    !Number.isInteger(count) ||
+    count < 0 ||
+    count > n ||
+    value !== (rate ? count / n : count)
+  )
+    return;
+  const name = q.metric === "double_double" ? "double-double" : "triple-double";
+  return {
+    rate,
+    count,
+    name,
+    title: name.charAt(0).toUpperCase() + name.slice(1) + " rate",
+  };
+}
+
 export function valueText(result: GameResult, row: ResultRow) {
   const { calculation, metric } = result.request;
   if (calculation === "games") return amount(row.sample.performances);
@@ -142,6 +194,7 @@ export function valueText(result: GameResult, row: ResultRow) {
     Number.isInteger(value * 10)
   )
     return value.toFixed(1);
+  if (individualEvent(result, row)?.rate) return basketballNumber(value, true);
   if (percentages.has(metric) && !independent.has(calculation))
     return percentage(metric, value);
   if (calculation === "average" && !ratings.has(metric))
