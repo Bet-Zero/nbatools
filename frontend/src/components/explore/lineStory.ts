@@ -84,12 +84,23 @@ export function lineStory(result: GameResult, columns: Column[]) {
   const period = scope?.when ?? "";
   const time = period ? " " + period + "." : ".";
   const within = " in " + games + time;
-  const facet = scope?.career
+  let facet = scope?.career
     ? ["Career", scope.tag].filter(Boolean).join(" · ")
     : scope?.tag;
   const years = dateSpan(s.start_date, s.end_date);
   const teams = row.team_abbrs ?? [];
   const recorded = teams.length > 1 ? " for " + list.format(teams) : "";
+  if (
+    !team &&
+    multi &&
+    !gameList &&
+    !scope?.career &&
+    teams.length === 1 &&
+    !q.team_ids?.length &&
+    !scope?.matchup &&
+    !scope?.limit
+  )
+    facet = [teams[0], facet].filter(Boolean).join(" · ");
   const playerTeam =
     subject +
     (subject.endsWith("s") ? "’ " : "’s ") +
@@ -156,7 +167,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
         n,
         q.season_type === "Playoffs" ? "playoff game" : "regular-season game",
       );
-      end = recorded + ".";
+      end = (scope.career ? "" : recorded) + ".";
       if (!scope.career)
         end +=
           " The search covers " +
@@ -165,19 +176,16 @@ export function lineStory(result: GameResult, columns: Column[]) {
           q.end_season.replace("-", "–") +
           ".";
     } else {
+      const averages = columns.every((c) => c.key.startsWith("avg_"));
       lead =
         subject +
-        (scope?.limit && !scope.filtered
-          ? " posted this line over "
-          : " played in ");
+        (averages
+          ? " posted these averages across "
+          : " put up these numbers in ");
       value = games;
       end =
-        (!team &&
-        teams.length &&
-        !q.team_ids?.length &&
-        !scope?.matchup &&
-        !scope?.limit
-          ? " for " + list.format(teams)
+        (!team && !scope?.career && !q.team_ids?.length && !scope?.matchup
+          ? recorded
           : "") + time;
     }
   } else if (made) {
@@ -189,7 +197,11 @@ export function lineStory(result: GameResult, columns: Column[]) {
     (q.calculation === "average" || c.key.startsWith("avg_"))
   ) {
     lead = subject + " averaged ";
-    value = number + " " + c.title;
+    const stat = metricLabels[c.metric as keyof typeof metricLabels];
+    value =
+      number +
+      " " +
+      (stat && !stat.includes("%") ? stat.toLowerCase() : c.title);
     end = within;
   } else if (q.calculation === "total") {
     lead = subject + " totaled ";
@@ -201,7 +213,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     end = within;
   }
   const span = scope?.career
-    ? ["Career", q.season_type, recorded.trim()].filter(Boolean).join(" · ")
+    ? ["Career", q.season_type].join(" · ")
     : q.end_season
       ? q.season.replace("-", "–") +
         " through " +
@@ -210,7 +222,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
         q.season_type
       : competition(q);
   const context = [
-    start(games.replace(/^(his|their) last /, "Last ")),
+    start(scope?.contextGames ?? games.replace(/^(his|their) last /, "Last ")),
     scope && span,
     !scope?.career && recorded.trim(),
     gameList && record,
@@ -221,28 +233,29 @@ export function lineStory(result: GameResult, columns: Column[]) {
     ? describeScope(q, result.identities, true, false)
     : "";
   return {
-    lead: keepUnits(lead),
-    value: keepUnits(value),
-    end: keepUnits(end),
-    condition: facet && keepUnits(facet),
+    lead,
+    value,
+    end,
+    condition: facet,
     shots,
     record,
     years,
     extra: scope ? extra : "",
     fallback,
-    context: context && keepUnits(context),
+    context,
     career: scope?.career,
+    clubs:
+      scope?.career && recorded
+        ? "For " + (teams.length === 2 ? list.format(teams) : teams.join(", "))
+        : "",
   };
 }
 
-// Prevent a line break between an amount and its basketball unit. At extreme
-// zoom overflow-wrap still lets words break instead of clipping the answer.
-export function keepUnits(text: string) {
-  return text
-    .replace(
-      /(\d\+?) (?=(?:home |road |regular-season |playoff |total |free throw |three-point |field goal |bench )?(?:appearances?|games?|wins?|loss(?:es)?|assists?|points?|minutes?|rebounds?|steals?|blocks?|turnovers?|attempts?|threes?|[A-Z]{2,5})\b)/g,
-      "$1\u00a0",
-    )
-    .replace(/(at least|at most|more than|less than) (?=\d)/g, "$1\u00a0")
-    .replace(/([≥≤<>]) (?=\d)/g, "$1\u00a0");
+// Keep franchise transitions visible when they can affect this sample.
+// The full coverage notes remain in What counted for every result.
+export function outsideFranchiseEra(note: string, start?: string | null) {
+  const last = /^The .+ franchise played in .+ through (\d{4})[–-]\d\d\.$/.exec(
+    note,
+  );
+  return !!(last && start && Number(start.slice(0, 4)) > Number(last[1]) + 1);
 }

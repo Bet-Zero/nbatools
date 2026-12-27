@@ -1,4 +1,5 @@
-import { keepUnits, shot } from "./lineStory";
+import { cardText } from "./cardText";
+import { shot } from "./lineStory";
 import { clubName, dateSpan } from "./gameScope";
 import { artSeason } from "../../lib/artwork";
 import type { Metric, ResultRow } from "../../api/search";
@@ -125,7 +126,7 @@ function Explanation({ plan, column }: { plan: SplitPlan; column: Column }) {
     if (both) counts[1] = b.row.sample.performances + " without him";
     return (
       <p>
-        {who} played in {keepUnits(new Intl.ListFormat("en").format(counts))}.
+        {who} played in {cardText(new Intl.ListFormat("en").format(counts))}.
       </p>
     );
   }
@@ -262,14 +263,14 @@ function Sentence({ plan }: { plan: SplitPlan }) {
       {subject(plan)}{" "}
       {describe ? (
         <>
-          {verb} <b>{keepUnits(c.show(row) + unit)}</b>
+          {verb} <b>{cardText(c.show(row) + unit)}</b>
           {shotType && " " + shotType} in
         </>
       ) : (
         "played in"
       )}{" "}
-      {keepUnits(sampleCount(row.sample.performances, outcome))} {selected}{" "}
-      {name} during the {plan.competition}.
+      {cardText(sampleCount(row.sample.performances, outcome))} {selected}{" "}
+      {name} during the {cardText(plan.competition)}.
     </p>
   );
 }

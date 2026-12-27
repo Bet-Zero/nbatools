@@ -256,7 +256,7 @@ it("shows the complete single-line Classic answer, including the sample and seas
   result.request.season = "2000-01";
   result.rows[0].sample.performances = 71;
   expect(headline(result).container).toHaveTextContent(
-    "Allen Iverson averaged 31.1 PPG in 71 games during the 2000–01 regular season.",
+    "Allen Iverson averaged 31.1 points in 71 games during the 2000–01 regular season.",
   );
 });
 
@@ -761,3 +761,43 @@ it("states the tie and attempts before the table without presenting an arbitrary
   expect(container).toHaveTextContent("No minimum attempts for FT%");
   expect(container).not.toHaveTextContent(/West led|Near led/);
 });
+
+it.each(["Classic", "Context", "Comparison", "Minimal"])(
+  "puts a win filter on the correct side of the window in %s and its graphic",
+  (style) => {
+    const r = scoring([23 / 5]);
+    const q = r.request;
+    q.season = "2025-26";
+    q.metric = "ast";
+    q.steps = [{ last: 9 }, { wl: "W" }];
+    r.rows[0].sample.performances = 5;
+    const view = () => (
+      <BoardHeadline
+        result={r}
+        columns={requestedColumns(r)}
+        style={style}
+        total={1}
+        heading="Player"
+      />
+    );
+    const { container, rerender } = render(view());
+    for (const el of [container, copyCard(container)]) {
+      expect(el.querySelector(".hero")).toHaveTextContent(
+        /5 wins in last 9 games/i,
+      );
+      expect(el).toHaveTextContent(/4.6\s*APG/);
+      expect(el).not.toHaveTextContent(/last 9 wins/);
+      if (style === "Classic")
+        expect(el).toHaveTextContent(/averaged 4.6 assists/);
+    }
+    q.steps.reverse();
+    r.rows[0].sample.performances = 9;
+    r.rows[0].value = 46 / 9;
+    rerender(view());
+    for (const el of [container, copyCard(container)]) {
+      expect(el.querySelector(".hero")).toHaveTextContent(/last 9 wins/i);
+      expect(el).toHaveTextContent(/5.1\s*APG/);
+      expect(el).not.toHaveTextContent(/in last 9 games/i);
+    }
+  },
+);

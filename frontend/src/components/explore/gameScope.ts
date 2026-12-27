@@ -248,7 +248,7 @@ export function gameScope(r: GameResult) {
     : "";
   const against = opponent && !team ? "against " + clubName(opponent) : "";
   const matchup = [clubs, against].filter(Boolean).join(" ");
-  const tag = opponent
+  let tag = opponent
     ? team
       ? "Against " + opponent
       : "vs " +
@@ -259,6 +259,7 @@ export function gameScope(r: GameResult) {
       ? "Last " + sampleCount(limit, before.noun)
       : before.tag;
   const filtered = window >= 0 && window < q.steps.length - 1;
+  let contextGames;
   let games = [sampleCount(count, before.noun), matchup, before.suffix]
     .filter(Boolean)
     .join(" ");
@@ -269,7 +270,27 @@ export function gameScope(r: GameResult) {
         ? "the most recent " + before.noun + " (up to " + limit + ")"
         : possessive + " last " + sampleCount(limit, before.noun);
     const from = [windowName, matchup, before.suffix].filter(Boolean).join(" ");
-    if (filtered)
+    // The post-window count is exact. The request specifies the lookback
+    // cap, but the response need not give the size before filtering.
+    if (
+      !q.period &&
+      filtered &&
+      after.noun !== "games" &&
+      !before.suffix &&
+      !matchup
+    ) {
+      tag =
+        sampleCount(count, after.noun) +
+        " in last " +
+        sampleCount(limit, before.noun);
+      contextGames = after.suffix;
+      games = [
+        (count === 1 ? "that " : "those ") + sampleCount(count, after.noun),
+        after.suffix,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    } else if (filtered)
       games = [sampleCount(count, after.noun), after.suffix, "among " + from]
         .filter(Boolean)
         .join(" ");
@@ -293,6 +314,7 @@ export function gameScope(r: GameResult) {
   return {
     who,
     games,
+    contextGames,
     tag,
     when,
     career,

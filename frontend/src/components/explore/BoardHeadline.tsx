@@ -15,7 +15,8 @@ import { Settings } from "../../hooks/preferences";
 import { name, cardValue, type Column } from "./boardColumns";
 import { BoardDifference } from "./BoardDifference";
 import { dateSpan } from "./gameScope";
-import { keepUnits, lineStory, routineNote } from "./lineStory";
+import { cardText } from "./cardText";
+import { outsideFranchiseEra, lineStory, routineNote } from "./lineStory";
 import { boardLeader, rankAnswer, rankedSample } from "./rankAnswer";
 import Art, { HeroArt } from "./Art";
 import "./boardHeadline.css";
@@ -371,17 +372,17 @@ export function BoardHeadline({
           columns={classic ? [primary] : columns}
         />
       )}
-      {leader && classic && <p className="matchSummary">{keepUnits(leader)}</p>}
+      {leader && classic && <p className="matchSummary">{cardText(leader)}</p>}
       {shortRank && (
-        <p className="matchSummary">{keepUnits(shortRank.summary)}</p>
+        <p className="matchSummary">{cardText(shortRank.summary)}</p>
       )}
       {solo ? (
         <>
           {tell && (
             <p className="matchSummary">
-              {tell.lead}
-              <b>{tell.value}</b>
-              {tell.end}
+              {cardText(tell.lead)}
+              <b>{cardText(tell.value)}</b>
+              {cardText(tell.end)}
             </p>
           )}
           {!tell && solo.context && (
@@ -389,7 +390,7 @@ export function BoardHeadline({
               {solo.context.split(" · ").map((part, i) => (
                 <span className="scopePart" key={i}>
                   {i ? " · " : ""}
-                  {part}
+                  {cardText(part)}
                 </span>
               ))}
             </p>
@@ -425,7 +426,7 @@ export function BoardHeadline({
             ranked || multiple || style === "Minimal" ? "note matchScope" : ""
           }
         >
-          {keepUnits(
+          {cardText(
             (shortRank?.scope ?? sample?.scope ?? support).replace(
               /\b(\d{4})-(\d{2})(?!-\d{2})\b/g,
               "$1–$2",
@@ -460,6 +461,7 @@ export function BoardHeadline({
                 (requested.some((c) => c.metric === "tov") ||
                   q.steps.some((s) => "stat" in s && s.stat === "tov")))) &&
             n !== sampleNote &&
+            !(solo?.career && outsideFranchiseEra(n, lead.sample.start_date)) &&
             !(
               shooting?.absence &&
               n ===
@@ -469,10 +471,12 @@ export function BoardHeadline({
         .map((n) => (
           <p className="note" key={n}>
             {solo?.career && n.startsWith("Career and all-time coverage begins")
-              ? "Database coverage starts in " +
-                q.season.replace("-", "–") +
-                "."
-              : n}
+              ? cardText(
+                  [solo.clubs, "NBA data since " + q.season.replace("-", "–")]
+                    .filter(Boolean)
+                    .join(" · "),
+                )
+              : cardText(n)}
           </p>
         ))}
     </>

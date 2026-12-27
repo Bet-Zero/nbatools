@@ -2,7 +2,7 @@ import type { Subject } from "../../lib/artwork";
 import type { StudyStory } from "./studyStory";
 import { metricLabels, type Metric } from "../../api/search";
 import { clubName, sampleParts } from "./gameScope";
-import { keepUnits } from "./lineStory";
+import { cardText } from "./cardText";
 import { sampleCount } from "./split";
 import { featured } from "./presentation";
 import SingleHero from "./SingleHero";
@@ -90,7 +90,7 @@ export default function StudyLine({
   const stat =
     basis && scaled
       ? basis.toLowerCase() + " per " + scaled + " minutes"
-      : total && metricLabels[metric]
+      : (total || average) && metricLabels[metric]
         ? metricLabels[metric].toLowerCase()
         : units;
   const windowLine =
@@ -133,17 +133,15 @@ export default function StudyLine({
         <p className="matchSummary">
           {subject}
           {verb}
-          <b>{keepUnits(figure)}</b>
-          {keepUnits(inSample + (multi ? "" : scope) + end)}
+          <b>{cardText(figure)}</b>
+          {cardText(inSample + (multi ? "" : scope) + end)}
         </p>
       ) : (
         <p className="matchScope">
-          {keepUnits([sampleCount(games, "games"), season].join(" · "))}
+          {cardText([sampleCount(games, "games"), season].join(" · "))}
         </p>
       )}
-      {story.conditions && (
-        <p className="note">{keepUnits(story.conditions)}</p>
-      )}
+      {story.conditions && <p className="note">{cardText(story.conditions)}</p>}
       {story.sentence && (
         <p className="note">
           {sample.pool && style !== "Context"

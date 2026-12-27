@@ -17,7 +17,7 @@ import SingleHero from "../../explore/SingleHero";
 import PeriodHeadline from "../../explore/PeriodHeadline";
 import { periodSample } from "../../explore/singleSample";
 import { findingStory } from "../../explore/findingStory";
-import { keepUnits } from "../../explore/lineStory";
+import { cardText } from "../../explore/cardText";
 import { planGame, featured } from "../../explore/presentation";
 import { requestedColumns } from "../../explore/boardColumns";
 import catalog from "../../../api/statLines.json";
@@ -1370,11 +1370,11 @@ export function GameHeadline({
     finding.games[0];
   const scopeNote = story ? (
     <>
-      <p className="matchSummary">{keepUnits(story.sentence)}</p>
-      {story.scope && <p className="note">{keepUnits(story.scope)}</p>}
+      <p className="matchSummary">{cardText(story.sentence)}</p>
+      {story.scope && <p className="note">{cardText(story.scope)}</p>}
     </>
   ) : (
-    <p>{keepUnits(finding?.scope ?? scope)}</p>
+    <p>{cardText(finding?.scope ?? scope)}</p>
   );
   const header =
     game && game.subject && finding?.kind === "game" ? (

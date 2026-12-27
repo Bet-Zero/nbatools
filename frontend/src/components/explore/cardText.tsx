@@ -1,0 +1,29 @@
+// Prevent a line break between an amount and its basketball unit. At extreme
+// zoom overflow-wrap still lets words break instead of clipping the answer.
+export function keepUnits(text: string) {
+  return text
+    .replace(
+      /(\d\+?) (?=(?:home |road |regular-season |playoff |total |free throw |three-point |field goal |bench )?(?:appearances?|games?|wins?|loss(?:es)?|assists?|points?|minutes?|rebounds?|steals?|blocks?|turnovers?|attempts?|threes?|[A-Z]{2,5})\b)/g,
+      "$1\u00a0",
+    )
+    .replace(/(at least|at most|more than|less than) (?=\d)/g, "$1\u00a0")
+    .replace(/([≥≤<>]) (?=\d)/g, "$1\u00a0");
+}
+
+// A season or record has an internal dash where browsers can wrap.
+// Preserve the actual characters for assistive technology, copy and Share.
+export function cardText(value: string) {
+  const label = keepUnits(value);
+  const parts = label.split(/(\b\d{1,4}–\d{1,4}\b)/);
+  return parts.length === 1
+    ? label
+    : parts.map((part, i) =>
+        i % 2 === 1 ? (
+          <span key={i} style={{ display: "inline-block", maxWidth: "100%" }}>
+            {part}
+          </span>
+        ) : (
+          part
+        ),
+      );
+}

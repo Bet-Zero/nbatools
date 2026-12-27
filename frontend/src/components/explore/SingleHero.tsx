@@ -1,6 +1,6 @@
 import type { Subject } from "../../lib/artwork";
 import Art, { HeroArt } from "./Art";
-import { keepUnits } from "./lineStory";
+import { cardText } from "./cardText";
 import "./boardHeadline.css";
 
 type Reading = { value: string; unit: string; missing?: boolean };
@@ -36,7 +36,7 @@ export default function SingleHero({
             {who}
           </h2>
         </div>
-        {tag && <h4>{keepUnits(tag)}</h4>}
+        {tag && <h4>{cardText(tag)}</h4>}
         {readings.length === 1 ? (
           <div className="heroValue">
             <strong className={first.missing ? "wordValue" : undefined}>
@@ -53,7 +53,7 @@ export default function SingleHero({
             ))}
           </div>
         )}
-        {basis && <small className="shotBasis">{keepUnits(basis)}</small>}
+        {basis && <small className="shotBasis">{cardText(basis)}</small>}
       </div>
     </div>
   );

@@ -26,7 +26,8 @@ import Columns from "./Columns";
 import AnswerQuestion from "./AnswerQuestion";
 import Share from "./Share";
 import useGameLogs from "./useGameLogs";
-import { keepUnits, routineNote } from "./lineStory";
+import { cardText } from "./cardText";
+import { routineNote } from "./lineStory";
 import { planSplit } from "./presentation";
 import { SplitBasis } from "./SplitMeasures";
 import FormatMenu from "./FormatMenu";
@@ -129,7 +130,7 @@ export default function Inline({
                 {rows[0].label.startsWith("With ") ? "without" : "with"} {name}.
               </p>
             )}
-          {constraints && <p className="note">{keepUnits(constraints)}</p>}
+          {constraints && <p className="note">{cardText(constraints)}</p>}
           {plan.notes.map((note) => (
             <p className="note" key={note}>
               {note}
@@ -144,7 +145,7 @@ export default function Inline({
           <footer>
             <small>
               {(card !== "Classic" || plan.purpose !== "single") && (
-                <span className="cardScope">{plan.competition}</span>
+                <span className="cardScope">{cardText(plan.competition)}</span>
               )}
               {q.start_date || q.end_date ? "Data through" : "Through"}{" "}
               {shortDate(result.cutoff)}

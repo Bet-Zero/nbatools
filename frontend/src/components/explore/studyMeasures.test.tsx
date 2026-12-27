@@ -207,7 +207,7 @@ it.each(["Classic", "Comparison", "Context", "Minimal"])(
       );
       if (style === "Classic")
         expect(card).toHaveTextContent(
-          "Rae Hill averaged 27.7 PPG in his first 10 games of the 2025–26 regular season.",
+          "Rae Hill averaged 27.7 points in his first 10 games of the 2025–26 regular season.",
         );
       expect(card).not.toHaveTextContent(/positions|stretches|1 player/i);
     }

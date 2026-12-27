@@ -15,7 +15,7 @@ import { Sheet } from "./Controls";
 import usePresentation from "../../hooks/usePresentation";
 import useGroupTable from "./useGroupTable";
 import { Settings } from "../../hooks/preferences";
-import { keepUnits } from "./lineStory";
+import { cardText } from "./cardText";
 import {
   planGame,
   planStudy,
@@ -323,7 +323,7 @@ export default function Research({
               <>
                 <SplitHeadline plan={split.plan} card={card} />
                 <p className="note">
-                  {keepUnits(split.scope.replace(/^(\d{4})-(\d{2})/, "$1–$2"))}
+                  {cardText(split.scope.replace(/^(\d{4})-(\d{2})/, "$1–$2"))}
                 </p>
                 {split.plan.notes.map((n) => (
                   <p className="note" key={n}>
@@ -355,9 +355,9 @@ export default function Research({
                   />
                 )}
                 <section className="emptyReply" data-card-content>
-                  {!empty.who && <h2>{keepUnits(empty.title)}</h2>}
+                  {!empty.who && <h2>{cardText(empty.title)}</h2>}
                   <p>
-                    {keepUnits(
+                    {cardText(
                       card === "Classic"
                         ? (context && context.sentence) || empty.sentence
                         : [empty.context, empty.scope].join(" · "),

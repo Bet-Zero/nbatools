@@ -8,7 +8,8 @@ import {
 } from "../../lib/resultDisplay";
 import { rowArt } from "./artwork";
 import { clubName, gameScope } from "./gameScope";
-import { keepUnits, shot } from "./lineStory";
+import { cardText } from "./cardText";
+import { shot } from "./lineStory";
 import { name } from "./boardColumns";
 import { sampleCount } from "./split";
 import SingleHero from "./SingleHero";
@@ -153,9 +154,9 @@ export default function PeriodHeadline({
         basis={support}
       />
       {style === "Classic" && (
-        <p className="matchSummary">{keepUnits(sentence)}</p>
+        <p className="matchSummary">{cardText(sentence)}</p>
       )}
-      {detail && <p className="note">{keepUnits(detail)}</p>}
+      {detail && <p className="note">{cardText(detail)}</p>}
     </>
   );
 }
