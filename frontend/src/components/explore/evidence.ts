@@ -18,6 +18,7 @@ import { attendanceFor } from "../../lib/missedGames";
 import { studyEvidenceTitle } from "./studyStory";
 import { shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
+import { studyPrecision } from "./studyPair";
 import { featured, studyColumns, studyLabel, studyHeader } from "./studyCard";
 import { timing } from "./studyContext";
 import type { GameResult, ResultRow, Game } from "../../api/search";
@@ -121,6 +122,7 @@ function studyGrid(
   const sorted = studyColumns(data, milestone);
   const shooting = shootingRank(data);
   const primary = featured(data)[0];
+  const precision = studyPrecision(data);
   const alternatives = data.rows.some((r) => r.evidence.outcomes?.length);
   const stage = data.request.stages.find((x) => x.name === data.view);
   const ranked = !!stage?.rank && !milestone;
@@ -204,6 +206,8 @@ function studyGrid(
           : playerRating
             ? "Season · Player"
             : milestone ||
+                data.stages.find((s) => s.name === data.view)?.keys?.join() ===
+                  "player" ||
                 (stage?.kind === "games" && stage.by?.join() === "player")
               ? "Player"
               : "Group",
@@ -234,7 +238,9 @@ function studyGrid(
         const show = (v: number | string | null) =>
           c.unit === "date" && typeof v === "string"
             ? shortDate(v)
-            : format(v, c.unit, c.precision);
+            : ((typeof v === "number" && precision?.key === k
+                ? precision.labels.get(v)
+                : undefined) ?? format(v, c.unit, c.precision));
         const basis = rateLabels(r, k)
           ?.map((v) => v ?? "?")
           .join("/");

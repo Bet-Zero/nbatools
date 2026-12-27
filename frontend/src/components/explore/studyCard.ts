@@ -1,3 +1,4 @@
+import { comparisonBasis } from "./studyPair";
 import { contributingStages } from "../../lib/studies";
 import { attendanceFor } from "../../lib/missedGames";
 import type { StudyResult, StudyRow } from "../../api/study";
@@ -76,16 +77,21 @@ export function studyMeasures(r: StudyResult) {
     ...formulas.map((m) => m.id),
   ];
   const paired = main && ["difference", "change", "share"].includes(main.op);
-  const preferred = attendance
-    ? [
-        attendance.rate,
-        attendance.missed,
-        attendance.played,
-        attendance.eligible,
-      ]
-    : paired && outputs.length === 1 && operands.length === 2
-      ? [main.id, ...operands, ...outputs]
-      : outputs;
+  const pair = comparisonBasis(r);
+  const preferred = pair
+    ? pair.match.rank
+      ? [pair.delta, pair.left, pair.right]
+      : [pair.left, pair.right, pair.delta]
+    : attendance
+      ? [
+          attendance.rate,
+          attendance.missed,
+          attendance.played,
+          attendance.eligible,
+        ]
+      : paired && outputs.length === 1 && operands.length === 2
+        ? [main.id, ...operands, ...outputs]
+        : outputs;
   const ordered = [
     ...new Set([...preferred, ...support, ...Object.keys(r.columns)]),
   ].filter(
@@ -134,8 +140,15 @@ export function studyValue(r: StudyResult, row: StudyRow, k: string) {
 // In a verified first crossing the appearance clock is exactly GP.
 // Keep the raw clock and rank in the structured result.
 export function studyColumns(r: StudyResult, milestone?: string) {
+  const pair = comparisonBasis(r);
+  const comparison = pair && [pair.left, pair.right];
   return [
     ...new Set([
+      ...(pair && comparison
+        ? pair.match.rank
+          ? [pair.delta, ...comparison, pair.ga, pair.gb]
+          : [pair.ga, ...comparison, pair.delta, pair.gb]
+        : []),
       "games",
       ...featured(r),
       ...Object.keys(r.columns).filter((k) => k !== "slots"),
@@ -168,6 +181,8 @@ export function studyHeader(r: StudyResult, k: string, compact = true) {
   const label = compact ? studyLabel(r, k) : columnLabel(r, k);
   const unit = r.columns[k].unit;
   if (!compact) return { label, unit };
+  const caption = comparisonBasis(r)?.captions[k];
+  if (caption) return { label: caption };
   if (attendanceFor(r) || k === "slots") return { label };
   if (k.includes(".") && (unit === "date" || unit === "games"))
     return { label };

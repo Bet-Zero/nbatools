@@ -1,4 +1,5 @@
 import type { Identity, StudyResult } from "../../api/study";
+import { studyFinding } from "./studyFinding";
 import { studyScope } from "../../lib/studies";
 import { studyMeasures, studyLabel, studyPeriod } from "./studyCard";
 import { linkedPeriod, studyEvidenceTitle, studyStory } from "./studyStory";
@@ -694,7 +695,7 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
     stage.kind === "games" &&
     r.columns[rank?.column ?? ""] &&
     linkedPeriod(r, stage);
-  const story = studyStory(r);
+  const story = studyStory(r) ?? studyFinding(r, stage, leaders, unsafe);
   const step =
     story?.tableTitle ??
     (share
@@ -742,26 +743,38 @@ export function planStudy(r: StudyResult, overview?: Identity[]) {
     sample,
     step,
     scope,
-    standalone: story?.milestone
-      ? story.sentence
-      : story?.gameSample?.frequency
+    standalone: story?.sides
+      ? [
+          story.heading,
+          ...story.sides.map(
+            (s) => s.label + " · " + s.count + " · " + s.value + " " + s.unit,
+          ),
+          timeframe,
+          story.sentence,
+          story.conditions,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : story?.milestone
         ? story.sentence
-        : story?.tableTitle
-          ? [
-              story.displayName ??
-                Object.values(story.identity?.labels ?? {}).join(" · "),
-              story.heading,
-              story.unit || story.tableTitle,
-              timeframe,
-              story.sentence,
-              story.conditions,
-              story.coverage,
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : scope
-            ? [step, timeframe, scope].filter(Boolean).join(" · ")
-            : undefined,
+        : story?.gameSample?.frequency
+          ? story.sentence
+          : story?.tableTitle
+            ? [
+                story.displayName ??
+                  Object.values(story.identity?.labels ?? {}).join(" · "),
+                story.heading,
+                story.unit || story.tableTitle,
+                timeframe,
+                story.sentence,
+                story.conditions,
+                story.coverage,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : scope
+              ? [step, timeframe, scope].filter(Boolean).join(" · ")
+              : undefined,
     ranges,
     timeframe,
   };

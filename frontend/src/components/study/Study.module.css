@@ -549,3 +549,33 @@
 .compact .scroll thead .sort {
   overflow-wrap: normal;
 }
+
+/* Keep both operands within reach on a phone. Leave the player and rank
+   frozen while moving through the sample counts and dates. */
+@media (max-width: 550px) {
+  .compact .scroll table[data-comparison] th:first-child {
+    min-width: min(35vw, 9rem);
+    width: min(35vw, 9rem);
+    max-width: min(35vw, 9rem);
+    overflow-wrap: anywhere;
+  }
+  .compact .scroll table[data-comparison] .link {
+    white-space: normal;
+    text-align: left;
+  }
+  .compact .scroll table[data-comparison] :is(th, td):not(:first-child) {
+    padding-inline: 4px;
+    min-width: 2.65rem;
+  }
+}
+.compact .scroll .link:not(:has(.drill))::after {
+  content: "";
+  display: inline-block;
+  width: 0.36em;
+  height: 0.36em;
+  margin-left: 0.45em;
+  vertical-align: 0.12em;
+  border-right: 1px solid var(--accent);
+  border-top: 1px solid var(--accent);
+  transform: rotate(45deg);
+}

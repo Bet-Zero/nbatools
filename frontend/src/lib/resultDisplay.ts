@@ -217,3 +217,37 @@ export function placement(result: GameResult, row: ResultRow) {
     tiesCertain: e?.ties_complete ?? result.complete !== false,
   };
 }
+
+// Only refine labels whose original numbers differ. Ranking and signed
+// differences always use the supplied source values.
+export function distinctLabels(
+  numbers: (number | null | undefined)[],
+  fraction = false,
+) {
+  const groups = new Map<string, Set<number>>();
+  for (const value of numbers) {
+    if (value == null || !Number.isFinite(value)) continue;
+    const label = basketballNumber(value, fraction);
+    const group = groups.get(label) ?? new Set<number>();
+    group.add(value);
+    groups.set(label, group);
+  }
+  const overrides = new Map<number, string>();
+  for (const [label, values] of groups) {
+    if (values.size < 2) continue;
+    for (let digits = 2; digits <= 3; digits++) {
+      const format = new Intl.NumberFormat("en-US", {
+        style: fraction ? "percent" : "decimal",
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      });
+      const labels = [...values].map(format.format);
+      if (new Set(labels).size !== values.size) continue;
+      [...values].forEach((v, i) => {
+        if (labels[i] !== label) overrides.set(v, labels[i]);
+      });
+      break;
+    }
+  }
+  return overrides;
+}

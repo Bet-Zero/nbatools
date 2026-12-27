@@ -31,7 +31,18 @@ import { floorLabels, qualificationNote } from "../../lib/statLines";
 import { labels } from "./split";
 import { studyLabel } from "./studyCard";
 
+export type StudySide = {
+  label: string;
+  count: string;
+  value: string;
+  unit: string;
+  n: number;
+  detail?: string;
+  player?: number;
+  line?: { value: string; unit: string }[];
+};
 export type StudyStory = {
+  sides?: [StudySide, StudySide];
   heading: string;
   gameSample?: {
     stage: GameStage;

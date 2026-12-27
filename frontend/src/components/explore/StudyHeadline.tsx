@@ -20,6 +20,7 @@ import { sideLabel, subjectLabel, timing } from "./studyContext";
 import { type StudyStory } from "./studyStory";
 import { cardText } from "./cardText";
 import { shortDate } from "./gameScope";
+import StudySides from "./StudySides";
 import StudyLine from "./StudyLine";
 import type { Subject } from "../../lib/artwork";
 import { HeroArt } from "./Art";
@@ -90,59 +91,63 @@ function Story({
   }
   return (
     <>
-      <div className="hero researchHero story">
-        {who && (
-          <HeroArt
-            name={who}
-            season={seasons.size === 1 ? [...seasons][0] : undefined}
-            person={typeof player === "number" ? player : null}
-            teamId={typeof teamId === "number" ? teamId : undefined}
-            team={typeof team === "string" ? team : undefined}
-          />
-        )}
-        {heading && !(alternatives && story.possibleGames) && (
-          <h4>{cardText(heading)}</h4>
-        )}
-        {who && <h2>{who}</h2>}
-        {story.line ? (
-          <div className="studyLine">
-            {featured(story.line, false, style === "Minimal").map(
-              ({ value, unit }, i) => (
+      {story.sides ? (
+        <StudySides pair={story.sides} style={style} heading={heading} />
+      ) : (
+        <div className="hero researchHero story">
+          {who && (
+            <HeroArt
+              name={who}
+              season={seasons.size === 1 ? [...seasons][0] : undefined}
+              person={typeof player === "number" ? player : null}
+              teamId={typeof teamId === "number" ? teamId : undefined}
+              team={typeof team === "string" ? team : undefined}
+            />
+          )}
+          {heading && !(alternatives && story.possibleGames) && (
+            <h4>{cardText(heading)}</h4>
+          )}
+          {who && <h2>{who}</h2>}
+          {story.line ? (
+            <div className="studyLine">
+              {featured(story.line, false, style === "Minimal").map(
+                ({ value, unit }, i) => (
+                  <div key={i}>
+                    <strong>{value}</strong> {unit}
+                  </div>
+                ),
+              )}
+            </div>
+          ) : alternatives ? (
+            <div className="histories">
+              <small>
+                {story.possibleGames
+                  ? heading
+                  : "Partial coverage · Possible averages"}
+              </small>
+              {alternatives.map(({ value, end }, i) => (
                 <div key={i}>
-                  <strong>{value}</strong> {unit}
+                  <b>
+                    {value} {unit}
+                  </b>
+                  <small>Through {cardText(shortDate(end))}</small>
                 </div>
-              ),
-            )}
-          </div>
-        ) : alternatives ? (
-          <div className="histories">
-            <small>
-              {story.possibleGames
-                ? heading
-                : "Partial coverage · Possible averages"}
+              ))}
+            </div>
+          ) : (
+            <div className={"heroValue" + (!who ? " count" : "")}>
+              <strong>{value && cardText(value)}</strong> <span>{unit}</span>
+            </div>
+          )}
+          {sample && (
+            <small className="storySample">
+              {sample.split(" · ").map((part, i) => (
+                <span key={i}>{cardText(part)}</span>
+              ))}
             </small>
-            {alternatives.map(({ value, end }, i) => (
-              <div key={i}>
-                <b>
-                  {value} {unit}
-                </b>
-                <small>Through {cardText(shortDate(end))}</small>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className={"heroValue" + (!who ? " count" : "")}>
-            <strong>{value && cardText(value)}</strong> <span>{unit}</span>
-          </div>
-        )}
-        {sample && (
-          <small className="storySample">
-            {sample.split(" · ").map((part, i) => (
-              <span key={i}>{cardText(part)}</span>
-            ))}
-          </small>
-        )}
-      </div>
+          )}
+        </div>
+      )}
       {story.sentence && (
         <p className="storyAnswer">{cardText(story.sentence)}</p>
       )}

@@ -501,3 +501,13 @@
     opacity: 0.15;
   }
 }
+
+.studyPair .cardSubject {
+  --person: var(--ink, var(--accent));
+}
+.studyPair .cardSubject:not(:has(.matchArt)) {
+  padding-top: 1.125rem;
+}
+.studyPair .cardSubject .heroValue {
+  margin-top: auto;
+}

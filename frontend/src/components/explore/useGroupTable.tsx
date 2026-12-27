@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SearchPage } from "../../api/search";
 import type { SearchResult } from "../../api/study";
+import { amount } from "../../lib/resultDisplay";
 import { countData, isComplete } from "../../lib/collection";
 import { shownLog } from "../../lib/search";
 import {
@@ -222,7 +223,7 @@ export default function useGroupTable(
               more();
             }}
           >
-            Load all {total} records
+            Load all {amount(total)} records
           </button>
         )}
       </div>

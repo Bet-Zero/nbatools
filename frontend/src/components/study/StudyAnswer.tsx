@@ -1,3 +1,4 @@
+import { amount } from "../../lib/resultDisplay";
 import { attendanceFor } from "../../lib/missedGames";
 import { focusGame } from "../../lib/gameFocus";
 import {
@@ -9,6 +10,11 @@ import {
 } from "react";
 import { evidenceGames } from "../../lib/studyGames";
 import WideTable from "../explore/WideTable";
+import {
+  comparisonBasis,
+  comparisonEvidence,
+  studyPrecision,
+} from "../explore/studyPair";
 import { featured, studyColumns, studyHeader } from "../explore/studyCard";
 import { shortDate } from "../explore/gameScope";
 import { BoxLink } from "../explore/Games";
@@ -56,17 +62,20 @@ function Value({
   k,
   row,
   summary,
+  labels,
 }: {
   r: StudyResult;
   k: string;
   row: StudyRow;
   summary?: Props["possibleGames"];
+  labels?: Map<number, string>;
 }) {
   const c = r.columns[k];
   const display = (v: string | number | null) =>
     c.unit === "date" && typeof v === "string"
       ? shortDate(v)
-      : format(v, c.unit, c.precision);
+      : ((typeof v === "number" ? labels?.get(v) : undefined) ??
+        format(v, c.unit, c.precision));
   const unsure = row.evidence.uncertain_measures.includes(k);
   const parts = rateLabels(row, k);
   const missing = row.missing.includes(k);
@@ -149,6 +158,7 @@ function Abbreviated({ row, shape }: { row: StudyRow; shape?: Shape }) {
 }
 
 function Evidence({
+  comparison,
   result,
   record,
   sources,
@@ -159,6 +169,7 @@ function Evidence({
   pageOnly,
   returnTo,
 }: {
+  comparison?: ReturnType<typeof comparisonEvidence>;
   result: StudyResult;
   record: Support;
   sources: Map<string, Shape>;
@@ -182,7 +193,10 @@ function Evidence({
           ? shortDate(g.game_date) + " · " + (g.player_name ?? g.team_abbr)
           : readable(record.stage)}
         {g && result.stages.length > 1 && (
-          <small>{readable(record.stage)}</small>
+          <small>
+            {comparison?.label(record.stage, g.player_id) ??
+              readable(record.stage)}
+          </small>
         )}
       </strong>
       {g && (
@@ -281,6 +295,8 @@ export default function StudyAnswer({
   const rowName = (row: StudyRow) =>
     attendance ? "Games" : milestone ? row.labels.player : name(row);
   const primary = compact ? featured(r)[0] : undefined;
+  const comparison = compact ? comparisonEvidence(r) : undefined;
+  const precision = compact ? studyPrecision(r) : undefined;
   const preferred = [
     ranking?.column,
     ...(ranking?.percentile ? ["percentile"] : []),
@@ -494,7 +510,9 @@ export default function StudyAnswer({
             className={styles.scroll}
             label="Grouped values"
           >
-            <table>
+            <table
+              data-comparison={(compact && !!comparisonBasis(r)) || undefined}
+            >
               <thead>
                 <tr>
                   <th scope="col">
@@ -685,6 +703,11 @@ export default function StudyAnswer({
                             row={row}
                             k={k}
                             summary={possibleGames}
+                            labels={
+                              precision?.key === k
+                                ? precision.labels
+                                : undefined
+                            }
                           />
                         </td>
                       ))}
@@ -748,8 +771,9 @@ export default function StudyAnswer({
             )}
             <h3>
               {possibleGames ? "One possible game log" : "Supporting records"} ·{" "}
-              {r.support.count}
+              {amount(r.support.count)}
             </h3>
+            {comparison && <p>{comparison.note}</p>}
             {tableTools}
             <div className={styles.records} ref={list}>
               {r.support.records.map((record, i) => (
@@ -757,6 +781,7 @@ export default function StudyAnswer({
                   key={i}
                   result={r}
                   record={record}
+                  comparison={comparison}
                   sources={sources}
                   position={r.offset + i}
                   current={

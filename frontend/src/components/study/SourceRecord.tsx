@@ -1,3 +1,4 @@
+import catalog from "../../api/statLines.json";
 import type { Game } from "../../api/search";
 import { gameCell, gameLabel, finalScore } from "../explore/logs";
 import type { Action, Support, GameStage } from "../../api/study";
@@ -161,7 +162,7 @@ export default function SourceRecord({
   stage?: GameStage;
 }) {
   const { action, context } = record;
-  const conditions = new Set(
+  const conditions = new Set<string>(
     [...(stage?.steps ?? []), ...(stage?.window?.after ?? [])].flatMap((t) =>
       "stat" in t &&
       (!t.owner || t.owner === "subject") &&
@@ -170,6 +171,21 @@ export default function SourceRecord({
         : [],
     ),
   );
+  // Keep pooled shooting results traceable to makes and attempts.
+  if (!action && !g.stats?.period) {
+    for (const m of stage?.measures ?? []) {
+      if (
+        m === "fg_pct" ||
+        m === "fg3_pct" ||
+        m === "ft_pct" ||
+        m === "efg_pct" ||
+        m === "ts_pct"
+      ) {
+        for (const stat of catalog[m].inputs)
+          if (stat !== "pts") conditions.add(stat);
+      }
+    }
+  }
   const more =
     !compact &&
     !action &&

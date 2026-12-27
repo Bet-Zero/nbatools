@@ -16,6 +16,7 @@ import {
 import { format } from "../../lib/studyDisplay";
 import {
   basketballNumber,
+  distinctLabels,
   individualEvent,
   valueText,
 } from "../../lib/resultDisplay";
@@ -79,32 +80,10 @@ export function supportingAverage(r: ResultRow, metric: string) {
 // Never use the formatted string to decide a rank, tie or difference.
 function comparable(column: Column, rows: ResultRow[]) {
   const fraction = !!column.fraction;
-  const groups = new Map<string, Set<number>>();
-  for (const row of rows) {
-    const value = column.get(row);
-    if (value == null || !Number.isFinite(value)) continue;
-    const label = basketballNumber(value, fraction);
-    const group = groups.get(label) ?? new Set<number>();
-    group.add(value);
-    groups.set(label, group);
-  }
-  const overrides = new Map<number, string>();
-  for (const [label, values] of groups) {
-    if (values.size < 2) continue;
-    for (let digits = 2; digits <= 3; digits++) {
-      const format = new Intl.NumberFormat("en-US", {
-        style: fraction ? "percent" : "decimal",
-        minimumFractionDigits: digits,
-        maximumFractionDigits: digits,
-      });
-      const labels = [...values].map(format.format);
-      if (new Set(labels).size !== values.size) continue;
-      [...values].forEach((v, i) => {
-        if (labels[i] !== label) overrides.set(v, labels[i]);
-      });
-      break;
-    }
-  }
+  const overrides = distinctLabels(
+    rows.map((row) => column.get(row)),
+    fraction,
+  );
   if (!overrides.size) return column;
   return {
     ...column,
