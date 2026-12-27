@@ -325,12 +325,14 @@ it("distinguishes a verified rate from the uncertain position of that player at 
     expect(el).toHaveTextContent(
       /No confirmed leader.*Ray Lake.*3.*STL\/48 min/i,
     );
-    expect(el).toHaveTextContent(/Provisional rank 1–6.*Ties uncertain/);
+    expect(el).toHaveTextContent(/Conservative rank range 1–6.*Ties uncertain/);
+    expect(el).toHaveTextContent(/5 other players.*may miss the minimum/i);
     expect(el).toHaveTextContent(/75 steals.*1,200 minutes.*46 games/);
     expect(el).toHaveTextContent(/Minimum 900 total minutes/);
     expect(el).not.toHaveTextContent(/#1|led the|wins the|scaled/);
   }
-  expect(plan.standalone).toContain("1–6");
+  expect(plan.standalone).toContain("Conservative rank range 1–6");
+  expect(evidence(r, undefined, plan).grid.rows[0][0]).toBe("Bounds 1–6");
   row.evidence.uncertain_measures = ["scaled"];
   expect(planStudy(r).story).toBeUndefined();
   row.evidence.uncertain_measures = [];

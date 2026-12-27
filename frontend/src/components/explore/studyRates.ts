@@ -228,7 +228,7 @@ export function rankedRate(
         (result.minutes ? " rate" : " ratio");
   const uncertain =
     range && partial
-      ? "Provisional rank " +
+      ? "Conservative rank range " +
         range.join("–") +
         (e.ties_complete ? "" : " · Ties uncertain")
       : undefined;
@@ -237,9 +237,13 @@ export function rankedRate(
         ? "Some minutes are unverified. "
         : "Partial coverage. ") +
       (r.additional_possible_groups
-        ? "The range allows for up to " +
-          plural(r.additional_possible_groups, "more player") +
-          "."
+        ? "The range accounts for " +
+          plural(r.additional_possible_groups, "other player") +
+          (floor
+            ? r.additional_possible_groups === 1
+              ? " who may miss the minimum."
+              : ". Some may miss the minimum."
+            : ", even if they fall short of the cutoff.")
         : "The field could change.")
     : undefined;
   return {

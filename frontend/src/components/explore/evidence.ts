@@ -63,7 +63,9 @@ function position(r: StudyRow | ResultRow, game?: GameResult) {
     ("sample" in r && game && !placement(game, r).certain) ||
     e?.position_complete === false
   )
-    return e?.rank_range ? "Possible " + e.rank_range.join("–") : "Unresolved";
+    return e?.rank_range
+      ? (game ? "Possible " : "Bounds ") + e.rank_range.join("–")
+      : "Unresolved";
   const n = e?.verified_rank ?? r.rank;
   if (n == null) return "—";
   return (

@@ -529,7 +529,8 @@ export default function StudyAnswer({
         )}
         {ranges && (
           <p className={styles.ranges}>
-            Ranks use verified results. Ties and places on the list may change.
+            Ranks use verified results. Bounds are conservative. Ties may
+            change.
           </p>
         )}
         {!!r.rows.length && (
@@ -702,7 +703,7 @@ export default function StudyAnswer({
                         )}
                         {ranges && (
                           <small className={styles.warn}>
-                            Possible {e.rank_range?.join("–")}
+                            Bounds {e.rank_range?.join("–")}
                           </small>
                         )}
                         {!ranges && !e.membership_complete && (
