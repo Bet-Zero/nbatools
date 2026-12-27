@@ -227,15 +227,27 @@ export {
   defaultLog,
   type LogView,
 } from "../../lib/gameOrder";
+// Games, wins and losses describe the sample, not points scored in a box.
+function lineFields(result: GameResult) {
+  const line = result.request.analysis;
+  return line
+    ? [line.rank_by, ...line.measures].flatMap((k) =>
+        k && k !== "games" && catalog[k].metric !== "win_pct"
+          ? [catalog[k].metric]
+          : [],
+      )
+    : [];
+}
 export function logMetric(result: GameResult) {
   const q = result.request;
-  const spec = q.analysis?.rank_by && catalog[q.analysis.rank_by];
+  const first = lineFields(result)[0];
+  if (first) return first;
   const condition = q.steps.find(
     (s) => "stat" in s && (!s.owner || s.owner === "subject"),
   );
   if (q.calculation === "count" && condition && "stat" in condition)
     return condition.stat;
-  const key = spec ? spec.metric : q.metric;
+  const key = q.metric;
   return q.calculation === "record" || key === "win_pct" ? "pts" : key;
 }
 export function gameFields(
@@ -244,10 +256,7 @@ export function gameFields(
   columns?: string[],
   sort?: string,
 ) {
-  const requested =
-    result.request.analysis?.measures
-      .map((k) => catalog[k].metric)
-      .filter((k) => k !== "win_pct") ?? [];
+  const requested = lineFields(result);
   const promoted = [...new Set([first, ...requested])];
   const thresholds = result.request.steps.flatMap((s) =>
     "stat" in s &&

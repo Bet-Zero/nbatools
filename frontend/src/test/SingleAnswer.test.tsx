@@ -782,3 +782,93 @@ it.each(["Stats", "Back to panel", "Back to results", "Stop"])(
     expect(sent).toHaveLength(2);
   },
 );
+
+function selectedLine(
+  measures: NonNullable<GameResult["request"]["analysis"]>["measures"],
+) {
+  const r = answer("average");
+  r.request.metric = "pts";
+  r.request.calculation = "count";
+  r.request.analysis = {
+    version: "1",
+    measures,
+    minimums: [],
+    having: [],
+    within: [],
+  };
+  r.identities = { players: [{ id: 42, name: "Sam Wing" }], teams: [] };
+  const sampleValues: Record<string, number> = {
+    games: 6,
+    total_ast: 42,
+    total_reb: 24,
+    avg_ast: 7,
+    win_pct: 1,
+    wins: 6,
+    losses: 0,
+  };
+  r.rows[0].values = Object.fromEntries(
+    measures.map((k) => [k, sampleValues[k]]),
+  );
+  r.rows[0].value = 6;
+  return r;
+}
+it("uses the requested box fields, never the Games placeholder, for a guided line and its chart", async () => {
+  const r = selectedLine(["games", "total_ast", "total_reb", "avg_ast"]);
+  const { ui, sent } = open(r);
+  const chart = await screen.findByRole("button", { name: "Show chart" });
+  await screen.findByText("5 of 6 games");
+  expect(ui.container.querySelector(".askLine")).toHaveTextContent(
+    /Games.*Total AST.*Total REB.*APG/i,
+  );
+  expect(ui.container.querySelector(".singleHero")).toHaveTextContent(
+    /42\s*Total AST.*24\s*Total REB.*7.0\s*APG/i,
+  );
+  expect(ui.container.querySelector(".singleLog thead")).toHaveTextContent(
+    /ResultASTREBPTS/,
+  );
+  fireEvent.click(chart);
+  const field = screen.getByLabelText("Chart measure");
+  expect(field).toHaveDisplayValue("AST");
+  expect(ui.container.querySelector(".matchSummary")).toHaveTextContent(
+    /ATL went 6–0 in Sam Wing’s last 6 games/,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Summary" }));
+  for (const [k, title, value] of [
+    ["total_ast", "Total AST", "42"],
+    ["total_reb", "Total REB", "24"],
+    ["ast", "APG", "7.0"],
+    ["games", "Games", "6"],
+  ]) {
+    fireEvent.change(field, { target: { value: k } });
+    expect(field).toHaveDisplayValue(title);
+    expect(
+      ui.container.querySelector(".compareBars button b"),
+    ).toHaveTextContent(value);
+  }
+  expect(sent).toHaveLength(2);
+});
+it("keeps a total and its denominator when the first selected measure is Games", async () => {
+  const { ui } = open(selectedLine(["games", "total_ast"]));
+  await screen.findByText("5 of 6 games");
+  expect(ui.container.querySelector(".matchSummary")).toHaveTextContent(
+    /Sam Wing totaled 42 assists in his last 6 games/,
+  );
+});
+it("keeps wins, losses and win percentage distinct even when they share a result field", async () => {
+  const { ui } = open(selectedLine(["games", "wins", "losses", "win_pct"]));
+  await screen.findByText("5 of 6 games");
+  fireEvent.click(screen.getByRole("button", { name: "Show chart" }));
+  fireEvent.click(screen.getByRole("button", { name: "Summary" }));
+  const field = screen.getByLabelText("Chart measure");
+  for (const [k, n] of [
+    ["wins", "6"],
+    ["losses", "0"],
+    ["win_pct", "100.0%"],
+  ]) {
+    fireEvent.change(field, { target: { value: k } });
+    expect(field).toHaveValue(k);
+    expect(
+      ui.container.querySelector(".compareBars button b"),
+    ).toHaveTextContent(n);
+  }
+});

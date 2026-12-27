@@ -50,11 +50,12 @@ export function lineStory(result: GameResult, columns: Column[]) {
   const c = columns[0];
   const who = name(row);
   const number = cardValue(row, c);
-  const common =
-    gameList || multi || ["count", "record"].includes(q.calculation);
+  // The engine mirrors a line's first field in the base calculation.
+  // A leading Games column must not turn the remaining measures into a count.
+  const counting = q.analysis ? c.key === "games" : q.calculation === "count";
+  const common = gameList || multi || counting || q.calculation === "record";
   const unknown = c.get(row) == null && !gameList;
   const made = shot[c.metric] && c.fraction;
-  const counting = q.calculation === "count";
   const code = attemptField(q.metric);
   const extra = [
     scope?.queryDates,
@@ -111,7 +112,16 @@ export function lineStory(result: GameResult, columns: Column[]) {
     subject +
     (subject.endsWith("s") ? "’ " : "’s ") +
     (teams.length > 1 ? "teams" : "team");
-  if (gameList) {
+  const recentLine =
+    multi &&
+    !unknown &&
+    record &&
+    scope?.limit === n &&
+    q.steps.length === 1 &&
+    !q.analysis?.measures.some(
+      (k) => k === "wins" || k === "losses" || k === "win_pct",
+    );
+  if (gameList || recentLine) {
     if (record) {
       const club =
         !team &&
@@ -226,9 +236,16 @@ export function lineStory(result: GameResult, columns: Column[]) {
       " " +
       (stat && !stat.includes("%") ? stat.toLowerCase() : c.title);
     end = within;
-  } else if (q.calculation === "total") {
+  } else if (
+    c.key.startsWith("total_") ||
+    (!q.analysis && q.calculation === "total")
+  ) {
     lead = subject + " totaled ";
-    value = number + " " + (metricLabels[q.metric]?.toLowerCase() ?? c.title);
+    value =
+      number +
+      " " +
+      (metricLabels[c.metric as keyof typeof metricLabels]?.toLowerCase() ??
+        c.title);
     end = within;
   } else {
     lead = subject + " posted ";

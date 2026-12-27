@@ -142,6 +142,36 @@ export function requestedColumns(
   );
 }
 
+export function statColumn(k: ColumnId): Column {
+  const spec = catalog[k];
+  return {
+    key: k,
+    title:
+      k === "games"
+        ? "GP"
+        : k.startsWith("avg_")
+          ? labels[spec.metric] || spec.unit
+          : spec.unit === "fraction"
+            ? spec.label
+            : k.startsWith("total_")
+              ? "Total " + matchupStat(spec.metric)
+              : spec.unit,
+    description:
+      spec.unit === "fraction" ? definition(spec.metric, "rate") : spec.label,
+    metric: k === "games" ? "games" : spec.metric,
+    fraction: spec.unit === "fraction",
+    get: (r) => r.values?.[k],
+    show: (r) => {
+      const n = r.values?.[k];
+      return n == null
+        ? r.missing?.includes(k)
+          ? "Missing"
+          : "Undefined"
+        : format(n, spec.unit, spec.precision);
+    },
+  };
+}
+
 function measures(result: GameResult): Column[] {
   const q = result.request;
   if (
@@ -176,37 +206,7 @@ function measures(result: GameResult): Column[] {
     );
     if (plan.rank_by)
       keys.unshift(...keys.splice(keys.indexOf(plan.rank_by), 1));
-    return keys.map((k) => {
-      const spec = catalog[k];
-      return {
-        key: k,
-        title:
-          k === "games"
-            ? "GP"
-            : k.startsWith("avg_")
-              ? labels[spec.metric] || spec.unit
-              : spec.unit === "fraction"
-                ? spec.label
-                : k.startsWith("total_")
-                  ? matchupStat(spec.metric)
-                  : spec.unit,
-        description:
-          spec.unit === "fraction"
-            ? definition(spec.metric, "rate")
-            : spec.label,
-        metric: spec.metric,
-        fraction: spec.unit === "fraction",
-        get: (r) => r.values?.[k],
-        show: (r) => {
-          const n = r.values?.[k];
-          return n == null
-            ? r.missing?.includes(k)
-              ? "Missing"
-              : "Undefined"
-            : format(n, spec.unit, spec.precision);
-        },
-      };
-    });
+    return keys.map(statColumn);
   }
   const rate =
     ["average", "rate"].includes(q.calculation) && percentages.has(q.metric);
@@ -298,7 +298,9 @@ export function splitColumns(
       ...c,
       title: q.analysis
         ? titleFor(c.key as ColumnId)
-        : splitTitle(q) || c.title,
+        : q.calculation === "games"
+          ? c.title
+          : splitTitle(q) || c.title,
     }),
   );
   return {

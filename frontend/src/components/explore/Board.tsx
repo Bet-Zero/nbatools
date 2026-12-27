@@ -153,7 +153,7 @@ export default function Board({
       ])
     : tableColumns(data, requested, family, prefs.mine);
   const separateGP =
-    !(single && q.calculation === "count") &&
+    !(single && !q.analysis && q.calculation === "count") &&
     !cols.some((c) => c.key === "games");
   const seen = new Set<string>();
   const collisions = new Set<string>();

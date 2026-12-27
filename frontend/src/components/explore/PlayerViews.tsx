@@ -90,12 +90,14 @@ export function PlayerHeading({
           .replace(/(\d{4})-(\d{2})(?!-\d)\b/g, "$1–$2")}
       </small>
       <div className="profileNumbers">
-        {cols[0].title !== "GP" && result.request.calculation !== "count" && (
-          <div>
-            <small>GP</small>
-            {row.sample.performances}
-          </div>
-        )}
+        {cols[0].title !== "GP" &&
+          (!!result.request.analysis ||
+            result.request.calculation !== "count") && (
+            <div>
+              <small>GP</small>
+              {row.sample.performances}
+            </div>
+          )}
         {cols.slice(0, 3).map((col, i) => (
           <div key={col.key} className={i === 0 ? "primaryStat" : ""}>
             <small>{col.title}</small>

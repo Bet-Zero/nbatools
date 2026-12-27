@@ -89,6 +89,7 @@ export function resultFilter(q: GameRequest) {
 export const splitKeys = measureKeys;
 export function titleFor(k: ColumnId) {
   const spec = catalog[k];
+  if (k === "games" || k === "wins" || k === "losses") return spec.label;
   return k === "win_pct"
     ? "Win %"
     : k.startsWith("total_")

@@ -16,7 +16,12 @@ import {
 import { Histogram, TrendLine } from "./ChartViews";
 import Icon from "./Icon";
 import "./chart.css";
-import { splitColumns, supportingAverage, gap } from "./boardColumns";
+import {
+  splitColumns,
+  supportingAverage,
+  gap,
+  statColumn,
+} from "./boardColumns";
 import { GameLog } from "./Games";
 
 export default function Chart({
@@ -34,17 +39,30 @@ export default function Chart({
 }) {
   const load = (sample: SampleRow) => source.expand(sample, false, true);
   const first = logMetric(rows[0].result);
+  const q = rows[0].result.request;
   // A total and a per-game value can refer to the very same box field.
   // Compare the requested columns. Trends still use individual games.
   const requested = (
     plan?.requested ?? splitColumns(rows[0].result, "Compact", []).requested
   ).filter((c) => rows.some((s) => c.get(s.row) != null));
-  const keyOf = (c: (typeof requested)[number]) =>
-    rows[0].result.request.calculation === "count"
-      ? "games"
-      : c.title.startsWith("Total ") || c.key.startsWith("total_")
-        ? "total_" + c.metric
-        : c.metric;
+  // GP is already beside the name in a table. Here an explicit Games
+  // selection needs a separate option from each of the requested totals.
+  if (
+    !plan &&
+    q.analysis?.measures.includes("games") &&
+    !requested.some((c) => c.key === "games")
+  ) {
+    requested.push({ ...statColumn("games"), title: "Games" });
+  }
+  const keyOf = (c: (typeof requested)[number]) => {
+    if (c.key === "games" || c.key === "wins" || c.key === "losses")
+      return c.key;
+    if (!q.analysis && q.calculation === "count") return "games";
+    if (c.title === "W–L") return "win_pct";
+    return c.title.startsWith("Total ") || c.key.startsWith("total_")
+      ? "total_" + c.metric
+      : c.metric;
+  };
   const single = !plan && rows.length === 1;
   const average = (x: SampleRow, k: string) =>
     single ? supportingAverage(x.row, k) : x.row.line?.[k];
@@ -59,7 +77,14 @@ export default function Chart({
     ]),
   ].filter((k) => labels[k] && rows.some((x) => average(x, k) != null));
   const options = [...new Set([...requested.map(keyOf), ...keys])];
-  const [view, set] = useState(single && keys.length ? "Trend" : "Compare"),
+  const outcomeOnly =
+    requested.length > 0 &&
+    requested.every(
+      (c) => c.metric === "win_pct" || c.key === "games" || c.title === "W–L",
+    );
+  const [view, set] = useState(
+      single && keys.length && !outcomeOnly ? "Trend" : "Compare",
+    ),
     [side, select] = useState(0),
     [choice, measure] = useState(options[0] ?? first);
   const [wantRolling, roll] = useState(false),
@@ -103,7 +128,8 @@ export default function Chart({
   const peak = Math.max(0, ...readings);
   const fraction = column?.fraction ?? rate;
   const step = peak > 1 ? 10 ** Math.floor(Math.log10(peak)) : 1;
-  const upper = Math.ceil(peak / step) * step;
+  const upper =
+    Math.ceil(peak / step) * step || (readings.every((x) => x === 0) ? 1 : 0);
   const lower = Math.min(0, ...readings);
   const span = upper - lower || 1;
   const scale = (v: number) =>
@@ -238,7 +264,11 @@ export default function Chart({
                       {sampleCount(x.row.sample.performances, outcome)}
                     </small>
                     <b>
-                      {column ? column.show(x.row) : display(value, metric)}
+                      {column?.title === "W–L" && value != null
+                        ? column.show(x.row) + " · " + display(value, "win_pct")
+                        : column
+                          ? column.show(x.row)
+                          : display(value, metric)}
                     </b>
                   </div>
                   {value != null && (
