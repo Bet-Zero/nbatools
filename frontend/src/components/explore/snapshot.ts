@@ -1,5 +1,6 @@
 import { panelSize, type Grid, type ImageScope } from "./image";
 import { snapshotFonts } from "./snapshotFonts";
+import { keepUnits } from "./cardText";
 import { exportArt, exportUniform } from "./artwork";
 import { normalizeTeamAbbreviation } from "../../lib/identity";
 import { prepareArtwork } from "../../lib/exportArtwork";
@@ -230,7 +231,10 @@ export async function snapshot(
   if (copy) root.append(copy);
   // Every table panel must stand alone. When a card is present, its visible
   // scope, cutoff and caveats need to appear only once in the image.
-  const info = node("p", remainingContext(root.textContent ?? "", context));
+  const info = node(
+    "p",
+    keepUnits(remainingContext(root.textContent ?? "", context)),
+  );
   info.style.margin = "12px 0";
   if (info.textContent) root.append(info);
   if (scope !== "Card") {

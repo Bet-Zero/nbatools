@@ -240,7 +240,10 @@ it("orders reported months without inventing missing periods or changing drill i
   expect(container).not.toHaveTextContent(/2 groups|Dec 2025 0|missed|injur/i);
   expect(container.querySelectorAll(".calendar > div")).toHaveLength(2);
   expect(copyCard(container)).toHaveTextContent("No result for Dec 2025");
-  expect(exportEvidence(calendar).wording).toContain("No result for Dec 2025");
+  expect(exportEvidence(calendar).wording).toMatch(
+    /First · PPG.*regular season.*No result for Dec 2025/,
+  );
+  expect(exportEvidence(calendar).label).toBe("Monthly results");
   expect(
     exportEvidence({ ...calendar, complete: false }).wording,
   ).not.toContain("No result");

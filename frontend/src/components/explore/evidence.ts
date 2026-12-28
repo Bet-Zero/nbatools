@@ -663,12 +663,32 @@ export function evidence(
     finding && finding.kind === "game" && finding.selected
       ? finding
       : undefined;
+  const calendar = finding && finding.kind === "calendar" && finding;
+  // Keep the calendar's named subject, ordered conditions and gap labels
+  // together even when the user exports just the table. A stat line can
+  // contain more measures than the headline, so retain its full definition.
+  const simple =
+    calendar &&
+    calendar.who &&
+    !data.request.analysis &&
+    ["average", "rate", "record"].includes(data.request.calculation);
   const wording = [
-    describeRequest(data.request, data.identities),
-    finding && finding.kind === "calendar" && finding.detail,
+    simple && calendar
+      ? [
+          calendar.who,
+          data.request.calculation === "record" ? "Record" : displayUnit(data),
+          calendar.scope,
+        ].join(" · ")
+      : describeRequest(data.request, data.identities),
+    calendar && calendar.detail,
   ]
     .filter(Boolean)
     .join(" · ");
+  const label = calendar
+    ? calendar.period === "month"
+      ? "Monthly results"
+      : "Season results"
+    : "Result";
   return {
     grid: gameGrid(
       data,
@@ -699,9 +719,9 @@ export function evidence(
       : data.request.matchup
         ? "Team matchups"
         : data.display_order
-          ? "Result · Sorted by " + data.display_order
+          ? label + " · Sorted by " + data.display_order
           : observedSample(data)
             ? "Stat line"
-            : "Result",
+            : label,
   };
 }
