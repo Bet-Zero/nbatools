@@ -273,7 +273,6 @@ def publish(
     backup: Path,
     probe,
     journal: Path,
-    site=None,
 ):
     """Verify, switch, probe and finalize a daily candidate with independent recovery.
 
@@ -284,8 +283,6 @@ def publish(
     """
     receipt = json.loads(store.encode(receipt))
     generation = _authorize(client, bucket, receipt, authority)
-    if _active.get() is client and site is None:
-        raise GenerationPublicationError("Missing approved website")
     for path in (stage, backup, journal):
         _protected(path)
     previous = backup.parent / authority.base_generation
@@ -312,8 +309,6 @@ def publish(
             pointer["published_at"] = datetime.now(UTC).isoformat()
             verify_daily_receipt(dict(receipt, verified_pointer=pointer), authority, rehearsal=True)
         puts = _stage(client, bucket, stage, receipt, authority)
-        if site is not None:
-            site.reconfirm()
         if _expect(client, bucket, raw) != prior["ETag"]:
             raise GenerationConflictError("Predecessor changed during staging")
         if not isolated:
@@ -335,8 +330,6 @@ def publish(
         try:
             if _active.get() is client:
                 client.guard.usage.check()
-            if site is not None:
-                site.check(authority.base_generation, authority.base_manifest_sha256)
             objects._write_r2_pointer_atomic(client, bucket, pending, expected_etag=prior["ETag"])
             etag = _expect(client, bucket, pending)
             observed = probe(generation)
@@ -357,8 +350,6 @@ def publish(
             verify_daily_receipt(final, authority, rehearsal=isolated)
             _save(journal / "receipt.json", final)
             payload = store.encode(store.publication_pointer(final))
-            if site is not None:
-                site.check(generation, authority.prepared_manifest_sha256)
             objects._write_r2_pointer_atomic(client, bucket, payload, expected_etag=etag)
             _expect(client, bucket, payload)
         except BaseException as error:

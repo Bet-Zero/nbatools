@@ -403,13 +403,7 @@ ACCOUNT = "1" * 32
 
 
 @pytest.fixture
-def reviewed(vault, tmp_path, monkeypatch):
-    def eligible(updater, *, binding, head):
-        assert updater == store.code_revision() and binding.revision == head["code_sha"]
-
-        return "pinned website"
-
-    monkeypatch.setattr(install, "migration_site", eligible)
+def reviewed(vault, tmp_path):
     storage = PrivateStorage()
     private = recovery.Recovery(storage, lambda size: 0 < size < 100_000)
     index = install._index(vault, None, preserve=private.preserve)
@@ -667,33 +661,40 @@ def test_install_registration_requires_exact_committed_scheduler(monkeypatch, li
         install._registration()
 
 
-@pytest.mark.parametrize("stage", ["preflight", "staged", "replacement"])
-def test_failed_release_gate_cannot_install_even_with_private_approval(
-    reviewed, monkeypatch, stage
-):
+def test_template_change_in_successor_prevents_migration(tmp_path, monkeypatch):
+    """M1. Even one extra read permission must invalidate the unchanged workflow."""
+    template = tmp_path / "successor.yml"
+    raw = install.schedule_release.TEMPLATE.read_text()
+    changed = raw.replace("  contents: read\n", "  contents: read\n  pull-requests: read\n")
+    assert raw != changed
+    template.write_text(changed)
+    monkeypatch.setattr(install.schedule_release, "TEMPLATE", template)
+    with pytest.raises(install.Refused, match="registration"):
+        install._registration()
+
+
+def test_first_new_update_claim_expires_migration_rollback(reviewed, tmp_path):
+    """M3. An update need only claim its slot to put rollback out of date."""
     private = reviewed[0]
-    before = install._head(private)
-    attempts = []
-
-    def eligibility(*args, **kwargs):
-        attempts.append(1)
-        if stage == "preflight" or (stage == "staged" and len(attempts) > 1):
-            raise ValueError("unapproved website")
-        return len(attempts)
-
-    monkeypatch.setattr(install, "migration_site", eligibility)
-    with pytest.raises(ValueError, match="unapproved website|Website changed"):
-        install.apply(*reviewed, action="install")
-    assert install._head(private) == before
-    assert recovery.HEAD not in private.client.writes
-    if stage == "preflight":
-        assert not private.client.writes
-    assert install.apply(*reviewed) == "ready"
-
-
-def test_rollback_and_lost_ack_readback_survive_ci_outage(reviewed, monkeypatch):
     assert install.apply(*reviewed, action="install") == "installed"
-    monkeypatch.setattr(install, "migration_site", lambda *a, **kw: pytest.fail("new approval"))
+    with private.session(tmp_path / "slot"):
+        store._write_once(
+            tmp_path / "slot/runs/update-20261228T1417.json",
+            store.encode(
+                dict(task="update", code=NEW, state="pending", slot="2026-12-28T14:17:00+00:00")
+            ),
+        )
+    after = dict(private.client.objects)
+    with pytest.raises(install.Refused, match="Stale"):
+        install.apply(*reviewed, action="rollback")
+    assert private.client.objects == after
+
+
+def test_rollback_and_lost_ack_readback_do_not_need_release_api(reviewed, monkeypatch):
+    from tools import release_eligibility
+
+    assert install.apply(*reviewed, action="install") == "installed"
+    monkeypatch.setattr(release_eligibility, "api", lambda path: pytest.fail("GitHub unavailable"))
     assert install.apply(*reviewed, action="install") == "installed"
     assert install.apply(*reviewed, action="rollback") == "rolled back"
     assert install.apply(*reviewed) == "rolled back"

@@ -354,7 +354,7 @@ def test_only_exact_scheduler_definition_can_approve_lineage(main, monkeypatch):
 @pytest.mark.parametrize("operation", ["monitor", "restore"])
 @pytest.mark.parametrize("replacement", [False, True])
 def test_live_checks_bind_website_separately_from_backup(
-    operation, replacement, tmp_path, monkeypatch
+    operation, replacement, tmp_path, monkeypatch, main
 ):
     from tools import release_eligibility as gate
 
@@ -379,7 +379,7 @@ def test_live_checks_bind_website_separately_from_backup(
         return dict(ok=True)
 
     monkeypatch.setattr(
-        gate, "qualify", lambda website, updater, **kw: calls.append((website, updater))
+        gate, "qualify", lambda website, updater, event: calls.append((website, updater, event))
     )
     monkeypatch.setattr(watch.live_service, "status", status)
     monkeypatch.setattr(watch.live_service, "verify", verify)
@@ -407,10 +407,10 @@ def test_live_checks_bind_website_separately_from_backup(
         assert check(reader, tmp_path, BIND)["state"] == (
             "healthy" if operation == "monitor" else "restored"
         )
-    assert calls == [(site, CODE), (site, BIND.generation, BIND.manifest, digest)]
+    assert calls == [(site, CODE, HEAD), (site, BIND.generation, BIND.manifest, digest)]
 
 
-def test_missing_ci_does_not_suppress_independent_recovery(monkeypatch, tmp_path):
+def test_missing_ci_does_not_suppress_independent_recovery(monkeypatch, tmp_path, main):
     samples = {"a": "b"}
     digest = watch.live_service.probe.answer_fingerprint(samples)
     head = dict(BIND.pointer, code_sha=CODE, answers_sha256=digest)
@@ -424,7 +424,8 @@ def test_missing_ci_does_not_suppress_independent_recovery(monkeypatch, tmp_path
         calls.append("serving")
         return dict(state="restored", probe=dict(cutoff="2026-12-21", answers=samples))
 
-    def offline(binding):
+    def offline(updater, event):
+        assert (updater, event) == (CODE, HEAD)
         raise runner.EvidenceError("CI unavailable")
 
     monkeypatch.setattr(watch.Website, "approved", offline)
@@ -434,3 +435,13 @@ def test_missing_ci_does_not_suppress_independent_recovery(monkeypatch, tmp_path
     with pytest.raises(runner.EvidenceError, match="CI unavailable"):
         watch.restore(SimpleNamespace(restore=restore), tmp_path, BIND)
     assert calls == ["worker", "serving"]
+
+
+def test_monitor_reports_only_a_complete_verified_website_sha(tmp_path, monkeypatch):
+    summary = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    for site in (HEAD, HEAD + "\nprivate details", HEAD[:8], None):
+        assert runner.report("monitor", dict(state="healthy", website=site)) == 0
+    assert summary.read_text().count("Website release") == 1
+    assert HEAD in summary.read_text() and "private" not in summary.read_text()

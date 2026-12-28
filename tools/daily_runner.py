@@ -92,9 +92,7 @@ def update(work, binding, usage):
         closing(storage.connect("DAILY", usage)) as public,
         publication.scheduled_client(public),
     ):
-        scheduled = worker.Scheduled(
-            public, storage.PUBLIC, event, usage.check, event["sha"], binding
-        )
+        scheduled = worker.Scheduled(public, storage.PUBLIC, event, usage.check, event["sha"])
         scheduled.authorize(store.code_revision())
         recovery = worker_recovery.Recovery(private, lambda _: usage.check())
         with daily_migration.approved(binding, recovery):
@@ -164,8 +162,8 @@ def report(mode, outcome, *, warning=False):
             )
         else:
             message = {
-                "eligibility": "Release evidence unavailable. Check main protection visibility, "
-                "scheduler registration and exact Foundation runs for both releases.",
+                "eligibility": "Check the website revision against the workflow event, "
+                "the compatibility contract and the exact main Foundation run.",
                 "access": "GitHub access, the release or account limits could not be verified. "
                 "Check the daily environment and Cloudflare usage.",
                 "initialize": "The first worker backup could not be confirmed. "
@@ -227,6 +225,9 @@ def report(mode, outcome, *, warning=False):
             message += f" The site answered. It reports {status} data through {day}."
         except Exception:
             message += " Website availability and freshness are unconfirmed."
+    website = outcome.get("website")
+    if isinstance(website, str) and re.fullmatch("[a-f0-9]{40}", website):
+        message += f" Website release {website}."
     if warning:
         message += (
             " R2 usage is approaching the free limit. Review storage and request totals "

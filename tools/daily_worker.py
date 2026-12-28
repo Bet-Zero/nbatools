@@ -49,13 +49,11 @@ class Scheduled:
     event: dict
     check_allowance: object
     workflow_revision: str | None = None
-    binding: object | None = None
 
     def authorize(self, code, task="update"):
         event = self.event
         if (
             not publication.admits(self.client, self.bucket)
-            or (self.binding is not None and self.binding.revision != code)
             or event.get("repository") != REPOSITORY
             or event.get("workflow_ref") != f"{REPOSITORY}/{WORKFLOW_PATH}@refs/heads/main"
             or event.get("event_name") != "schedule"
@@ -254,7 +252,6 @@ def _publish(root, vault, before, directory, scheduled, site):
                 authority=pins,
                 backup=root / "backups" / pointer["generation_id"],
                 journal=directory / "publication",
-                site=site,
                 probe=lambda generation: _hosted_probe(
                     site, generation, pins, proposal["checked_at"]
                 ),
@@ -264,6 +261,7 @@ def _publish(root, vault, before, directory, scheduled, site):
                 state="verified",
                 generation=final["generation_id"],
                 production_writes=final["production_writes"],
+                website=site.revision,
             )
         else:
             proof = publication.rehearse_switch(root, proposal, pins, directory / "publication")
@@ -380,13 +378,15 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             raise ValueError("An interrupted switch requires the protected update worker")
         head = _reconcile(root, vault, head, scheduled)
         # Never strand an interrupted conditional switch behind a website or CI outage.
-        site = Website.approved(scheduled.binding) if scheduled else None
+        site = None
         previous, pins = _load(root, vault, head, scheduled=bool(scheduled))
         phase = "state"
 
         def advance(root, **source):
-            nonlocal phase
+            nonlocal phase, site
             if scheduled:
+                phase = "eligibility"
+                site = Website.approved(head["code_sha"], scheduled.workflow_revision)
                 site.check(previous["generation_id"], previous["manifest_sha256"])
             phase = "acquisition"
             ledger = root / "cache/ledger.json"
@@ -417,6 +417,7 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             if result["state"] == "unchanged":
                 if scheduled:
                     monitor(root, checked=None)
+                    result["website"] = site.revision
                 return result
             if result.get("state") != "verified":
                 raise ValueError("Unexpected daily worker outcome")
@@ -442,6 +443,9 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             return result
 
         def monitor(root, *, checked):
+            nonlocal site
+            if scheduled and site is None:
+                site = Website.approved(head["code_sha"], scheduled.workflow_revision)
             local = update.monitor(root, checked=checked)
             if scheduled:
                 if pins is None:

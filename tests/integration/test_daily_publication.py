@@ -268,6 +268,7 @@ def test_new_worker_resolves_the_protected_journal_after_lost_ack(
 
     client, args, when = protected_transaction
     pins = args["authority"]
+    prior_bytes = client.objects[POINTER]
     vault = tmp_path / "state"
     directory = vault / ("f" * 32)
     directory.mkdir(parents=True)
@@ -329,7 +330,18 @@ def test_new_worker_resolves_the_protected_journal_after_lost_ack(
             dict(head, transaction=dict(head["transaction"], worker_sha256="0" * 64)),
             scheduled,
         )
+    # P2. A replacement website or expired CI cannot strand either journal outcome.
+    from tools import live_service, release_eligibility
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Recovery must use the journal and pointer only")
+
+    monkeypatch.setattr(live_service, "status", forbidden)
+    monkeypatch.setattr(live_service, "fetch", forbidden)
+    monkeypatch.setattr(release_eligibility, "api", forbidden)
     resolved = worker._reconcile(root, vault, head, scheduled)
+    if lost == "pending":
+        assert client.objects[POINTER] == prior_bytes
     assert store.read(vault / worker.HEAD) == resolved
     assert "transaction" not in resolved and not root.exists()
     assert resolved["generation_id"] == (BASE if lost == "pending" else NEXT)
@@ -551,10 +563,12 @@ def test_isolated_r2_runtime_serves_the_restored_manifest_via_active_pointer(
     assert bucket.calls and set(bucket.calls) == {"get"}
 
 
-@pytest.mark.parametrize("replacement", [None, "staging", "probe", "finalize"])
-def test_publication_checks_same_website_at_each_pointer_boundary(
-    protected_transaction, monkeypatch, replacement
+@pytest.mark.parametrize("change", ["staging", "last_answer", "none"])
+@pytest.mark.parametrize("start,then", [("8" * 40, "9" * 40), ("9" * 40, "8" * 40)])
+def test_site_change_during_publication_restores_original_then_retries(
+    protected_transaction, monkeypatch, tmp_path, change, start, then
 ):
+    """P1/P3. Exercise the actual worker callback and conditional publication journal."""
     from datetime import UTC
 
     from tools import daily_worker, live_service
@@ -563,59 +577,54 @@ def test_publication_checks_same_website_at_each_pointer_boundary(
     client, args, when = protected_transaction
     original = client.objects[POINTER]
     authority = args["authority"]
-    from types import SimpleNamespace
+    live = start
+    site = Website(start)
+    assert site.revision != authority.code_sha
+    stage = client.paginate
 
-    from tools import release_eligibility as gate
-
-    site = Website("8" * 40, SimpleNamespace(revision=authority.code_sha))
-
-    def qualify(website, updater, *, expected):
-        assert (
-            website == site.revision and updater == authority.code_sha and expected == site.binding
-        )
-
-    monkeypatch.setattr(gate, "qualify", qualify)
-    assert authority.code_sha != site.revision
-    checks = []
+    def staging(**kwargs):
+        nonlocal live
+        if change == "staging":
+            live = then
+        yield from stage(**kwargs)
 
     def status():
-        boundary = ["staging", "probe", "finalize"][len(checks)]
-        checks.append(boundary)
-        active = json.loads(client.objects[POINTER])
+        pointer = json.loads(client.objects[POINTER])
+        assert "pending_publication" in pointer
         return dict(
+            application_revision=live,
             checked_at=datetime.now(UTC).isoformat(),
-            application_revision="9" * 40 if replacement == boundary else site.revision,
-            active_generation=active["generation_id"],
-            manifest_sha256=active["manifest_sha256"],
+            active_generation=pointer["generation_id"],
+            manifest_sha256=pointer["manifest_sha256"],
         )
 
-    def answers(sha, generation, manifest, expected, *, observation):
-        assert sha == site.revision
-        assert generation == NEXT
-        assert manifest == authority.prepared_manifest_sha256
-        assert expected == authority.answers_sha256
+    def answers(base, generation, expected, checked, *, observation):
+        nonlocal live
+        assert generation == NEXT and expected == authority.answers_sha256
+        checked(base + "/freshness", "GET", None, 15)
+        if change == "last_answer":
+            live = then
         observation.update(args["receipt"]["candidate_probe"], served_at=when.isoformat())
         return dict(ok=True)
 
-    monkeypatch.setattr(live_service, "status", status)
-    monkeypatch.setattr(live_service, "verify", answers)
-    args.update(
-        site=site,
-        probe=lambda generation: daily_worker._hosted_probe(site, generation, authority, NOW),
-    )
-    if replacement is None:
-        final = release.publish(client, "dummy", **args)
-        assert checks == ["staging", "probe", "finalize"]
-        assert final["workflow_sha"] == authority.code_sha
-        assert site.revision not in json.dumps(final)
-        assert evidence.verify_daily_receipt(final, authority, rehearsal=False) == NEXT
-    else:
-        with pytest.raises(ValueError, match="Incorrect production"):
+    monkeypatch.setattr(client, "paginate", staging)
+    monkeypatch.setattr(live_service, "fetch", lambda *args: (200, {}, store.encode(status())))
+    monkeypatch.setattr(live_service.probe, "verify_service", answers)
+    args["probe"] = lambda generation: daily_worker._hosted_probe(site, generation, authority, NOW)
+
+    if change != "none":
+        with pytest.raises(ValueError, match="Incorrect production application"):
             release.publish(client, "dummy", **args)
-        assert checks[-1] == replacement
         assert client.objects[POINTER] == original
-        assert client.put_order.count(POINTER) == (0 if replacement == "staging" else 2)
+        assert client.put_order.count(POINTER) == 2
         assert store.read(args["journal"] / "result.json")["state"] == "restored"
+        args["journal"].rename(tmp_path / "first-attempt")
+        site = Website(then)
+    final = release.publish(client, "dummy", **args)
+    assert store.read(args["journal"] / "result.json")["state"] == "verified"
+    assert client.objects[POINTER] == store.encode(store.publication_pointer(final))
+    assert final["workflow_sha"] == authority.code_sha and site.revision not in json.dumps(final)
+    assert evidence.verify_daily_receipt(final, authority, rehearsal=False) == NEXT
 
 
 def test_monitor_after_migration_binds_old_receipt_new_worker_and_rollback_site(
@@ -633,7 +642,8 @@ def test_monitor_after_migration_binds_old_receipt_new_worker_and_rollback_site(
     final = release.publish(client, "dummy", **args)
     pointer = store.publication_pointer(final)
     successor = "7" * 40
-    rollback = gate.LEGACY
+    rollback = gate.releases.PREDECESSOR
+    monkeypatch.setenv("GITHUB_SHA", "f" * 40)
     assert len({successor, rollback, original.code_sha}) == 3
     archive = "9" * 64
     folder = "1" * 32
@@ -674,8 +684,8 @@ def test_monitor_after_migration_binds_old_receipt_new_worker_and_rollback_site(
         ),
     )
 
-    def qualify(site, worker, *, expected):
-        assert (site, worker, expected) == (rollback, successor, binding)
+    def qualify(site, worker, event):
+        assert (site, worker, event) == (rollback, successor, "f" * 40)
 
     def verify(site, generation, manifest, answers, *, observation):
         assert (site, generation, manifest, answers) == (
@@ -702,27 +712,3 @@ def test_monitor_after_migration_binds_old_receipt_new_worker_and_rollback_site(
         pytest.raises(ValueError, match="publication code"),
     ):
         watch.monitor(reader, tmp_path / "wrong", binding)
-
-
-def test_lost_eligibility_during_staging_prevents_pointer_writes(
-    protected_transaction, monkeypatch
-):
-    from types import SimpleNamespace
-
-    from tools import release_eligibility as gate
-
-    client, args, _ = protected_transaction
-    before = client.objects[POINTER]
-    site = gate.Website("9" * 40, SimpleNamespace(revision=args["authority"].code_sha))
-
-    def revoked(website, updater, *, expected):
-        assert website == site.revision and expected == site.binding
-        assert CHANGED in client.objects
-        raise gate.EvidenceError("protection changed")
-
-    monkeypatch.setattr(gate, "qualify", revoked)
-    with pytest.raises(gate.EvidenceError, match="protection changed"):
-        release.publish(client, "dummy", site=site, **args)
-    assert client.objects[POINTER] == before
-    assert POINTER not in client.put_order
-    assert not (args["journal"] / "intent.json").exists()

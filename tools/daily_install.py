@@ -16,7 +16,6 @@ from tools import daily_worker as worker
 from tools import operations_storage as storage
 from tools import schedule_release, worker_parts
 from tools import worker_recovery as recovery
-from tools.release_eligibility import migration_site
 
 
 class Refused(ValueError):
@@ -26,11 +25,17 @@ class Refused(ValueError):
 def _registration():
     """Read the predecessor registration from the reviewed checkout, never from the bucket."""
     raw = subprocess.check_output(["git", "show", f"HEAD:{worker.WORKFLOW_PATH}"], cwd=store.ROOT)
-    try:
-        binding = schedule_release.registration(raw)
-    except (KeyError, ValueError) as error:
-        raise Refused("Unexpected predecessor registration") from error
-    if binding.revision == store.code_revision():
+    env = dict(re.findall(r'^      ([A-Z0-9_]+): "([^"\n]+)"$', raw.decode(), re.M))
+    binding = schedule_release.Binding(
+        env["REVIEWED_CODE"],
+        env["ACTIVATION"],
+        env["APPROVED_DECISION"],
+        env["FIRST_GENERATION"],
+        env["FIRST_MANIFEST"],
+        env["FIRST_PUBLISHED_AT"],
+        env.get("APPROVED_LINEAGE_SHA256"),
+    )
+    if raw != binding.render().encode() or binding.revision == store.code_revision():
         raise Refused("Unexpected predecessor registration")
     subprocess.run(
         ["git", "merge-base", "--is-ancestor", binding.revision, "HEAD"], cwd=store.ROOT, check=True
@@ -199,17 +204,13 @@ def apply(private, work, binding, account, approval, *, action="check"):
                 return "ready"
             if reverting:
                 private.preserve(rollback, target)
-            else:
-                site = migration_site(plan["current"], binding=binding, head=head)
-                staged = _index(output, previous, expected=expected, preserve=private.preserve)
-                if staged != successor:
-                    raise Refused("Staged migration changed")
+            elif (
+                _index(output, previous, expected=expected, preserve=private.preserve) != successor
+            ):
+                raise Refused("Staged migration changed")
             _restore(private, target, expected, scratch / "staged")
             if _head(private) != observed or store.code_revision() != plan["current"]:
                 raise Refused("Checkpoint or checkout changed before installation")
-            if not reverting:
-                if migration_site(plan["current"], binding=binding, head=head) != site:
-                    raise Refused("Website changed during staging")
             private._write(recovery.HEAD, store.encode(dict(index=target)), IfMatch=observed[1])
         # Also covers a lost write response. Reassemble from storage, never the local copy.
         if _head(private)[0] != target:
