@@ -101,7 +101,7 @@ export default function Inline({
   return (
     <div className="explore" style={{ "--ink": accent(team) } as CSSProperties}>
       <AnswerQuestion
-        title={title}
+        title={plan.unlisted && english ? english : title}
         english={english ?? (structured ? undefined : wording)}
         request={q}
         editing={panel === "question"}
@@ -123,6 +123,7 @@ export default function Inline({
         <article className={"answerCard splitCard " + card} data-team={team}>
           <SplitHeadline plan={plan} card={card} />
           {!dimension &&
+            !plan.unlisted &&
             rows.length === 1 &&
             (q.split_by_player || result.counterpart) && (
               <p className="note">
@@ -133,7 +134,7 @@ export default function Inline({
           {constraints && <p className="note">{cardText(constraints)}</p>}
           {plan.notes.map((note) => (
             <p className="note" key={note}>
-              {note}
+              {cardText(note)}
             </p>
           ))}
           {result.excluded ? (
@@ -231,7 +232,9 @@ export default function Inline({
                 ? "By " + dimension
                 : rows.length > 1
                   ? "With and without " + last
-                  : rows[0].label}
+                  : plan.unlisted
+                    ? "Qualifying games"
+                    : rows[0].label}
             </h3>
             <small>{count(sample)}</small>
           </div>

@@ -179,7 +179,9 @@ export default function useSearch({
             const col = split?.requested[0];
             const row = split?.rows[0]?.row;
             const title =
-              split?.title ??
+              (split?.unlisted && "query" in item.source
+                ? item.source.query
+                : split?.title) ??
               ("query" in item.source
                 ? item.source.query
                 : "view" in r

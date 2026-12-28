@@ -15,6 +15,7 @@ export function keepUnits(text: string) {
       (date) => date.replaceAll(" ", "\u00a0"),
     )
     .replace(/\bper (?=\d+\u00a0minutes?\b)/g, "per\u00a0")
+    .replace(/\bNBA ID (\d+)/g, "NBA\u00a0ID\u00a0$1")
     .replace(/\b(3PM\/3PA|FGM\/FGA|FTM\/FTA) (?=[\d,]+\/)/g, "$1\u00a0")
     .replace(/(\d) of (\d)/g, "$1\u00a0of\u00a0$2")
     .replace(/([≥≤<>]) (?=\d)/g, "$1\u00a0");

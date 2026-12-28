@@ -34,6 +34,7 @@ import {
 } from "./boardColumns";
 import {
   competition,
+  participant,
   splitConstraints,
   splitDimension,
   splitInfo,
@@ -86,6 +87,42 @@ export function planSplit(
     : q.split_by_player || dimension
       ? "compare"
       : "single";
+  // A player can be known to the league but absent from every box in this
+  // season. Don't turn a numeric reference into a surname or treat an
+  // empty counterpart alone as proof that the whole sample qualifies.
+  const presence = participant(q);
+  const peer = q.split_by_player || presence?.player_id;
+  const noAppearance =
+    "Player #" + peer + " has no appearance on that side in this scope.";
+  const allEligible = "Without includes all eligible games on that side.";
+  const unlisted =
+    !!peer &&
+    !dimension &&
+    info.rows.length === 1 &&
+    result.group_count === 1 &&
+    !result.counterpart?.group_count &&
+    [result, result.counterpart].every(
+      (source) =>
+        !source ||
+        (source.generation === result.generation &&
+          source.complete &&
+          source.display_complete !== false &&
+          source.membership_complete !== false &&
+          !source.excluded &&
+          !source.additional_possible_groups &&
+          !source.possible_entrants?.length &&
+          !source.has_more &&
+          !source.offset),
+    ) &&
+    info.rows[0].row.evidence?.membership_complete !== false &&
+    info.rows[0].row.evidence?.eligibility_complete !== false &&
+    !result.identities?.players.some((p) => p.id === peer) &&
+    result.notes.includes(noAppearance) &&
+    (q.split_by_player
+      ? info.rows[0].row.group?.presence === "without"
+      : presence?.side !== "opponent" &&
+        presence?.state === "without" &&
+        result.notes.includes(allEligible));
   const { requested, columns } = splitColumns(
     result,
     family,
@@ -98,13 +135,15 @@ export function planSplit(
       ? sourceGap(result, requested[0])
       : undefined;
   // These are references to the original evidence and its canonical drill.
-  const rows = q.split_by_player
-    ? [...info.rows].sort(
-        (a, b) =>
-          Number(b.row.group?.presence === first) -
-          Number(a.row.group?.presence === first),
-      )
-    : info.rows;
+  const rows = unlisted
+    ? [{ ...info.rows[0], label: "Without" }]
+    : q.split_by_player
+      ? [...info.rows].sort(
+          (a, b) =>
+            Number(b.row.group?.presence === first) -
+            Number(a.row.group?.presence === first),
+        )
+      : info.rows;
   const primary = purpose === "single" ? rows.slice(0, 1) : rows;
   const context = purpose === "single" ? rows.slice(1) : [];
   const label = (item: (typeof rows)[number]) =>
@@ -113,7 +152,14 @@ export function planSplit(
     ...new Set(
       primary
         .flatMap((x) => x.result.notes)
-        .map(displayNote)
+        .filter((n) => !unlisted || n !== allEligible)
+        .map((n) =>
+          unlisted && n === noAppearance
+            ? "No appearances by the selected player for this team in the sample. All qualifying games count. Name unavailable (NBA ID " +
+              peer +
+              ")."
+            : displayNote(n),
+        )
         .filter((n) => !routineNote(n) || n.startsWith("NBA TeamGameLogs")),
     ),
   ];
@@ -140,6 +186,9 @@ export function planSplit(
     .join(" · ");
   return {
     ...info,
+    unlisted,
+    name: unlisted ? "the selected player" : info.name,
+    last: unlisted ? "the selected player" : info.last,
     rows,
     primary,
     context,

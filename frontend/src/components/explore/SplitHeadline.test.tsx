@@ -83,6 +83,65 @@ function show(card: string, r = fixture()) {
   return container.querySelector("article")!;
 }
 const cards = ["Classic", "Context", "Comparison", "Minimal"];
+it.each([q, both])(
+  "keeps the valid sample when the requested teammate has no appearance or name in these records",
+  (request) => {
+    const r = fixture(request);
+    if (request.split_by_player) {
+      r.rows = r.rows.slice(1);
+      r.group_count = 1;
+    } else {
+      r.counterpart!.rows = [];
+      r.counterpart!.group_count = 0;
+    }
+    r.identities!.players = [];
+    r.notes = [
+      "Player #2 has no appearance on that side in this scope.",
+      "Unrelated caveat.",
+    ];
+    if (!request.split_by_player)
+      r.notes.push("Without includes all eligible games on that side.");
+    const plan = planSplit(r);
+    expect(plan.notes.join(" ")).toMatch(
+      /No appearances.*all qualifying.*name unavailable.*NBA ID 2/i,
+    );
+    expect(plan.notes).toContain("Unrelated caveat.");
+    expect(plan.standalone).toContain("Player #2");
+    expect(plan.primary[0].row).toBe(r.rows[0]);
+    expect(plan.gap).toBeUndefined();
+    for (const style of cards) {
+      const ui = show(style, r);
+      for (const card of [ui, copyCard(ui)]) {
+        expect(card).not.toHaveTextContent(/#2|undefined|NaN/);
+        expect(card).toHaveTextContent(/without/i);
+        if (style === "Classic")
+          expect(card).toHaveTextContent(/Lee Chase averaged/);
+      }
+    }
+    expect(planSplit({ ...r, has_more: true }).unlisted).toBe(false);
+    expect(planSplit({ ...r, membership_complete: false }).unlisted).toBe(
+      false,
+    );
+    if (r.counterpart) {
+      for (const change of [
+        { group_count: 1 },
+        { generation: "older" },
+        { membership_complete: false },
+      ]) {
+        expect(
+          planSplit({ ...r, counterpart: { ...r.counterpart, ...change } })
+            .unlisted,
+        ).toBe(false);
+      }
+    }
+    // An empty companion row alone doesn't prove non-participation.
+    r.notes = ["Unrelated caveat."];
+    expect(planSplit(r).notes).toEqual(["Unrelated caveat."]);
+    r.notes = ["Player #2 has no appearance on that side in this scope."];
+    r.complete = false;
+    expect(planSplit(r).notes.join(" ")).not.toContain("all qualifying");
+  },
+);
 it("keeps supporting shots with a short requested line without borrowing from the complementary sample", () => {
   const r = fixture(
     withMeasures(q, ["avg_pts", "avg_ast", "avg_reb", "fg_pct", "fg3_pct"]),

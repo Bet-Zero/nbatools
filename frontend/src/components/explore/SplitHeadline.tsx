@@ -44,10 +44,13 @@ function Values({
         col.title.length <= (pair ? 10 : 5),
     );
   return (
-    <div className={"heroValue" + (value.length > 5 ? " wideValue" : "")}>
+    <div
+      className={"heroValue" + (value.length > 5 ? " wideValue" : "")}
+      data-record={(columns.length === 1 && c.title === "W–L") || undefined}
+    >
       {columns.length === 1 ? (
         <>
-          <strong>{value}</strong> {c.title}
+          <strong>{value}</strong> <span className="statUnit">{c.title}</span>
         </>
       ) : (
         <div
@@ -310,7 +313,8 @@ function Sentence({ plan }: { plan: SplitPlan }) {
       ) : (
         "played in"
       )}{" "}
-      {cardText(sampleCount(row.sample.performances, outcome))} {selected}{" "}
+      {cardText(sampleCount(row.sample.performances, outcome))}{" "}
+      {plan.unlisted ? "without" : selected}{" "}
       <span className="playerName">{name}</span> during the{" "}
       {cardText(plan.competition)}.
     </p>
@@ -402,7 +406,8 @@ export default function SplitHeadline({
   const team = sampleTeam(primary);
   const season = artSeason(q);
   const samples = primary.map((s) => {
-    const { row, label } = s;
+    const { row } = s;
+    const label = plan.unlisted ? "Without the selected player" : s.label;
     const count = sampleCount(row.sample.performances, outcome);
     const overall =
       one && !observed && !minimal && shotVolume(row, columns)?.overall;
@@ -423,14 +428,17 @@ export default function SplitHeadline({
       <div key={label} className={minimal ? "minimalSample" : "headlineSample"}>
         {one && classic ? (
           <h4>
-            {[label, outcome !== "games" && outcome]
+            {[
+              plan.unlisted ? "All eligible games" : label,
+              outcome !== "games" && outcome,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </h4>
         ) : (
           <div className="contextCondition">
             {minimal || !one ? label : condition(label, plan)}
-            {delta ? " " : " · "}
+            {plan.unlisted ? <br /> : delta ? " " : " · "}
             <span className="sampleSize">{count}</span>
           </div>
         )}
@@ -500,9 +508,12 @@ export default function SplitHeadline({
           </div>
         )
       )}
-      {one && card === "Classic" && <Sentence plan={plan} />}
+      {(one || (plan.unlisted && !delta)) && classic && (
+        <Sentence plan={plan} />
+      )}
       <SupportingStats items={remaining} />
       {!one &&
+        (!plan.unlisted || delta) &&
         (classic || (purpose === "compare" && !minimal && !!plan.gap)) && (
           <Explanation plan={plan} column={columns[0]} />
         )}
