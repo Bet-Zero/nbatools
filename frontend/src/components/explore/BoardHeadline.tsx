@@ -230,7 +230,7 @@ export function BoardHeadline({
             q.subject === "team" &&
             lead.team_abbrs?.length === 1 && (
               <div className="matchArt singleClub" aria-hidden="true">
-                <Art {...rowArt(lead, q)} />
+                <Art {...rowArt(lead, q)} large />
               </div>
             )}
           {shown.length === 1 && (
@@ -262,7 +262,7 @@ export function BoardHeadline({
                 {multiple && (
                   <div className="matchArt" aria-hidden="true">
                     {q.subject === "team" ? (
-                      <Art {...rowArt(r, q)} />
+                      <Art {...rowArt(r, q)} large={!stacked} />
                     ) : (
                       <HeroArt
                         {...rowArt(r, q)}

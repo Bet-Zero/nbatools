@@ -34,7 +34,7 @@ export default function SingleHero({
     <div className="hero boardHero singleHero">
       {!art.person && art.team && (
         <div className="matchArt singleClub" aria-hidden="true">
-          <Art {...art} />
+          <Art {...art} large />
         </div>
       )}
       <HeroArt {...art} name={who} />

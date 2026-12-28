@@ -423,7 +423,7 @@ export default function SplitHeadline({
       <div className="hero" data-side={purpose}>
         {q.subject === "team" && team && (
           <div className="matchArt singleClub" aria-hidden="true">
-            <Art team={team} season={season} />
+            <Art team={team} season={season} large />
           </div>
         )}
         <HeroArt

@@ -22,6 +22,7 @@ export default function Art({
   label = "",
   fallback,
   compact,
+  large,
   alternate = false,
   ...subject
 }: Subject & {
@@ -29,10 +30,16 @@ export default function Art({
   label?: string;
   fallback?: ReactNode;
   compact?: boolean;
+  large?: boolean;
   alternate?: boolean;
 }) {
   const index = useArtwork();
-  const path = resolveArt(index, kind, subject)[0];
+  // Use the full-size team mark already authorized for this card. A row
+  // thumbnail is a fallback if its larger variant couldn't be loaded.
+  const teamHero = large && kind === "mark";
+  const path =
+    (teamHero ? resolveArt(index, "watermark", subject)[0] : undefined) ??
+    resolveArt(index, kind, subject)[0];
   const image = path && index?.get(path);
   const { team } = subject;
   const code = normalizeTeamAbbreviation(team) ?? undefined;
@@ -78,7 +85,11 @@ export default function Art({
             ? `Representative ${image.club} artwork · ${image.season} collection`
             : undefined
         }
-        loading={kind === "thumbnail" || kind === "mark" ? "lazy" : "eager"}
+        loading={
+          kind === "thumbnail" || (kind === "mark" && !teamHero)
+            ? "lazy"
+            : "eager"
+        }
         decoding="async"
         onError={() => rejectArt(image.url)}
       />

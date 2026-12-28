@@ -75,6 +75,10 @@ it("loads only indexed files, with separate crest and portrait failure paths", a
     container.querySelector<HTMLImageElement>(".teamWatermark");
   await waitFor(() => expect(portrait()).toHaveAttribute("src", url(1)));
   expect(mark()).toHaveAttribute("src", url(4));
+  const crest = render(<Art team="bos" large label="Boston" />);
+  const club = () => crest.container.querySelector("img");
+  expect(club()).toHaveAttribute("src", url(4));
+  expect(club()).toHaveAttribute("loading", "eager");
   fireEvent.error(portrait()!);
   expect(portrait()).toHaveAttribute("src", url(2));
   fireEvent.error(portrait()!);
@@ -82,6 +86,8 @@ it("loads only indexed files, with separate crest and portrait failure paths", a
   expect(mark()).toBeInTheDocument();
   fireEvent.error(mark()!);
   expect(mark()).toBeNull();
+  expect(club()).toHaveAttribute("src", url(6));
+  expect(club()).toHaveAttribute("alt", "Boston");
   expect(screen.queryByText("BOS")).not.toBeInTheDocument();
 });
 
