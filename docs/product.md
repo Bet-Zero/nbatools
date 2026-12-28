@@ -21,6 +21,13 @@ for mixed teams. Distinguish the seasons searched from a player's career.
 Keep material uncertainty and delays close to the finding. Put routine
 definitions in **What counted?** and leave charts closed.
 
+Read the Classic sentence aloud. Connect short stat lines in one thought.
+Pair each ordinary shooting percentage with its own makes and attempts.
+Open **What counted?** to see weighted formulas. Check the actual game dates on
+career answers. Limit delay warnings to the seasons the question can reach.
+In a calendar, name missing months only when the evidence establishes the
+gap. Show a possible rank separately from a verified value, and vice versa.
+
 Try the same player's last ten games as a list, an average, a count and a
 filtered line. The list should summarize the actual games, the average lead
 with the stat and the count name the unit. On a single-player answer with
@@ -181,6 +188,8 @@ team’s games, record and win percentage with the combined win rate.
 With an explicit season, **Saved** and **Recent** keep the resolved definitions
 for these examples. **Copy definition** preserves the calculation and filters.
 CSV and text files include the request even when evidence is partial.
+On a record, `value_basis` describes the win fraction and `sample_metric`
+identifies the statistic behind the separate total and average.
 
 ## Try stat lines locally
 
