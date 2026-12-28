@@ -356,6 +356,107 @@ it("distinguishes a verified rate from the uncertain position of that player at 
   expect(planStudy(r).story).toBeUndefined();
 });
 
+function provisionalRates() {
+  const stage: GameStage = {
+    ...players,
+    by: ["player"],
+    measures: ["total_ast", "total_minutes"],
+    compute: [
+      {
+        op: "per_minute",
+        id: "measured",
+        args: ["total_ast", "total_minutes"],
+      },
+    ],
+    minimums: [{ stat: "games", minimum: 20, by: ["player"] }],
+    rank: { column: "measured", order: "desc", top: 2 },
+  };
+  const r = sample(
+    stage,
+    [
+      { games: 44, total_ast: 240, total_minutes: 1200, measured: 0.2 },
+      { games: 46, total_ast: 180, total_minutes: 1200, measured: 0.15 },
+    ],
+    { total_ast: "AST", total_minutes: "min", measured: "AST/min" },
+  );
+  r.complete = r.membership_complete = r.rank_complete = false;
+  r.additional_possible_groups = 8;
+  for (const [i, row] of r.rows.entries()) {
+    row.rank = row.tied = null;
+    Object.assign(row.evidence, {
+      position_complete: false,
+      membership_complete: false,
+      ties_complete: false,
+      rank_range: [i + 1, i + 9],
+    });
+  }
+  return r;
+}
+it.each(["Classic", "Context", "Minimal", "Comparison"])(
+  "gives the whole requested short field equal weight when the verified rates have uncertain ranks in %s",
+  (style) => {
+    const r = provisionalRates();
+    r.rows.reverse();
+    const { container } = render(
+      <StudyHeadline result={r} style={style} wording="private" />,
+    );
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(
+        /No confirmed leader.*Provisional top 2.*AST\/min/i,
+      );
+      expect(card).toHaveTextContent(
+        /Ray Lake.*44 games.*rank range 1–9.*0\.2.*Bo Hill.*46 games.*rank range 2–10.*0\.15/i,
+      );
+      expect(card).toHaveTextContent(/highest verified rate/i);
+      expect(card).toHaveTextContent("Minimum 20 games");
+      expect(card).not.toHaveTextContent(/#1|could rank ahead|private/i);
+      expect(card.querySelector(".hero img")).toBeNull();
+    }
+    expect(r.rows[0].labels.player).toBe("Bo Hill");
+    expect(planStudy(r).standalone).toMatch(
+      /Provisional top 2.*AST\/min.*Minimum 20 games.*No confirmed leader.*Partial coverage.*8 other players/i,
+    );
+    const source = evidence(r, undefined, planStudy(r));
+    expect(source).toMatchObject({
+      captionNotes: [
+        "Partial coverage",
+        "Showing the top 2 ranks on verified inputs. Ranks, ties or membership may change.",
+      ],
+    });
+  },
+);
+it("never fills a short field using a subset, missing rates, uncertain eligibility or an open tie", () => {
+  for (const change of [
+    (r: StudyResult) => {
+      r.has_more = true;
+    },
+    (r: StudyResult) => {
+      r.group_count = 4;
+    },
+    (r: StudyResult) => {
+      r.rows[1].evidence.eligibility_complete = false;
+    },
+    (r: StudyResult) => {
+      r.rows[1].evidence.verified_tied = 2;
+    },
+    (r: StudyResult) => {
+      r.rows[1].evidence.uncertain_measures = ["measured"];
+    },
+    (r: StudyResult) => {
+      r.rows[1].values.total_minutes = 0;
+    },
+    (r: StudyResult) => {
+      r.rows[1].values.games = 2;
+    },
+    (r: StudyResult) => {
+      r.rows[1].keys = r.rows[0].keys;
+    },
+  ]) {
+    const r = provisionalRates();
+    change(r);
+    expect(planStudy(r).story?.rates).toBeUndefined();
+  }
+});
 it("shows the evidence for each rate before unrelated box statistics", () => {
   const game = {
     game_id: "12",

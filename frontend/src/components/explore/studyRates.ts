@@ -188,61 +188,112 @@ export function rankedRate(
     : leaders;
   const row = selected ?? (first.length === 1 ? first[0] : undefined);
   if (!row) return;
-  const e = row.evidence,
-    rank = e.verified_rank,
-    games = row.values.games,
-    values = row.values;
-  if (
-    !rank ||
-    typeof games !== "number" ||
-    !Number.isSafeInteger(games) ||
-    games < scope.minimum ||
-    (floor && !(Number(values.total_minutes) >= Number(floor.value))) ||
-    (!selected && rank !== 1) ||
-    e.verified_tied !== 1 ||
-    !e.eligibility_complete ||
-    e.uncertain_measures.length ||
-    row.missing.length ||
-    row.context.empty ||
-    e.outcomes?.length
-  )
-    return;
-  const result = calculation(s, r, row);
-  if (!result) return;
-  const { value, unit, title, line, action } = result;
-  const range = e.rank_range;
-  const who = row.labels.player;
-  if (partial) {
+  const reading = (row: StudyRow) => {
+    const e = row.evidence,
+      rank = e.verified_rank,
+      games = row.values.games,
+      values = row.values;
     if (
-      !result.minutes ||
-      !clockBounds(s) ||
-      r.rank_complete !== false ||
-      typeof who !== "string" ||
-      typeof row.keys.player !== "number" ||
-      e.position_complete !== false ||
-      !range ||
-      range[0] !== rank ||
-      range[1] <= range[0] ||
-      row.rank != null ||
-      (row.tied ?? 0) > 1 ||
-      (!selected && leaders.length)
+      !rank ||
+      typeof games !== "number" ||
+      !Number.isSafeInteger(games) ||
+      games < scope.minimum ||
+      (floor && !(Number(values.total_minutes) >= Number(floor.value))) ||
+      e.verified_tied !== 1 ||
+      !e.eligibility_complete ||
+      e.uncertain_measures.length ||
+      row.missing.length ||
+      row.context.empty ||
+      e.outcomes?.length
     )
       return;
-  } else if (
-    !r.rank_complete ||
-    !verifiedSubject(row) ||
-    row.rank !== rank ||
-    row.tied !== 1 ||
-    !e.ties_complete ||
-    !e.position_complete
-  )
-    return;
+    const result = calculation(s, r, row);
+    if (!result) return;
+    const range = e.rank_range;
+    const who = row.labels.player;
+    if (partial) {
+      if (
+        !result.minutes ||
+        !clockBounds(s) ||
+        r.rank_complete !== false ||
+        typeof who !== "string" ||
+        typeof row.keys.player !== "number" ||
+        e.position_complete !== false ||
+        !range ||
+        range[0] !== rank ||
+        range[1] <= range[0] ||
+        row.rank != null ||
+        (row.tied ?? 0) > 1 ||
+        (!selected && leaders.length)
+      )
+        return;
+    } else if (
+      !r.rank_complete ||
+      !verifiedSubject(row) ||
+      row.rank !== rank ||
+      row.tied !== 1 ||
+      !e.ties_complete ||
+      !e.position_complete
+    )
+      return;
+    return { row, e, rank, range, who, games, result };
+  };
+  const main = reading(row);
+  if (!main || (!selected && main.rank !== 1)) return;
+  const { e, rank, range, who, games, result } = main;
+  const { value, unit, title, line, action } = result;
+  const { top, order } = s.rank;
+  // A request for a short list is not answered by the first measured
+  // player alone. Only show the whole list when each result independently
+  // passes the rate and position checks. Never promote a possible entrant.
+  let rates: StudyStory["rates"];
+  if (
+    partial &&
+    !selected &&
+    top &&
+    top > 1 &&
+    top <= 5 &&
+    !r.has_more &&
+    r.group_count === top &&
+    r.rows.length === top
+  ) {
+    const entries = r.rows
+      .flatMap((x) => {
+        const item = reading(x);
+        return item?.range && item.result.unit === unit
+          ? [
+              {
+                row: x,
+                value: item.result.value,
+                sample:
+                  sampleCount(item.games, scope.noun) +
+                  " · Rank range " +
+                  item.range.join("–"),
+              },
+            ]
+          : [];
+      })
+      .sort(
+        (a, b) => a.row.evidence.verified_rank! - b.row.evidence.verified_rank!,
+      );
+    if (
+      entries.length === top &&
+      new Set(entries.map((x) => x.row.keys.player)).size === top &&
+      entries.every(({ row }, i) => row.evidence.verified_rank === i + 1)
+    ) {
+      rates = {
+        title: "Provisional " + (order === "asc" ? "bottom " : "top ") + top,
+        entries,
+      };
+    }
+  }
   const minimum = [
     scope.minimum > 1 && "Minimum " + sampleCount(scope.minimum, scope.noun),
     floor && "Minimum " + amount(Number(floor.value)) + " total minutes",
-    games < 5 && "Small sample",
+    (rates
+      ? rates.entries.some(({ row }) => Number(row.values.games) < 5)
+      : games < 5) && "Small sample",
   ].filter(Boolean);
-  const { top, order } = s.rank;
   const position = partial
     ? top === 1
       ? ""
@@ -271,11 +322,12 @@ export function rankedRate(
       : undefined;
   const others = r.additional_possible_groups;
   const coverage = partial
-    ? (r.notes.some((n) => n.includes("Unverified rounded zeros"))
-        ? "Some minutes are unverified. "
-        : "Partial coverage. ") +
+    ? "Partial coverage. " +
+      (rates ? "The list, ranks and ties can change. " : "") +
       (others
-        ? "The conservative range allows for " +
+        ? (rates
+            ? "The conservative ranges allow for "
+            : "The conservative range allows for ") +
           plural(others, "other player") +
           "." +
           (floor
@@ -287,6 +339,7 @@ export function rankedRate(
     : undefined;
   return {
     identity: row,
+    rates,
     heading: partial
       ? rank === 1
         ? "No confirmed leader"
@@ -300,8 +353,17 @@ export function rankedRate(
     line,
     proportion: result.proportion,
     sample: uncertain,
-    sentence: `${who} ${action} ${result.minutes ? "across" : "in"} ${count}.`,
-    conditions: [...minimum, top && position].filter(Boolean).join(" · "),
+    sentence: rates
+      ? who +
+        " " +
+        action +
+        ". That’s the " +
+        (order === "asc" ? "lowest" : "highest") +
+        " verified rate."
+      : `${who} ${action} ${result.minutes ? "across" : "in"} ${count}.`,
+    conditions: [...minimum, top && !rates && position]
+      .filter(Boolean)
+      .join(" · "),
     coverage,
     detail: !partial && !selected ? poolLabel(r, s) : undefined,
     tableTitle: partial ? title + " · provisional" : title,

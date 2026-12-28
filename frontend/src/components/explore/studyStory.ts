@@ -65,6 +65,10 @@ export type StudyStory = {
   value?: string;
   unit: string;
   sample?: string;
+  rates?: {
+    title: string;
+    entries: { row: StudyRow; value: string; sample: string }[];
+  };
   line?: { value: string; unit: string }[];
   detail?: string;
   tableTitle?: string;

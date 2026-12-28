@@ -37,6 +37,8 @@ type Source = {
   data: SearchResult;
   grid: Grid;
   label: string;
+  /** Literal status notes already explained by the structured table heading. */
+  captionNotes?: string[];
   /** Card already has the scope and notes. Tables and logs stand alone. */
   selfContainedCard?: boolean;
   split?: Pick<
@@ -341,6 +343,7 @@ function Selection({
   grid,
   label,
   wording,
+  captionNotes,
   selfContainedCard,
   split,
   include,
@@ -466,7 +469,11 @@ function Selection({
           : "",
       !("view" in data) ? data.population_note : "",
     ]),
-  ).filter((line): line is string => Boolean(line));
+  ).filter(
+    (line): line is string =>
+      Boolean(line) &&
+      !(scope === "Table" && line && captionNotes?.includes(line)),
+  );
   const key = JSON.stringify([
     scope,
     context,

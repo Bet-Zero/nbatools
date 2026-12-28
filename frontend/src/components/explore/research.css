@@ -108,6 +108,31 @@
     var(--font-sans);
   letter-spacing: -0.04em;
 }
+.story .rateList > div:last-child {
+  border-bottom: none;
+}
+.story .rateUnit {
+  display: inline-block;
+}
+.story .rateScope {
+  color: var(--text-secondary);
+  text-wrap: balance;
+  margin-bottom: 6px;
+}
+.story .rateList > div > span {
+  font-size: 0.9125rem;
+  font-weight: 600;
+  flex: 1 1 10rem;
+}
+.story .rateList small {
+  display: block;
+  color: var(--text-secondary);
+  font-weight: 450;
+  font-size: 0.78rem;
+}
+.story .rateList b {
+  font-variant-numeric: tabular-nums;
+}
 .studyHeading {
   display: flex;
   flex-wrap: wrap;

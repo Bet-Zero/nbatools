@@ -55,6 +55,7 @@ function Story({
   result: StudyResult;
 }) {
   const { identity: row, heading, unit, value, sample, alternatives } = story;
+  const period = studyPeriod(r).replace(/(\d{4})-(\d{2})/g, "$1–$2");
   const player = story.player ?? row?.keys.player;
   const who =
     story.displayName ??
@@ -93,7 +94,29 @@ function Story({
   }
   return (
     <>
-      {story.sides ? (
+      {story.rates ? (
+        <div className="hero researchHero story">
+          <h4>{cardText(heading)}</h4>
+          <h2>
+            {cardText(story.rates.title)}{" "}
+            <span className="rateUnit">· {unit}</span>
+          </h2>
+          <small className="rateScope">
+            {cardText([period, story.conditions].filter(Boolean).join(" · "))}
+          </small>
+          <div className="histories rateList">
+            {story.rates.entries.map((item) => (
+              <div key={String(item.row.keys.player)}>
+                <span>
+                  {subjectLabel(item.row)}
+                  <small>{cardText(item.sample)}</small>
+                </span>
+                <b>{item.value}</b>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : story.sides ? (
         <StudySides
           pair={story.sides}
           style={style}
@@ -186,7 +209,9 @@ function Story({
         <p className="note">{story.detail}</p>
       )}
       {story.player && !who && <p className="note">{question}</p>}
-      {story.conditions && <p className="note">{cardText(story.conditions)}</p>}
+      {story.conditions && !story.rates && (
+        <p className="note">{cardText(story.conditions)}</p>
+      )}
       {warnings(r.notes)
         .filter(
           (n) =>
@@ -207,9 +232,7 @@ function Story({
             {n}
           </p>
         ))}
-      <p className="note storyPeriod">
-        {cardText(studyPeriod(r).replace(/(\d{4})-(\d{2})/g, "$1–$2"))}
-      </p>
+      {!story.rates && <p className="note storyPeriod">{cardText(period)}</p>}
     </>
   );
 }

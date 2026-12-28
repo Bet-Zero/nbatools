@@ -613,6 +613,9 @@ export function evidence(
   if ("view" in data) {
     const shooting = shootingRank(data);
     const stage = data.request.stages.find((s) => s.name === data.view);
+    // This caption already describes the provisional list and its bounds.
+    // The original notes and full ranking label still belong to the data files.
+    const shortField = plan?.story?.rates;
     const titled =
       shooting ||
       attendanceFor(data) ||
@@ -622,6 +625,15 @@ export function evidence(
       grid: studyGrid(data, plan),
       wording:
         plan?.standalone ?? studyTitle(data.request, data.rows, playerName),
+      ...(shortField &&
+        plan?.standalone && {
+          captionNotes: [
+            "Partial coverage",
+            "Showing the top " +
+              shortField.entries.length +
+              " ranks on verified inputs. Ranks, ties or membership may change.",
+          ],
+        }),
       label:
         (plan?.step ?? (titled ? studyEvidenceTitle(data) : data.view)) +
         (data.order_by
