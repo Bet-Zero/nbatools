@@ -156,13 +156,28 @@ export function gameBreakdown(r: GameResult) {
   const detail = simple ? season : fullScope();
   const sample = [games, simple && dates].filter(Boolean).join(" ");
   const whole = isComplete(r) && r.rows.length === r.group_count;
-  const latest = whole
+  const recent = whole
     ? [...r.rows]
         .sort((a, b) =>
           b.sample.start_date!.localeCompare(a.sample.start_date!),
         )
         .slice(0, series.shooting ? 2 : 3)
     : [];
+  // Two empty denominators aren't a useful rate comparison. Keep those
+  // games on the table without substituting older games as the "latest".
+  const noRecentShots =
+    series.shooting &&
+    recent.length > 0 &&
+    recent.every((row) => row.sample.denominator === 0);
+  const latest = noRecentShots ? [] : recent;
+  const recentNote =
+    noRecentShots && s.denominator
+      ? s.numerator +
+        " of " +
+        s.denominator +
+        " · No attempts in the latest " +
+        plural(recent.length, "game")
+      : undefined;
   const oneYear =
     !q.end_season ||
     q.end_season === q.season ||
@@ -170,7 +185,19 @@ export function gameBreakdown(r: GameResult) {
   return {
     kind: "byGame" as const,
     who,
-    summary,
+    summary: recentNote
+      ? { ...summary, unit: "overall", basis: recentNote }
+      : summary,
+    rateBasis:
+      series.shooting && s.denominator && latest.length > 1
+        ? "Overall · " +
+          summary.value +
+          " (" +
+          s.numerator +
+          "/" +
+          s.denominator +
+          ")"
+        : undefined,
     label: series.label,
     total:
       !series.shooting &&

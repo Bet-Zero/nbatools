@@ -644,11 +644,8 @@ export default function GameAnswer({
       return (
         <>
           <time dateTime={date}>{cardText(shortDate(date))}</time>
-          {Array.isArray(row.value) && row.value[0]?.opponent_team_abbr && (
-            <small className={styles.gameDetail}>
-              {row.value[0].venue === "away" ? "@ " : "vs "}
-              {row.value[0].opponent_team_abbr}
-            </small>
+          {series.opponent(row) && (
+            <small className={styles.gameDetail}>{series.opponent(row)}</small>
           )}
         </>
       );
@@ -742,6 +739,7 @@ export default function GameAnswer({
           aria-label={
             "View games for " +
             (league?.who ?? identity(row, result)) +
+            (series && series.opponent(row) ? " " + series.opponent(row) : "") +
             (request.sequence ? " " + dateRange(row.sample) : "") +
             (rankedGames ? " " + (rankedMatchup(row, rankedGames) ?? "") : "")
           }
@@ -1656,6 +1654,7 @@ export function GameHeadline({
       readings={finding.examples.length ? finding.examples : [finding.summary]}
       basis={
         (finding.examples.length === 1 && finding.examples[0].makes) ||
+        (style !== "Classic" && finding.rateBasis) ||
         (finding.summary.basis
           ? (finding.examples.length ? "Overall · " : "") +
             finding.summary.basis

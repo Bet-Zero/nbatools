@@ -457,7 +457,10 @@ function gameGrid(
   const performances = !!series || gameRows(data) || namedMark(data) === "open";
   const showSample = !countsSample && !performances;
   function gameName(r: ResultRow) {
-    if (series) return r.sample.start_date!;
+    if (series)
+      return [r.sample.start_date, series.opponent(r)]
+        .filter(Boolean)
+        .join("\n");
     if (league) return league.who;
     if (calendar && group === "Month" && typeof r.group?.month === "string")
       return timeLabel("month", r.group.month);

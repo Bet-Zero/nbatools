@@ -156,6 +156,15 @@ export function byGame(r: GameResult, includeSelection = false) {
     label: [q.period, unit].filter(Boolean).join(" "),
     shooting,
     raw,
+    opponent: (row: ResultRow) => {
+      const g = Array.isArray(row.value) && row.value[0];
+      if (!g || !g.opponent_team_abbr) return;
+      return (
+        (g.venue === "away" ? "@ " : "vs ") +
+        g.opponent_team_abbr +
+        (g.venue === "neutral" ? " (neutral)" : "")
+      );
+    },
     value: (row: ResultRow) => gameStat(metric, raw(row)),
   };
 }

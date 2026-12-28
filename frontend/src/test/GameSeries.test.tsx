@@ -134,6 +134,48 @@ it("leaves a page in source order and never calls its endpoints the latest games
   });
 });
 
+it("keeps the pooled rate when the latest games have no attempts, and still shows a real zero", () => {
+  const r = series();
+  r.request.metric = "ft_pct";
+  r.request.calculation = "rate";
+  r.period_measure = "ft_pct";
+  r.unit = "FT%";
+  const shots = (n: number, d: number) => ({
+    numerator: n,
+    denominator: d,
+    average: d ? n / d : null,
+    total: null,
+  });
+  r.rows.forEach((row, i) => {
+    const { start_date } = row.sample;
+    const attempts = start_date! >= "2025-11-26" ? 0 : 2;
+    row.sample = { ...row.sample, ...shots(i < 2 ? 1 : 0, attempts) };
+    row.value = row.answer_value = row.sample.average;
+  });
+  r.qualified = { ...r.qualified, ...shots(2, 8) };
+  expect(planGame(r)).toMatchObject({
+    kind: "byGame",
+    examples: [],
+    summary: {
+      value: "25.0%",
+      unit: "overall",
+      basis: "2 of 8 · No attempts in the latest 2 games",
+    },
+  });
+  const last = r.rows[4];
+  last.sample = { ...last.sample, ...shots(0, 2) };
+  last.value = last.answer_value = 0;
+  r.qualified = { ...r.qualified, ...shots(2, 10) };
+  expect(planGame(r)).toMatchObject({
+    kind: "byGame",
+    rateBasis: "Overall · 20.0% (2/10)",
+    examples: [
+      { value: "0.0%", makes: "0/2" },
+      { value: "—", makes: "No attempts" },
+    ],
+  });
+});
+
 it("keeps rank, duplicate IDs, uncertain groups and unrelated subjects out of the game overview", () => {
   const r = series();
   expect(
@@ -245,7 +287,7 @@ it("honors a non-scoring game list through sorting, date selection and a restric
     sentence: expect.stringContaining("42 assists"),
   });
   const file = evidence(sorted);
-  expect(file.grid.rows[0]).toEqual(["2025-11-27", "8", "Win"]);
+  expect(file.grid.rows[0]).toEqual(["2025-11-27\n@ BOS", "8", "Win"]);
   const one = exportSelection(sorted, 0, 1);
   const text = report(one, "txt");
   expect(text).toMatch(/opponent team abbr BOS/);
