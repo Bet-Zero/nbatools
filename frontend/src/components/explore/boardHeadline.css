@@ -413,6 +413,7 @@
 .singleHero .cardSubject small.shotBasis {
   margin: 3px 0 0;
   font-size: 0.79rem;
+  white-space: pre-line;
   text-wrap: balance;
 }
 .answerCard .singleHero .singleStats {

@@ -275,6 +275,7 @@ export function incompleteRanking(r: GameResult) {
   return {
     kind: "leader" as const,
     scope,
+    noMinimum: sample?.noMinimum,
     heading:
       tied > 1 ? tied + " tied for first · Confirmed" : "First place confirmed",
     entries,
@@ -340,17 +341,14 @@ export function partialProfile(
     tag,
     reading: { value, unit, wide: !!possible },
     basis: [
-      possible && "Possible range",
-      sample,
+      possible ? "Possible range" + (subtotal ? "\n" : " · ") + sample : sample,
       (r.request.calculation === "average" || !confirmed) &&
         count < 5 &&
         "Small sample",
     ]
       .filter(Boolean)
       .join(" · "),
-    coverage: confirmed
-      ? "Partial coverage. Other ranks may change."
-      : "Partial coverage. Rank uncertain.",
+    coverage: confirmed ? "Other ranks may change." : "Rank uncertain.",
   };
 }
 

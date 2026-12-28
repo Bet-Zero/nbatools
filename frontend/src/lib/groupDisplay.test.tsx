@@ -472,19 +472,24 @@ it("explains why uncertain scoring can still have a conclusive leader", () => {
   r.notes = ["Excluded 22 rows with unresolved appearances or conditions."];
   const { container, rerender } = render(<GameHeadline result={r} />);
   for (const card of [container, copyCard(container)]) {
-    expect(card).toHaveTextContent(/Possible range.*No other player can catch/);
-    expect(card).toHaveTextContent(/22 player-game records/);
-    expect(card).not.toHaveTextContent("22 rows");
     expect(card).toHaveTextContent(
-      "Other possible entries on the list include Other player",
+      /Possible range.*Unresolved games can’t change the leader/,
     );
+    expect(card).toHaveTextContent(
+      /Partial coverage.*22 player-game records excluded.*Other ranks may change/,
+    );
+    expect(card.textContent?.match(/player-game records/g)).toHaveLength(1);
+    expect(card).not.toHaveTextContent("22 rows");
+    expect(card).toHaveTextContent("Possible additions include Other player");
     expect(card.querySelector(".singleHero .rangeValue")).toHaveTextContent(
       "565–757",
     );
   }
   r.rows[0].evidence!.ties_complete = false;
   rerender(<GameHeadline result={r} />);
-  expect(container).not.toHaveTextContent(/can catch|first place confirmed/i);
+  expect(container).not.toHaveTextContent(
+    /can’t change the leader|first place confirmed/i,
+  );
   expect(container.querySelector(".rangeValue")).toBeNull();
 });
 
@@ -501,6 +506,9 @@ it("distinguishes a player's verified appearances from team games and leaves unp
   row.game_ids = ["a", "b", "c"];
   const { container, rerender } = render(<GameHeadline result={r} />);
   for (const card of [container, copyCard(container)]) {
+    expect(card.querySelector(".shotBasis")?.textContent).toMatch(
+      /Possible range\n565/,
+    );
     expect(card).toHaveTextContent(
       /First place confirmed.*IND without Bo Hill.*565–757 PTS.*Possible range.*565 confirmed in 3 appearances.*led the Indiana Pacers.*Partial coverage/,
     );
@@ -770,14 +778,28 @@ it("separates a confirmed conditional leader from an uncertain total in prose an
     teams: [{ id: 900, name: "Denver Nuggets", abbr: "DEN" }],
     players: [{ id: 100, name: "Special Guest" }],
   };
-  const { container } = render(<GameHeadline result={r} />);
-  for (const card of [container, copyCard(container)]) {
-    expect(card).toHaveTextContent(
-      /Sample leader led the Denver Nuggets in total points when Special Guest didn’t play/,
-    );
-    expect(card).toHaveTextContent(/565–757/);
-    expect(card).not.toHaveTextContent(/scored 565/);
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const style of ["Classic", "Context", "Comparison", "Minimal"]) {
+    rerender(<GameHeadline result={r} style={style} />);
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(
+        /DEN without Special Guest.*565–757.*regular season/,
+      );
+      if (style === "Classic")
+        expect(card).toHaveTextContent(
+          /Sample leader led the Denver Nuggets in total points when Special Guest didn’t play/,
+        );
+      expect(card).not.toHaveTextContent(/scored 565|Highest first/);
+    }
   }
+  const average = {
+    ...r,
+    request: { ...r.request, calculation: "average" as const },
+  };
+  average.rows[0].evidence!.uncertain_measures = ["avg_pts"];
+  average.rows[0].evidence!.value_ranges = { avg_pts: [18, 23] };
+  rerender(<GameHeadline result={average} />);
+  expect(container).toHaveTextContent(/points per game.*No minimum games set/);
 });
 
 function pooled(): GameResult {

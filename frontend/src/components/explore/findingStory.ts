@@ -205,9 +205,7 @@ function firstPlace(r: GameResult, plan: Extract<Finding, { kind: "leader" }>) {
   // reaches this path. A range for the total doesn't reopen that race.
   const note =
     possible && !q.analysis && q.calculation === "total" && q.rank === "desc"
-      ? q.subject === "team"
-        ? " No other team can catch them, even with the unresolved games."
-        : " No other player can catch him, even with the unresolved games."
+      ? " Unresolved games can’t change the leader."
       : possible || !value
         ? " The exact figure is uncertain."
         : "";
@@ -241,7 +239,9 @@ export function findingStory(r: GameResult, plan: Finding) {
     return (
       first && {
         sentence: first.sentence,
-        scope: first.specific ? format(season) : scope,
+        scope: first.specific
+          ? format(season) + (plan.noMinimum ? " · No minimum games set" : "")
+          : scope,
         condition: first.condition,
       }
     );

@@ -1430,12 +1430,35 @@ export function GameHeadline({
     finding?.kind === "leader" || finding?.kind === "provisional"
       ? partialProfile(r, finding)
       : undefined;
+  // Count excluded entries in their actual unit, never as distinct games.
+  const excludedRecords =
+    (finding?.kind === "leader" || finding?.kind === "provisional") &&
+    r.excluded &&
+    !q.period &&
+    (!q.basis || q.basis === "game") &&
+    r.notes.includes(exclusionNote(r))
+      ? plural(
+          r.excluded,
+          q.subject === "team" ? "team-game record" : "player-game record",
+        ) + " excluded for unresolved appearances or conditions."
+      : undefined;
+  const combinedCoverage = profile && partial && excludedRecords;
   const narrative =
     finding &&
-    (style === "Classic" || style === "Context" || finding.kind === "streak")
+    (profile ||
+      style === "Classic" ||
+      style === "Context" ||
+      finding.kind === "streak")
       ? findingStory(r, finding)
       : undefined;
   const story = style === "Classic" ? narrative : undefined;
+  const profileCondition =
+    profile &&
+    narrative &&
+    "condition" in narrative &&
+    typeof narrative.condition === "string"
+      ? narrative.condition
+      : undefined;
   const openTie =
     finding?.kind === "game" &&
     finding.named &&
@@ -1565,7 +1588,15 @@ export function GameHeadline({
       {story.scope && <p className="note">{cardText(story.scope)}</p>}
     </>
   ) : (
-    <p>{cardText(overall || runScope || finding?.scope || scope)}</p>
+    <p>
+      {cardText(
+        (profileCondition && narrative && narrative.scope) ||
+          overall ||
+          runScope ||
+          finding?.scope ||
+          scope,
+      )}
+    </p>
   );
   const header = league ? (
     <SingleHero
@@ -1580,11 +1611,7 @@ export function GameHeadline({
       who={identity(profile.row)}
       art={rowArt(profile.row, q)}
       tag={profile.tag}
-      condition={
-        story && "condition" in story && typeof story.condition === "string"
-          ? story.condition
-          : undefined
-      }
+      condition={profileCondition}
       readings={[profile.reading]}
       basis={profile.basis}
     />
@@ -1837,7 +1864,15 @@ export function GameHeadline({
         <>
           {header}
           {scopeNote}
-          {profile && <p className="note">{profile.coverage}</p>}
+          {profile && (
+            <p className="note">
+              {cardText(
+                (combinedCoverage
+                  ? "Partial coverage · " + excludedRecords + " "
+                  : "Partial coverage. ") + profile.coverage,
+              )}
+            </p>
+          )}
         </>
       ) : (
         answer
@@ -1851,13 +1886,12 @@ export function GameHeadline({
         </p>
       ) : r.possible_entrants?.length ? (
         <p className="note">
-          {profile
-            ? "Other possible entries on the list include"
-            : "Possible additions include"}{" "}
+          Possible additions include{" "}
           {new Intl.ListFormat("en").format(r.possible_entrants)}.
         </p>
       ) : null}
       {!openTie &&
+        !combinedCoverage &&
         !!r.excluded &&
         (finding?.kind === "game" && finding.named && r.display_complete ? (
           <p className="note">
@@ -1866,18 +1900,8 @@ export function GameHeadline({
           </p>
         ) : (
           <p className="note">
-            {(finding?.kind === "leader" || finding?.kind === "provisional") &&
-            !q.period &&
-            (!q.basis || q.basis === "game") &&
-            r.notes.includes(exclusionNote(r))
-              ? cardText(
-                  plural(
-                    r.excluded,
-                    q.subject === "team"
-                      ? "team-game record"
-                      : "player-game record",
-                  ) + " excluded for unresolved appearances or conditions.",
-                )
+            {excludedRecords
+              ? cardText(excludedRecords)
               : (r.notes.find((n) =>
                   n.startsWith("Excluded " + r.excluded + " row"),
                 ) ?? plural(r.excluded, "row") + " excluded.")}
