@@ -431,6 +431,26 @@ it.each(["Classic", "Context", "Minimal", "Comparison"])(
     });
   },
 );
+it.each([
+  [{ wl: "W" }, "Wins"],
+  [{ wl: "L" }, "Losses"],
+  [{ venue: "away" }, "Road games"],
+  [{ venue: "home" }, "Home games"],
+] as const)(
+  "retains the sample without a GP floor in standalone provisional tables for %s",
+  (rule, label) => {
+    const r = provisionalRates();
+    const stage = r.request.stages[0];
+    if (stage.kind !== "games") throw Error("Expected games");
+    stage.minimums = [];
+    stage.steps = [rule];
+    const plan = planStudy(r);
+    expect(plan.story?.rates).toBeDefined();
+    expect(plan.standalone).toContain(label);
+    expect(evidence(r, undefined, plan).wording).toContain(label);
+    expect(plan.standalone).not.toContain("Minimum 1 ");
+  },
+);
 it("never fills a short field using a subset, missing rates, uncertain eligibility or an open tie", () => {
   for (const change of [
     (r: StudyResult) => {

@@ -288,6 +288,9 @@ export function rankedRate(
     }
   }
   const minimum = [
+    // A standalone table has GP, not the card's per-player "road games"
+    // labels. Preserve the population even with no qualifying floor.
+    rates && scope.minimum <= 1 && scope.noun !== "games" && scope.label,
     scope.minimum > 1 && "Minimum " + sampleCount(scope.minimum, scope.noun),
     floor && "Minimum " + amount(Number(floor.value)) + " total minutes",
     (rates
