@@ -19,6 +19,7 @@ export default function SingleHero({
   clubs,
   art,
   tag,
+  condition,
   readings,
   basis,
 }: {
@@ -26,6 +27,7 @@ export default function SingleHero({
   clubs?: string[] | null;
   art: Subject;
   tag?: string;
+  condition?: string;
   readings: Reading[];
   basis?: string;
 }) {
@@ -60,6 +62,9 @@ export default function SingleHero({
           </h2>
         </div>
         {tag && <h4>{cardText(tag)}</h4>}
+        {condition && (
+          <small className="sampleCondition">{cardText(condition)}</small>
+        )}
         {readings.length === 1 ? (
           <div className="heroValue">
             <strong

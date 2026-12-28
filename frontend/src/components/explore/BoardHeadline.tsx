@@ -80,6 +80,20 @@ export function BoardHeadline({
       : undefined;
   const tieCount =
     ranked && leader && (lead.tied ?? 0) > 1 ? lead.tied : undefined;
+  const absence =
+    leader && !tieCount && !multiple ? sample?.absence : undefined;
+  const teamGames = absence?.teamGames;
+  const appearances =
+    teamGames &&
+    teamGames > 1 &&
+    lead.sample.performances === lead.sample.games &&
+    lead.sample.games === lead.game_ids?.length &&
+    lead.sample.games <= teamGames &&
+    new Set(lead.game_ids).size === lead.sample.games
+      ? (lead.sample.games === teamGames
+          ? "All "
+          : lead.sample.games + " of ") + plural(teamGames, "team game")
+      : undefined;
   const small = shown.filter((r) => r.sample.performances < 5);
   const few =
     (q.analysis || (ranked && q.calculation === "average")) && small.length > 0;
@@ -313,12 +327,13 @@ export function BoardHeadline({
                   style === "Context") && (
                   <small className="sampleBasis">
                     {!multiple &&
-                      (ranking?.games
-                        ? sampleCount(r.sample.performances, ranking.games)
-                        : plural(
-                            r.sample.performances,
-                            sample?.noun ?? "game",
-                          ))}
+                      (appearances ??
+                        (ranking?.games
+                          ? sampleCount(r.sample.performances, ranking.games)
+                          : plural(
+                              r.sample.performances,
+                              sample?.noun ?? "game",
+                            )))}
                     {q.calculation === "record" && typeof r.value === "number"
                       ? (multiple ? "" : " · ") +
                         basketballNumber(r.value, true) +
@@ -371,7 +386,9 @@ export function BoardHeadline({
                   r.sample.start_date &&
                   r.sample.end_date && (
                     <small>
-                      {dateSpan(r.sample.start_date, r.sample.end_date)}
+                      {cardText(
+                        dateSpan(r.sample.start_date, r.sample.end_date),
+                      )}
                     </small>
                   )}
               </div>
@@ -506,10 +523,10 @@ export function BoardHeadline({
           }
         >
           {cardText(
-            (ranking?.scope ?? sample?.scope ?? support).replace(
-              /\b(\d{4})-(\d{2})(?!-\d{2})\b/g,
-              "$1–$2",
-            ),
+            (classic && absence
+              ? absence.period
+              : (ranking?.scope ?? sample?.scope ?? support)
+            ).replace(/\b(\d{4})-(\d{2})(?!-\d{2})\b/g, "$1–$2"),
           )}
           {meetings && (
             <> · {cardText(plural(meetings, "head-to-head game"))}</>

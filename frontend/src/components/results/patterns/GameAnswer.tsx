@@ -1580,6 +1580,11 @@ export function GameHeadline({
       who={identity(profile.row)}
       art={rowArt(profile.row, q)}
       tag={profile.tag}
+      condition={
+        story && "condition" in story && typeof story.condition === "string"
+          ? story.condition
+          : undefined
+      }
       readings={[profile.reading]}
       basis={profile.basis}
     />
@@ -1831,8 +1836,8 @@ export function GameHeadline({
       ) : header ? (
         <>
           {header}
-          {profile && <p className="note">{profile.coverage}</p>}
           {scopeNote}
+          {profile && <p className="note">{profile.coverage}</p>}
         </>
       ) : (
         answer
@@ -1847,7 +1852,7 @@ export function GameHeadline({
       ) : r.possible_entrants?.length ? (
         <p className="note">
           {profile
-            ? "Others who may qualify include"
+            ? "Other possible entries on the list include"
             : "Possible additions include"}{" "}
           {new Intl.ListFormat("en").format(r.possible_entrants)}.
         </p>

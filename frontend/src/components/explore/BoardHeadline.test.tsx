@@ -717,6 +717,51 @@ it("distinguishes a qualification on averages from a minimum sample", () => {
   expect(headline(r).container).not.toHaveTextContent(/No minimum games/);
 });
 
+it("distinguishes player appearances from the games a teammate missed on a club leaderboard", () => {
+  const r: GameResult = {
+    ...data,
+    complete: true,
+    request: {
+      ...newRequest(),
+      season: "2025-26",
+      metric: "ast",
+      calculation: "total",
+      team_ids: [455],
+      steps: [{ player_id: 12, state: "missed" }],
+    },
+    identities: {
+      players: [{ id: 12, name: "Pat Moon" }],
+      teams: [{ id: 455, name: "East Comets", abbr: "EC" }],
+    },
+    matched: { ...data.rows[0].sample, games: 3, team_games: 3, teams: 1 },
+    rows: [
+      {
+        ...data.rows[0],
+        rank: 1,
+        tied: 1,
+        value: 14,
+        game_ids: ["a", "c"],
+        sample: { ...data.rows[0].sample, games: 2, total: 14 },
+      },
+    ],
+  };
+  const check = headline(r);
+  for (const card of [check.container, copyCard(check.container)]) {
+    expect(card).toHaveTextContent(
+      /14 AST.*2 of 3 team games.*Near led the East Comets in total assists when Pat Moon didn’t play.*2025–26 regular season/,
+    );
+    expect(card).not.toHaveTextContent(/qualifying players|Team games missed/);
+  }
+  r.rows[0].game_ids = ["a", "a"];
+  expect(headline(r).container).not.toHaveTextContent("2 of 3");
+  r.rows[0].game_ids = ["a", "c"];
+  r.excluded = 1;
+  expect(headline(r).container).not.toHaveTextContent("2 of 3");
+  r.request.steps.push({ wl: "W" });
+  const card = headline(r).container;
+  expect(card).toHaveTextContent(/Team games missed by Pat Moon.*Wins/i);
+  expect(card).not.toHaveTextContent("when Pat Moon didn’t play");
+});
 it("keeps the appearance count with a role leaderboard and makes small samples visible", () => {
   const ranked: GameResult = {
     ...data,

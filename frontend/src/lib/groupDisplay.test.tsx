@@ -476,7 +476,7 @@ it("explains why uncertain scoring can still have a conclusive leader", () => {
     expect(card).toHaveTextContent(/22 player-game records/);
     expect(card).not.toHaveTextContent("22 rows");
     expect(card).toHaveTextContent(
-      "Others who may qualify include Other player",
+      "Other possible entries on the list include Other player",
     );
     expect(card.querySelector(".singleHero .rangeValue")).toHaveTextContent(
       "565–757",
@@ -488,6 +488,33 @@ it("explains why uncertain scoring can still have a conclusive leader", () => {
   expect(container.querySelector(".rangeValue")).toBeNull();
 });
 
+it("distinguishes a player's verified appearances from team games and leaves unproved bounds alone", () => {
+  const r = partialBoard();
+  r.request.team_ids = [1];
+  r.request.steps = [{ player_id: 2, state: "missed" }];
+  r.identities = {
+    teams: [{ id: 1, name: "Indiana Pacers", abbr: "IND" }],
+    players: [{ id: 2, name: "Bo Hill" }],
+  };
+  const row = r.rows[0];
+  row.sample = { ...row.sample, total: 565, performances: 3, games: 3 };
+  row.game_ids = ["a", "b", "c"];
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /First place confirmed.*IND without Bo Hill.*565–757 PTS.*Possible range.*565 confirmed in 3 appearances.*led the Indiana Pacers.*Partial coverage/,
+    );
+    expect(card).not.toHaveTextContent("3 team games");
+  }
+  row.game_ids = ["a", "a", "c"];
+  rerender(<GameHeadline result={r} />);
+  expect(container).not.toHaveTextContent("565 confirmed");
+  row.game_ids = ["a", "b", "c"];
+  row.evidence!.value_ranges.total_pts = [514, 757];
+  rerender(<GameHeadline result={r} />);
+  expect(container).toHaveTextContent("514–757 PTS");
+  expect(container).not.toHaveTextContent(/(514|565) confirmed/);
+});
 it.each([
   "position_complete",
   "eligibility_complete",
@@ -666,7 +693,7 @@ it("keeps the role, sample and possible position with a known per-game value", (
   const { container, rerender } = render(<GameHeadline result={r} />);
   for (const card of [container, copyCard(container)]) {
     expect(card).toHaveTextContent(
-      /First place confirmed.*23.0 PPG.*2 bench appearances.*Small sample.*Partial coverage.*No minimum games set.*Other player/,
+      /First place confirmed.*23.0 PPG.*2 bench appearances.*Small sample.*No minimum games set.*Partial coverage.*Other player/,
     );
   }
   Object.assign(proof, {

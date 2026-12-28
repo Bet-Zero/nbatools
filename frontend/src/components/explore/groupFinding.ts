@@ -11,7 +11,12 @@ import { rankedSample } from "./rankAnswer";
 import { requestedColumns } from "./boardColumns";
 import { combinedClubs, pairedBox } from "../../lib/gameOrder";
 import { groupIdentity, teammateSplit } from "../../lib/groupDisplay";
-import { displayUnit, placement, plural } from "../../lib/resultDisplay";
+import {
+  amount,
+  displayUnit,
+  placement,
+  plural,
+} from "../../lib/resultDisplay";
 import {
   calculationLabel,
   describeScope,
@@ -304,10 +309,32 @@ export function partialProfile(
   if (!entry || !entry.value) return;
   const { row, value, tag, noun, unit, possible } = entry;
   const count = row.sample.performances;
-  const sample = plural(
-    count,
-    (row.evidence?.sample_complete ? "" : "verified ") + noun,
-  );
+  // The low end is not generally a known subtotal. Identify the games behind
+  // it only if this player's measure, source value and full list agree.
+  const q = r.request;
+  const metric = "total_" + q.metric;
+  const e = row.evidence;
+  const subtotal =
+    possible &&
+    q.calculation === "total" &&
+    !q.analysis &&
+    (!q.basis || q.basis === "game") &&
+    (q.subject ?? "player") === "player" &&
+    row.player_id != null &&
+    e?.sample_complete === false &&
+    e.uncertain_measures.length === 1 &&
+    e.uncertain_measures[0] === metric &&
+    e.value_ranges[metric]?.[0] === row.value &&
+    row.value === row.sample.total &&
+    typeof row.value === "number" &&
+    Number.isSafeInteger(row.value) &&
+    count > 0 &&
+    row.game_ids.length === count &&
+    new Set(row.game_ids).size === count
+      ? amount(row.value) + " confirmed in " + plural(count, "appearance")
+      : null;
+  const sample =
+    subtotal ?? plural(count, (e?.sample_complete ? "" : "verified ") + noun);
   return {
     row,
     tag,

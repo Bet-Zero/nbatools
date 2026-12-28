@@ -16,6 +16,7 @@ import {
 } from "./gameScope";
 import type { planGame } from "./presentation";
 import { groupSample } from "./groupSample";
+import { missedLeaderScope } from "./rankAnswer";
 import { shot } from "./lineStory";
 
 type Finding = NonNullable<ReturnType<typeof planGame>>;
@@ -190,21 +191,12 @@ function firstPlace(r: GameResult, plan: Extract<Finding, { kind: "leader" }>) {
   if (plan.entries.length > 1 || plan.more)
     return { sentence: "The tie for first in " + metric + " is confirmed." };
   if (!who) return;
-  const team =
+  const club =
     q.team_ids?.length === 1 && q.subject !== "team"
-      ? r.identities?.teams.find((t) => t.id === q.team_ids?.[0])?.name
+      ? r.identities?.teams.find((t) => t.id === q.team_ids?.[0])
       : undefined;
-  const [step] = q.steps;
-  const missed =
-    q.steps.length === 1 &&
-    "player_id" in step &&
-    step.state === "missed" &&
-    !step.reason &&
-    !step.conditions?.length &&
-    step.side !== "opponent"
-      ? r.identities?.players.find((x) => x.id === step.player_id)?.name
-      : undefined;
-  const suffix = team && missed ? " when " + missed + " didn’t play" : "";
+  const team = club?.name;
+  const absence = missedLeaderScope(r);
   const order =
     q.rank === "asc"
       ? " had the lowest " + metric
@@ -219,25 +211,11 @@ function firstPlace(r: GameResult, plan: Extract<Finding, { kind: "leader" }>) {
       : possible || !value
         ? " The exact figure is uncertain."
         : "";
-  const specific =
-    team &&
-    missed &&
-    q.subject !== "team" &&
-    q.rank === "desc" &&
-    !q.analysis &&
-    !q.min_attempts &&
-    q.minimum === 1 &&
-    !q.opponent_ids?.length &&
-    !q.game_ids?.length &&
-    !q.player_ids?.length &&
-    !q.start_date &&
-    !q.end_date &&
-    !q.limit &&
-    !q.period &&
-    (!q.basis || q.basis === "game");
   return {
-    sentence: named(who, q.subject === "team") + order + suffix + "." + note,
-    specific,
+    sentence:
+      named(who, q.subject === "team") + (absence?.claim ?? order + ".") + note,
+    specific: !!absence,
+    condition: absence?.condition,
   };
 }
 
@@ -264,6 +242,7 @@ export function findingStory(r: GameResult, plan: Finding) {
       first && {
         sentence: first.sentence,
         scope: first.specific ? format(season) : scope,
+        condition: first.condition,
       }
     );
   }

@@ -216,6 +216,74 @@ const rookieNotes = new Set([
   "Prior NBA regular-season appearances also establish veteran status.",
 ]);
 
+// Only this narrow shape lets the sentence replace the full scope. A
+// teammate merely being absent from the box score is not a missed game.
+export function missedLeaderScope(result: GameResult) {
+  const q = result.request;
+  const [step] = q.steps;
+  if (
+    q.steps.length !== 1 ||
+    !("player_id" in step) ||
+    step.state !== "missed" ||
+    step.side === "opponent" ||
+    step.reason ||
+    step.conditions?.length ||
+    q.team_ids?.length !== 1 ||
+    q.subject === "team" ||
+    q.group_by !== "player" ||
+    q.rank !== "desc" ||
+    !["average", "total"].includes(q.calculation) ||
+    q.metric === "plus_minus" ||
+    q.analysis ||
+    q.min_attempts ||
+    q.minimum !== 1 ||
+    q.opponent_ids?.length ||
+    q.game_ids?.length ||
+    q.player_ids?.length ||
+    q.start_date ||
+    q.end_date ||
+    q.limit ||
+    q.period ||
+    q.matchup ||
+    q.sequence ||
+    q.split_by_player ||
+    q.court_minutes ||
+    (q.basis && q.basis !== "game")
+  )
+    return;
+  const club = result.identities?.teams.find((t) => t.id === q.team_ids?.[0]);
+  const missed = result.identities?.players.find(
+    (p) => p.id === step.player_id,
+  )?.name;
+  if (!club?.name || !missed) return;
+  const metric = metricLabels[q.metric].toLowerCase();
+  const measure =
+    q.calculation === "total" ? "total " + metric : metric + " per game";
+  const games = result.matched;
+  const teamGames =
+    result.complete &&
+    result.membership_complete !== false &&
+    !result.excluded &&
+    games?.teams === 1 &&
+    games.games === games.team_games &&
+    Number.isSafeInteger(games.games)
+      ? games.games
+      : undefined;
+  return {
+    condition: club.abbr && club.abbr + " without " + missed,
+    period: seasonSpan(q) + " " + q.season_type.toLowerCase(),
+    claim:
+      " led " +
+      clubName(club.name) +
+      " in " +
+      measure +
+      " when " +
+      missed +
+      " didn’t play.",
+    teamGames,
+  };
+}
+
 export function rankedSample(result: GameResult) {
   const q = result.request,
     line = q.analysis,
@@ -258,7 +326,8 @@ export function rankedSample(result: GameResult) {
     (!line || line.rank_by?.startsWith("avg_")) &&
     q.calculation === "average" &&
     who === "player";
-  if (!qualified && !average && !sample) return;
+  const absence = missedLeaderScope(result);
+  if (!qualified && !average && !sample && !absence) return;
   const scope =
     qualified || sample
       ? [
@@ -321,6 +390,7 @@ export function rankedSample(result: GameResult) {
     return [n];
   });
   return {
+    absence,
     support,
     scope,
     notes,
@@ -393,6 +463,7 @@ export function boardLeader(
       return "The leaders finished with the same win percentage.";
     return "The leaders each finished with " + score + " " + label + ".";
   }
+  if (sample?.absence) return who + sample.absence.claim;
   const high = q.rank === "desc";
   const best = high ? "highest" : "lowest",
     most = high ? "most" : "fewest";

@@ -473,6 +473,14 @@
 .answerCard .singleHero:not(.paired, .stacked) h4 {
   margin: 10px 0 5px;
 }
+.answerCard .singleHero .sampleCondition {
+  display: block;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  margin-bottom: 5px;
+  color: var(--text-secondary);
+  text-wrap: balance;
+}
 .answerCard:has(.singleHero) .matchSummary {
   text-wrap: pretty;
   font-size: 0.9167rem;
