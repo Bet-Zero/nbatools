@@ -549,3 +549,59 @@ def test_isolated_r2_runtime_serves_the_restored_manifest_via_active_pointer(
     assert served["answers"] == store.answer_hashes(reference_samples(restored_data))
     assert served["monitor"] and served["ready"] and served["health"] == "ok"
     assert bucket.calls and set(bucket.calls) == {"get"}
+
+
+@pytest.mark.parametrize("replacement", [None, "staging", "probe", "finalize"])
+def test_publication_checks_same_website_at_each_pointer_boundary(
+    protected_transaction, monkeypatch, replacement
+):
+    from datetime import UTC
+
+    from tools import daily_worker, live_service
+    from tools.release_eligibility import Website
+
+    client, args, when = protected_transaction
+    original = client.objects[POINTER]
+    authority = args["authority"]
+    site = Website("8" * 40)
+    assert authority.code_sha != site.revision
+    checks = []
+
+    def status():
+        boundary = ["staging", "probe", "finalize"][len(checks)]
+        checks.append(boundary)
+        active = json.loads(client.objects[POINTER])
+        return dict(
+            checked_at=datetime.now(UTC).isoformat(),
+            application_revision="9" * 40 if replacement == boundary else site.revision,
+            active_generation=active["generation_id"],
+            manifest_sha256=active["manifest_sha256"],
+        )
+
+    def answers(sha, generation, manifest, expected, *, observation):
+        assert sha == site.revision
+        assert generation == NEXT
+        assert manifest == authority.prepared_manifest_sha256
+        assert expected == authority.answers_sha256
+        observation.update(args["receipt"]["candidate_probe"], served_at=when.isoformat())
+        return dict(ok=True)
+
+    monkeypatch.setattr(live_service, "status", status)
+    monkeypatch.setattr(live_service, "verify", answers)
+    args.update(
+        site=site,
+        probe=lambda generation: daily_worker._hosted_probe(site, generation, authority, NOW),
+    )
+    if replacement is None:
+        final = release.publish(client, "dummy", **args)
+        assert checks == ["staging", "probe", "finalize"]
+        assert final["workflow_sha"] == authority.code_sha
+        assert site.revision not in json.dumps(final)
+        assert evidence.verify_daily_receipt(final, authority, rehearsal=False) == NEXT
+    else:
+        with pytest.raises(ValueError, match="Incorrect production"):
+            release.publish(client, "dummy", **args)
+        assert checks[-1] == replacement
+        assert client.objects[POINTER] == original
+        assert client.put_order.count(POINTER) == (0 if replacement == "staging" else 2)
+        assert store.read(args["journal"] / "result.json")["state"] == "restored"

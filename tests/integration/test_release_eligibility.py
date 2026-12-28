@@ -1,0 +1,376 @@
+"""Adversarial main history and Actions evidence. No credentials or network."""
+
+import subprocess
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from tools import release_contract as model
+from tools import release_eligibility as gate
+from tools import schedule_release as schedule
+
+ROOT = model.ROOT
+RAW = (ROOT / model.CONTRACT).read_bytes()
+V1 = model.Contract((1,), 1, 1, 1)
+
+
+def test_current_tree_honors_reviewed_storage_and_ci():
+    assert model.Contract.parse(RAW) == V1
+    assert model.fingerprint(lambda path: (ROOT / path).read_bytes()) == model.FORMAT_V1
+    assert gate.hashlib.sha256((ROOT / gate.CI).read_bytes()).hexdigest() == gate.CI_DIGEST
+    assert model.document((ROOT / "vercel.json").read_bytes())["git"]["deploymentEnabled"] is False
+
+
+@pytest.mark.parametrize(
+    "before,after",
+    [
+        (b'"schema": 1', b'"schema": true'),
+        (b'"schema": 1', b'"schema": 2'),
+        (b'"schema": 1', b'"schema": 1, "schema": 1'),
+        (b'"schema": 1', b'"extra": 1, "schema": 1'),
+        (b'"website"', b'"other"'),
+        (b"[1]", b"[]"),
+        (b"[1]", b"[1,1]"),
+        (b"[1]", b"[true]"),
+        (b"[1]", b"[[1]]"),
+        (b"[1]", b"1"),
+        (b'"writes": 1', b'"writes": 1.0'),
+        (b'"writes": 1', b'"writes": -1'),
+        (b'"requires_probe": 1', b'"requires_probe": null'),
+        (b'"serves_probe": 1', b'"serves_probe": "1"'),
+        (b'"updater"', b'"updater": {}, "updater"'),
+        (b'"writes": 1', b'"writes": 1, "override": true'),
+        (b'"schema"', b"broken"),
+    ],
+)
+def test_malformed_contract(before, after):
+    assert before in RAW
+    with pytest.raises(ValueError):
+        model.Contract.parse(RAW.replace(before, after))
+
+
+def test_compatibility_is_directional():
+    dual = replace(V1, reads=(1, 2))
+    successor = replace(V1, writes=2)
+    model.compatible(dual, V1)
+    model.compatible(dual, successor)
+    with pytest.raises(ValueError):
+        model.compatible(V1, successor)
+    with pytest.raises(ValueError):
+        model.compatible(dual, replace(V1, requires_probe=2))
+
+
+@pytest.mark.parametrize(
+    "file,old,new",
+    [
+        ("validation_control.py", b'"home_team_id"', b'"host_team"'),
+        ("schemas.py", b'"starter_position_raw"', b'"role"'),
+        ("generation_manifest.py", b"REUSE_SCHEMA = 2", b"REUSE_SCHEMA = 3"),
+        ("generation_manifest.py", b'"storage_generation"', b'"parent"'),
+        ("data_source.py", b'"generation_id"', b'"revision"'),
+        ("data_source.py", b'"metadata/active_generation.json"', b'"metadata/current.json"'),
+        ("qualified_slices.py", b'"receipt.json"', b'"current.json"'),
+        (
+            "daily_store.py",
+            b'"receipt_sha256": sha(encode(receipt))',
+            b'"receipt": sha(encode(receipt))',
+        ),
+    ],
+)
+def test_format_guard_detects_real_storage_drift(file, old, new):
+    def read(path):
+        raw = (ROOT / path).read_bytes()
+        if path.endswith("/" + file):
+            assert old in raw
+            return raw.replace(old, new)
+        return raw
+
+    assert model.fingerprint(read) != model.FORMAT_V1
+
+
+def test_reader_optimization_and_comments_do_not_require_worker_migration():
+    def read(path):
+        source = (ROOT / path).read_bytes()
+        if path.endswith("/data_source.py"):
+            source += b"\n\ndef warm_cache():\n    import pandas\n    return pandas\n"
+        return b"# revised docs\n" + source
+
+    assert model.fingerprint(read) == model.FORMAT_V1
+
+
+@pytest.fixture
+def evidence(monkeypatch):
+    rules = dict(
+        id=30681507,
+        target="branch",
+        source_type="Repository",
+        source="Bet-Zero/nbatools",
+        conditions={"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
+        enforcement="active",
+        bypass_actors=[],
+        current_user_can_bypass="never",
+        rules=[
+            dict(type="deletion"),
+            dict(type="non_fast_forward"),
+            dict(type="pull_request", parameters=dict(required_approving_review_count=0)),
+            dict(
+                type="required_status_checks",
+                parameters=dict(
+                    strict_required_status_checks_policy=True,
+                    do_not_enforce_on_create=False,
+                    required_status_checks=[dict(context="checks", integration_id=15368)],
+                ),
+            ),
+        ],
+    )
+    repo = dict(full_name="Bet-Zero/nbatools", id=1206758648)
+    run = dict(
+        name="Foundation",
+        path=".github/workflows/ci.yml",
+        workflow_id=258895111,
+        status="completed",
+        conclusion="success",
+        event="push",
+        head_branch="main",
+        id=123,
+        run_attempt=1,
+        repository=repo,
+        head_repository=repo,
+    )
+    job = dict(
+        name="checks",
+        run_id=123,
+        run_attempt=1,
+        status="completed",
+        conclusion="success",
+        steps=[
+            dict(name=name, status="completed", conclusion="success")
+            for name in (
+                "Run make setup",
+                "Run make check",
+                "Run make test",
+                "Run make test-web",
+                "Run make build",
+                "Check shipped dependencies",
+            )
+        ],
+    )
+    state = SimpleNamespace(
+        rules=rules, run=run, job=job, main=None, checked=[], count=1, second=None
+    )
+
+    def api(path):
+        if path == "rulesets/30681507":
+            return rules
+        if path == "git/ref/heads/main":
+            tip = state.second if state.checked and state.second else state.main
+            return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": tip}}
+        if path.startswith("actions/workflows/258895111/runs?event=push&branch=main&head_sha="):
+            sha = path.split("head_sha=")[1].split("&")[0]
+            state.checked.append(sha)
+            return dict(
+                total_count=state.count,
+                workflow_runs=[dict(head_sha=sha, head_commit=dict(id=sha)) | run],
+            )
+        assert path == "actions/runs/123/attempts/1/jobs"
+        return dict(total_count=1, jobs=[dict(head_sha=state.checked[-1]) | job])
+
+    monkeypatch.setattr(gate, "api", api)
+    return state
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "bypass",
+        "hidden",
+        "unknown",
+        "wrong app",
+        "any app",
+        "wrong job",
+        "loose",
+        "create",
+        "no PR",
+        "no deletion",
+        "force",
+        "wrong branch",
+        "exception",
+        "disabled",
+        "foreign",
+        "reviewers",
+    ],
+)
+def test_protection_is_effective_not_just_named(evidence, change):
+    gate.protection()
+    rules = evidence.rules
+    checks = rules["rules"][-1]["parameters"]
+    required = checks["required_status_checks"][0]
+    actions = {
+        "bypass": lambda: rules.update(bypass_actors=[dict(actor_id=1)]),
+        "hidden": lambda: rules.pop("bypass_actors"),
+        "unknown": lambda: rules.pop("current_user_can_bypass"),
+        "wrong app": lambda: required.update(integration_id=1),
+        "any app": lambda: required.pop("integration_id"),
+        "wrong job": lambda: required.update(context="Foundation"),
+        "loose": lambda: checks.update(strict_required_status_checks_policy=False),
+        "create": lambda: checks.update(do_not_enforce_on_create=True),
+        "no PR": lambda: rules["rules"].pop(2),
+        "no deletion": lambda: rules["rules"].pop(0),
+        "force": lambda: rules["rules"].pop(1),
+        "wrong branch": lambda: rules["conditions"]["ref_name"].update(include=["main"]),
+        "exception": lambda: rules["conditions"]["ref_name"].update(exclude=[gate.MAIN]),
+        "disabled": lambda: rules.update(enforcement="evaluate"),
+        "foreign": lambda: rules.update(source="elsewhere"),
+        "reviewers": lambda: rules["rules"][2]["parameters"].update(
+            required_approving_review_count=1
+        ),
+    }
+    actions[change]()
+    with pytest.raises((ValueError, KeyError)):
+        gate.protection()
+
+
+@pytest.mark.parametrize(
+    "target,key,value",
+    [
+        ("run", "name", "other"),
+        ("run", "event", "pull_request"),
+        ("run", "event", "workflow_dispatch"),
+        ("run", "workflow_id", 123),
+        ("run", "path", "other.yml"),
+        ("run", "head_sha", "0" * 40),
+        ("run", "head_commit", dict(id="0" * 40)),
+        ("run", "head_branch", "dev"),
+        ("run", "repository", dict(id=2)),
+        ("run", "head_repository", dict(id=2)),
+        ("run", "conclusion", "failure"),
+        ("run", "status", "queued"),
+        ("job", "name", "Foundation"),
+        ("job", "run_id", 124),
+        ("job", "run_attempt", 2),
+        ("job", "head_sha", "0" * 40),
+        ("job", "status", "waiting"),
+        ("job", "conclusion", "skipped"),
+        ("job", "steps", []),
+        ("step", "conclusion", "skipped"),
+        ("step", "status", "waiting"),
+    ],
+)
+def test_exact_foundation(evidence, monkeypatch, target, key, value):
+    monkeypatch.setattr(gate, "blob", lambda sha, path: (ROOT / path).read_bytes())
+    gate.foundation("a" * 40)
+    data = evidence.job["steps"][2] if target == "step" else getattr(evidence, target)
+    data[key] = value
+    with pytest.raises(ValueError):
+        gate.foundation("a" * 40)
+
+
+@pytest.fixture
+def history(tmp_path, monkeypatch, evidence):
+    """A real repository with an intentionally stale tracking ref."""
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
+
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "user.name", "fixture")
+
+    def commit(path, raw):
+        target = tmp_path / path
+        target.parent.mkdir(exist_ok=True, parents=True)
+        if raw is None:
+            target.unlink()
+        else:
+            target.write_bytes(raw)
+        git("add", ".")
+        git("commit", "-qm", "fixture")
+        return git("rev-parse", "HEAD")
+
+    for path in [*model.SURFACE, gate.CI, "vercel.json", model.CONTRACT, schedule.WORKFLOW_PATH]:
+        target = tmp_path / path
+        target.parent.mkdir(exist_ok=True, parents=True)
+        target.write_bytes((ROOT / path).read_bytes())
+    binding = schedule.registration(schedule.WORKFLOW.read_bytes())
+    old = commit("app", b"previous")
+    worker = commit("app", b"new updater")
+    git("update-ref", "refs/remotes/origin/main", worker)
+    registration = replace(binding, revision=worker)
+    register = commit(schedule.WORKFLOW_PATH, registration.render().encode())
+    site = commit("app", b"new website")
+    evidence.main = site
+    monkeypatch.setattr(model, "ROOT", tmp_path)
+    return SimpleNamespace(
+        old=old, worker=worker, register=register, site=site, commit=commit, git=git
+    )
+
+
+def test_release_uses_remote_registration_for_forward_and_rollback(history, evidence):
+    h = history
+    assert gate.qualify(h.site, None) == h.worker
+    assert gate.qualify(h.old, None) == h.worker
+    assert evidence.checked == [h.site, h.worker, h.old, h.worker]
+    with pytest.raises(ValueError, match="registration"):
+        gate.qualify(h.site, h.old)
+    assert gate.qualify(h.old, h.site, migration=True) == h.site
+    with pytest.raises(ValueError, match="successor"):
+        gate.qualify(h.site, h.old, migration=True)
+    evidence.checked.clear()
+    evidence.second = h.register
+    with pytest.raises(ValueError, match="Main changed"):
+        gate.qualify(h.site, None)
+
+
+def test_side_parent_and_stale_or_missing_main_fail_closed(history, evidence):
+    h = history
+    h.git("switch", "-qc", "other")
+    side = h.commit("side", b"unreleased")
+    h.git("switch", "-q", "main")
+    h.git("merge", "-q", "--no-ff", "-m", "merge", "other")
+    evidence.main = h.git("rev-parse", "HEAD")
+    h.git("update-ref", "refs/remotes/origin/main", side)
+    with pytest.raises(ValueError, match="history"):
+        gate.qualify(side, None)
+    evidence.main = "f" * 40
+    with pytest.raises(subprocess.CalledProcessError):
+        gate.qualify(h.site, None)
+
+
+@pytest.mark.parametrize(
+    "path,raw",
+    [
+        (model.CONTRACT, None),
+        (model.CONTRACT, b"{}"),
+        (model.CONTRACT, RAW.replace(b"[1]", b"[2]")),
+        (model.CONTRACT, RAW.replace(b'"writes": 1', b'"writes": 2')),
+        ("vercel.json", b'{"git":{"deploymentEnabled":true}}'),
+        (gate.CI, b"name: Foundation"),
+        (schedule.WORKFLOW_PATH, schedule.WORKFLOW.read_bytes() + b"\n"),
+    ],
+)
+def test_ineligible_main_releases(history, evidence, path, raw):
+    evidence.main = history.commit(path, raw)
+    with pytest.raises(ValueError):
+        gate.qualify(evidence.main, None)
+
+
+def test_only_exact_legacy_can_lack_contract(monkeypatch):
+    monkeypatch.setattr(model, "git", lambda *args: b"")
+    assert model.contract(model.LEGACY) == V1
+    with pytest.raises(ValueError):
+        model.contract("e" * 40)
+    with pytest.raises(ValueError):
+        model.contract(model.LEGACY[:12])
+    monkeypatch.setattr(gate, "main_tip", lambda: "a" * 40)
+    monkeypatch.setattr(gate, "protection", lambda: None)
+    monkeypatch.setattr(gate, "registered", lambda sha: SimpleNamespace(revision=model.LEGACY))
+    with pytest.raises(ValueError, match="legacy"):
+        gate.qualify("a" * 40, None)
+
+
+@pytest.mark.parametrize("count", [0, 2])
+def test_missing_or_ambiguous_ci_never_falls_back_to_another_sha(history, evidence, count):
+    evidence.count = count
+    with pytest.raises(ValueError, match="Foundation"):
+        gate.qualify(history.site, None)

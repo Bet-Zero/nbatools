@@ -484,3 +484,67 @@ def test_scheduled_retry_reopens_real_checkpoint_and_preserves_alerts(job, monke
     else:
         assert third["result"]["evidence_reason"] == "qualification"
         assert calls == paths + [paths[1], paths[1]]
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_unchanged_update_pins_website_and_preserves_worker_identity(job, monkeypatch, changed):
+    from tools import release_eligibility as gate
+
+    root, vault, seed = job
+    site = "7" * 40
+    checked = []
+
+    def status():
+        return dict(
+            application_revision=site if not changed or len(checked) < 2 else "9" * 40,
+            checked_at=datetime.now(UTC).isoformat(),
+            active_generation="seed",
+            manifest_sha256=seed["manifest_sha256"],
+        )
+
+    def verify(sha, generation, manifest, expected, **kwargs):
+        checked.append((sha, generation, manifest, expected))
+        return {"ok": True}
+
+    monkeypatch.setattr(gate.live_service, "status", status)
+    monkeypatch.setattr(gate.live_service, "verify", verify)
+    monkeypatch.setattr(gate, "qualify", lambda website, worker: checked.append((website, worker)))
+    monkeypatch.setattr(worker.update, "advance", lambda *args, **kwargs: dict(state="unchanged"))
+    monkeypatch.setattr(worker.update, "monitor", lambda *args, **kwargs: dict(state="healthy"))
+    monkeypatch.setattr(store, "verified_active", lambda *args: seed)
+    monkeypatch.setattr(store, "archive_pins", lambda *args: ("a" * 64, "f" * 64))
+    monkeypatch.setattr(worker.Scheduled, "authorize", lambda *args: "1")
+    monkeypatch.setattr(
+        worker.jobs, "slot", lambda task, now: (datetime(2026, 12, 12, 14, 17, tzinfo=UTC), None)
+    )
+    scheduled = worker.Scheduled(object(), "isolated", {}, lambda: True)
+    result = worker.run(root, vault, "update", scheduled=scheduled)
+    assert checked == [(site, CODE), (site, "seed", "a" * 64, "f" * 64)]
+    assert result["state"] == ("failed" if changed else "unchanged")
+    assert result["code"] == CODE
+    assert store.read(vault / worker.HEAD)["code_sha"] == CODE
+
+
+def test_invalid_site_cannot_start_acquisition_or_strand_pending_journal(job, monkeypatch):
+    root, vault, _ = job
+    before = store.read(vault / worker.HEAD)
+    pending = dict(before, transaction={"directory": "f" * 32})
+    worker._commit(vault, before, pending)
+
+    def reconcile(root, vault, head, scheduled):
+        assert head == pending
+        worker._commit(vault, pending, before)
+        return before
+
+    def refuse(code):
+        assert store.read(vault / worker.HEAD) == before
+        raise ValueError("release evidence unavailable")
+
+    monkeypatch.setattr(worker, "_reconcile", reconcile)
+    monkeypatch.setattr(worker.Website, "approved", refuse)
+    monkeypatch.setattr(worker.Scheduled, "authorize", lambda *args: "1")
+    monkeypatch.setattr(worker.update, "advance", lambda *a, **kw: pytest.fail("acquisition"))
+    scheduled = worker.Scheduled(object(), "isolated", {}, lambda: True)
+    with pytest.raises(ValueError, match="release evidence"):
+        worker.run(root, vault, "update", scheduled=scheduled)
+    assert not (vault / "runs").exists()

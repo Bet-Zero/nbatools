@@ -349,3 +349,60 @@ def test_only_exact_scheduler_definition_can_approve_lineage(main, monkeypatch):
         install.authorize("update")
     with pytest.raises(ValueError, match="lineage approval"):
         replace(BIND, lineage_sha256="unknown").render()
+
+
+@pytest.mark.parametrize("operation", ["monitor", "restore"])
+@pytest.mark.parametrize("replacement", [False, True])
+def test_live_checks_bind_website_separately_from_backup(
+    operation, replacement, tmp_path, monkeypatch
+):
+    from tools import release_eligibility as gate
+
+    site = "7" * 40
+    calls = []
+    samples = {"a": "b"}
+    digest = watch.live_service.probe.answer_fingerprint(samples)
+    head = dict(BIND.pointer, code_sha=CODE, answers_sha256=digest)
+
+    def status():
+        return dict(
+            application_revision="8" * 40 if replacement and len(calls) > 1 else site,
+            checked_at=datetime.now(UTC).isoformat(),
+            active_generation=BIND.generation,
+            manifest_sha256=BIND.manifest,
+        )
+
+    def verify(sha, generation, manifest, answers, *, observation):
+        calls.append((sha, generation, manifest, answers))
+        if observation is not None:
+            observation.update(cutoff="2026-12-21")
+        return dict(ok=True)
+
+    monkeypatch.setattr(gate, "qualify", lambda website, updater: calls.append((website, updater)))
+    monkeypatch.setattr(watch.live_service, "status", status)
+    monkeypatch.setattr(watch.live_service, "verify", verify)
+    monkeypatch.setattr(watch, "inspect", lambda *args: (head, {}))
+    monkeypatch.setattr(watch, "_expected", lambda *args: digest)
+    monkeypatch.setattr(watch, "gaps", lambda *args: {})
+    monkeypatch.setattr(watch, "latest", lambda *args: "pin")
+    monkeypatch.setattr(watch.worker, "_load", lambda *args, **kw: (BIND.pointer, None))
+    monkeypatch.setattr(
+        watch.worker.update,
+        "clean_restore",
+        lambda *args: dict(state="restored", probe=dict(cutoff="2026-12-21", answers=samples)),
+    )
+
+    def restore(pin, vault):
+        assert pin == "pin"
+        watch.store._write_once(vault / watch.worker.HEAD, watch.store.encode(head))
+
+    reader = SimpleNamespace(restore=restore)
+    check = getattr(watch, operation)
+    if replacement:
+        with pytest.raises(ValueError, match="Incorrect production"):
+            check(reader, tmp_path, BIND)
+    else:
+        assert check(reader, tmp_path, BIND)["state"] == (
+            "healthy" if operation == "monitor" else "restored"
+        )
+    assert calls == [(site, CODE), (site, BIND.generation, BIND.manifest, digest)]
