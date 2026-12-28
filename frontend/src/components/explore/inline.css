@@ -98,6 +98,9 @@
 .wording:first-child {
   padding-left: 14px;
 }
+.askLine .wording > span {
+  color: inherit;
+}
 
 /* Answer card and responsive layout */
 .layout {
@@ -1131,12 +1134,17 @@
 
 /* Study styles and group navigation */
 .researchPage .askLine .wording {
+  min-width: 0;
+  padding-block: 0;
+  margin-block: 6px;
+}
+/* WebKit doesn't clamp the native button's anonymous inner box.
+   The full wording remains the button's name and opens for editing. */
+.researchPage .askLine .wording:not(:focus-visible) > span {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   overflow: hidden;
-  padding-block: 0;
-  margin-block: 6px;
 }
 .researchCard.Context :not(.singleHero) > .cardSubject {
   padding: 9px;

@@ -59,8 +59,14 @@ export default function AnswerQuestion({
         ) : (
           <Icon name="search" size={18} />
         )}
-        <button className="wording" title={title} ref={opener} onClick={change}>
-          {keepUnits(title)}
+        <button
+          className="wording"
+          aria-label={title}
+          title={title}
+          ref={opener}
+          onClick={change}
+        >
+          <span>{keepUnits(title)}</span>
         </button>
         <button aria-label="Quick edit" onClick={quick}>
           <Icon name="edit" />

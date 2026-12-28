@@ -50,11 +50,11 @@ it("opens the submitted words without prompting and cancels an edit after dismis
   fireEvent.keyDown(input, { key: "Escape" });
   expect(input).toHaveAttribute("aria-expanded", "false");
   fireEvent.keyDown(input, { key: "Escape" });
-  expect(screen.getByText(caption)).toHaveFocus();
+  expect(screen.getByRole("button", { name: caption })).toHaveFocus();
   fireEvent.click(screen.getByText(caption));
   expect(screen.getByRole("combobox")).toHaveValue("Maxey PPG");
   fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
-  expect(screen.getByText(caption)).toHaveFocus();
+  expect(screen.getByRole("button", { name: caption })).toHaveFocus();
   expect(ask).not.toHaveBeenCalled();
 });
 
@@ -63,13 +63,24 @@ it("keeps thresholds together in the question bar without changing the editable 
   const { input } = open(text, text);
   expect(input).toHaveValue(text);
   fireEvent.keyDown(input, { key: "Escape" });
-  const closed = screen.getByText(text);
+  const closed = screen.getByRole("button", { name: text });
   expect(closed.textContent).toContain("6+\u00a0assists");
   expect(closed).toHaveAttribute("title", text);
   fireEvent.click(closed);
   expect(screen.getByRole("combobox")).toHaveValue(text);
 });
 
+it("keeps the whole question accessible inside a compact research button", () => {
+  const long =
+    "Who averaged at least 25 PPG and 7 assists against top-5 defenses in at least three regular seasons?";
+  const { input } = open(long, long);
+  fireEvent.keyDown(input, { key: "Escape" });
+  const closed = screen.getByRole("button", { name: long });
+  expect(closed).toHaveFocus();
+  expect(closed.querySelector("span")).toHaveTextContent(long);
+  fireEvent.click(closed);
+  expect(screen.getByRole("combobox")).toHaveValue(long);
+});
 it("keeps an opponent ranking together in card copy", () => {
   expect(cardText("Against the top 5 defenses")).toBe(
     "Against the top\u00a05 defenses",
@@ -107,6 +118,6 @@ it("never separates a shooting denominator from its numerator for a line break",
     <p>{cardText("from three (179 of 274 attempts) in 17 games")}</p>,
   );
   expect(container.querySelector("span")?.textContent).toBe(
-    "179\u00a0of\u00a0274 attempts)",
+    "(179\u00a0of\u00a0274 attempts)",
   );
 });
