@@ -47,6 +47,11 @@
   flex-shrink: 0;
   vertical-align: middle;
 }
+/* A white wordmark can disappear against the light card, leaving just
+   its dark symbol. Trace the actual silhouette, never a player photo. */
+:root[data-theme="Light"] .explore img.clubMark:not(.faceThumb) {
+  filter: drop-shadow(0 0 0.55px #000c) drop-shadow(0 0.35px 0.6px #0005);
+}
 .explore .hero h2 .clubMark {
   width: 22px;
   height: 22px;

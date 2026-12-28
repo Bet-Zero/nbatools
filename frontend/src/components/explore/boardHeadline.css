@@ -455,6 +455,11 @@
   right: 3%;
   opacity: 0.15;
 }
+/* Keep the crest in the header on tall stat lines. Centering a wide mark
+   over the full card can leave a fragment touching the player's head. */
+.answerCard .hero.singleHero:has(> .portrait) > .teamWatermark {
+  height: min(94%, 44cqi);
+}
 .boardHero.singleHero:has(> .portrait) {
   padding-right: 40%;
 }
