@@ -70,6 +70,23 @@ class Binding:
         store.QUALIFIED[key] = self.generation, self.manifest, self.published_at
 
 
+def registration(raw):
+    """Parse only an exact rendering of the registered schedule."""
+    env = dict(re.findall(r'^      ([A-Z0-9_]+): "([^"\n]+)"$', raw.decode(), re.M))
+    binding = Binding(
+        env["REVIEWED_CODE"],
+        env["ACTIVATION"],
+        env["APPROVED_DECISION"],
+        env["FIRST_GENERATION"],
+        env["FIRST_MANIFEST"],
+        env["FIRST_PUBLISHED_AT"],
+        env.get("APPROVED_LINEAGE_SHA256"),
+    )
+    if raw != binding.render().encode():
+        raise ValueError("Unexpected scheduler definition")
+    return binding
+
+
 def approval(run_id):
     if not re.fullmatch("[1-9][0-9]{0,19}", run_id):
         raise ValueError("Supply a numeric protected activation run")

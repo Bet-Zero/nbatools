@@ -13,6 +13,7 @@ from tools import daily_worker as worker
 from tools import live_service
 from tools import r2_publication as policy
 from tools import worker_recovery as recovery
+from tools.release_eligibility import Website
 
 
 def latest(reader):
@@ -139,11 +140,11 @@ def gaps(work, head, now):
 
 
 def monitor(reader, work, binding):
+    site = Website.approved(binding.revision)
     head, index = inspect(reader, work)
     answers = _expected(reader, work, head, index, binding)
     observed = {}
-    result = live_service.verify(
-        binding.revision,
+    result = site.verify(
         head["generation_id"],
         head["manifest_sha256"],
         answers,
@@ -159,6 +160,7 @@ def monitor(reader, work, binding):
 
 def restore(reader, work, binding):
     """Independently recover the published worker and a second clean serving tree."""
+    site = Website.approved(binding.revision)
     vault = work / "restored"
     root = work / "restored-worker"
     pin = latest(reader)
@@ -175,8 +177,6 @@ def restore(reader, work, binding):
     expected = pins.answers_sha256 if pins else head["answers_sha256"]
     if live_service.probe.answer_fingerprint(probe["probe"]["answers"]) != expected:
         raise ValueError("Clean restoration differs from its published samples")
-    if not live_service.verify(
-        binding.revision, pointer["generation_id"], pointer["manifest_sha256"], expected
-    )["ok"]:
+    if not site.verify(pointer["generation_id"], pointer["manifest_sha256"], expected)["ok"]:
         raise ValueError("Recovered snapshot and hosted application differ")
     return dict(state="restored", cutoff=probe["probe"]["cutoff"])

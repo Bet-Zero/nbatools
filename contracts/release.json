@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "website": {"reads": [1], "serves_probe": 1},
+  "updater": {"writes": 1, "requires_probe": 1}
+}

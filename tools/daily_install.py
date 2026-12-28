@@ -25,17 +25,11 @@ class Refused(ValueError):
 def _registration():
     """Read the predecessor registration from the reviewed checkout, never from the bucket."""
     raw = subprocess.check_output(["git", "show", f"HEAD:{worker.WORKFLOW_PATH}"], cwd=store.ROOT)
-    env = dict(re.findall(r'^      ([A-Z0-9_]+): "([^"\n]+)"$', raw.decode(), re.M))
-    binding = schedule_release.Binding(
-        env["REVIEWED_CODE"],
-        env["ACTIVATION"],
-        env["APPROVED_DECISION"],
-        env["FIRST_GENERATION"],
-        env["FIRST_MANIFEST"],
-        env["FIRST_PUBLISHED_AT"],
-        env.get("APPROVED_LINEAGE_SHA256"),
-    )
-    if raw != binding.render().encode() or binding.revision == store.code_revision():
+    try:
+        binding = schedule_release.registration(raw)
+    except (KeyError, ValueError) as error:
+        raise Refused("Unexpected predecessor registration") from error
+    if binding.revision == store.code_revision():
         raise Refused("Unexpected predecessor registration")
     subprocess.run(
         ["git", "merge-base", "--is-ancestor", binding.revision, "HEAD"], cwd=store.ROOT, check=True
