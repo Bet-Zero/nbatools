@@ -140,7 +140,7 @@ def gaps(work, head, now):
 
 
 def monitor(reader, work, binding):
-    site = Website.approved(binding.revision)
+    site = Website.approved(binding)
     head, index = inspect(reader, work)
     answers = _expected(reader, work, head, index, binding)
     observed = {}
@@ -160,7 +160,12 @@ def monitor(reader, work, binding):
 
 def restore(reader, work, binding):
     """Independently recover the published worker and a second clean serving tree."""
-    site = Website.approved(binding.revision)
+    # Even a website outage must not suppress independent recovery of the bytes.
+    try:
+        site = Website.approved(binding)
+    except Exception as error:
+        failure = error
+        site = None
     vault = work / "restored"
     root = work / "restored-worker"
     pin = latest(reader)
@@ -177,6 +182,8 @@ def restore(reader, work, binding):
     expected = pins.answers_sha256 if pins else head["answers_sha256"]
     if live_service.probe.answer_fingerprint(probe["probe"]["answers"]) != expected:
         raise ValueError("Clean restoration differs from its published samples")
+    if site is None:
+        raise failure
     if not site.verify(pointer["generation_id"], pointer["manifest_sha256"], expected)["ok"]:
         raise ValueError("Recovered snapshot and hosted application differ")
     return dict(state="restored", cutoff=probe["probe"]["cutoff"])

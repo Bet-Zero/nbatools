@@ -49,6 +49,7 @@ class Scheduled:
     event: dict
     check_allowance: object
     workflow_revision: str | None = None
+    binding: object | None = None
 
     def authorize(self, code, task="update"):
         event = self.event
@@ -378,7 +379,7 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             raise ValueError("An interrupted switch requires the protected update worker")
         head = _reconcile(root, vault, head, scheduled)
         # Never strand an interrupted conditional switch behind a website or CI outage.
-        site = Website.approved(head["code_sha"]) if scheduled else None
+        site = Website.approved(scheduled.binding) if scheduled else None
         previous, pins = _load(root, vault, head, scheduled=bool(scheduled))
         phase = "state"
 

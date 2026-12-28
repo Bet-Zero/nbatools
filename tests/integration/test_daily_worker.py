@@ -488,6 +488,8 @@ def test_scheduled_retry_reopens_real_checkpoint_and_preserves_alerts(job, monke
 
 @pytest.mark.parametrize("changed", [False, True])
 def test_unchanged_update_pins_website_and_preserves_worker_identity(job, monkeypatch, changed):
+    from types import SimpleNamespace
+
     from tools import release_eligibility as gate
 
     root, vault, seed = job
@@ -508,7 +510,9 @@ def test_unchanged_update_pins_website_and_preserves_worker_identity(job, monkey
 
     monkeypatch.setattr(gate.live_service, "status", status)
     monkeypatch.setattr(gate.live_service, "verify", verify)
-    monkeypatch.setattr(gate, "qualify", lambda website, worker: checked.append((website, worker)))
+    monkeypatch.setattr(
+        gate, "qualify", lambda website, worker, **kw: checked.append((website, worker))
+    )
     monkeypatch.setattr(worker.update, "advance", lambda *args, **kwargs: dict(state="unchanged"))
     monkeypatch.setattr(worker.update, "monitor", lambda *args, **kwargs: dict(state="healthy"))
     monkeypatch.setattr(store, "verified_active", lambda *args: seed)
@@ -517,7 +521,9 @@ def test_unchanged_update_pins_website_and_preserves_worker_identity(job, monkey
     monkeypatch.setattr(
         worker.jobs, "slot", lambda task, now: (datetime(2026, 12, 12, 14, 17, tzinfo=UTC), None)
     )
-    scheduled = worker.Scheduled(object(), "isolated", {}, lambda: True)
+    scheduled = worker.Scheduled(
+        object(), "isolated", {}, lambda: True, binding=SimpleNamespace(revision=CODE)
+    )
     result = worker.run(root, vault, "update", scheduled=scheduled)
     assert checked == [(site, CODE), (site, "seed", "a" * 64, "f" * 64)]
     assert result["state"] == ("failed" if changed else "unchanged")

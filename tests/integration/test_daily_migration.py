@@ -403,7 +403,18 @@ ACCOUNT = "1" * 32
 
 
 @pytest.fixture
-def reviewed(vault, tmp_path):
+def reviewed(vault, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    def eligible(updater, *, binding, head):
+        assert updater == store.code_revision() and binding.revision == head["code_sha"]
+
+        def check(generation, manifest):
+            assert (generation, manifest) == (head["generation_id"], head["manifest_sha256"])
+
+        return SimpleNamespace(check=check)
+
+    monkeypatch.setattr(install, "migration_site", eligible)
     storage = PrivateStorage()
     private = recovery.Recovery(storage, lambda size: 0 < size < 100_000)
     index = install._index(vault, None, preserve=private.preserve)
@@ -659,3 +670,38 @@ def test_install_registration_requires_exact_committed_scheduler(monkeypatch, li
     raw += b"\n"
     with pytest.raises(ValueError, match="registration"):
         install._registration()
+
+
+@pytest.mark.parametrize("stage", ["preflight", "staged"])
+def test_failed_release_gate_cannot_install_even_with_private_approval(
+    reviewed, monkeypatch, stage
+):
+    from types import SimpleNamespace
+
+    private = reviewed[0]
+    before = install._head(private)
+
+    def refuse(*args, **kwargs):
+        raise ValueError("unapproved website")
+
+    def eligibility(*args, **kwargs):
+        if stage == "preflight":
+            refuse()
+        return SimpleNamespace(check=refuse)
+
+    monkeypatch.setattr(install, "migration_site", eligibility)
+    with pytest.raises(ValueError, match="unapproved website"):
+        install.apply(*reviewed, action="install")
+    assert install._head(private) == before
+    assert recovery.HEAD not in private.client.writes
+    if stage == "preflight":
+        assert not private.client.writes
+    assert install.apply(*reviewed) == "ready"
+
+
+def test_rollback_and_lost_ack_readback_survive_ci_outage(reviewed, monkeypatch):
+    assert install.apply(*reviewed, action="install") == "installed"
+    monkeypatch.setattr(install, "migration_site", lambda *a, **kw: pytest.fail("new approval"))
+    assert install.apply(*reviewed, action="install") == "installed"
+    assert install.apply(*reviewed, action="rollback") == "rolled back"
+    assert install.apply(*reviewed) == "rolled back"

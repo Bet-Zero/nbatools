@@ -378,7 +378,9 @@ def test_live_checks_bind_website_separately_from_backup(
             observation.update(cutoff="2026-12-21")
         return dict(ok=True)
 
-    monkeypatch.setattr(gate, "qualify", lambda website, updater: calls.append((website, updater)))
+    monkeypatch.setattr(
+        gate, "qualify", lambda website, updater, **kw: calls.append((website, updater))
+    )
     monkeypatch.setattr(watch.live_service, "status", status)
     monkeypatch.setattr(watch.live_service, "verify", verify)
     monkeypatch.setattr(watch, "inspect", lambda *args: (head, {}))
@@ -406,3 +408,29 @@ def test_live_checks_bind_website_separately_from_backup(
             "healthy" if operation == "monitor" else "restored"
         )
     assert calls == [(site, CODE), (site, BIND.generation, BIND.manifest, digest)]
+
+
+def test_missing_ci_does_not_suppress_independent_recovery(monkeypatch, tmp_path):
+    samples = {"a": "b"}
+    digest = watch.live_service.probe.answer_fingerprint(samples)
+    head = dict(BIND.pointer, code_sha=CODE, answers_sha256=digest)
+    calls = []
+
+    def restore(pin, vault):
+        calls.append("worker")
+        watch.store._write_once(vault / watch.worker.HEAD, watch.store.encode(head))
+
+    def clean(*args):
+        calls.append("serving")
+        return dict(state="restored", probe=dict(cutoff="2026-12-21", answers=samples))
+
+    def offline(binding):
+        raise runner.EvidenceError("CI unavailable")
+
+    monkeypatch.setattr(watch.Website, "approved", offline)
+    monkeypatch.setattr(watch, "latest", lambda *args: "pin")
+    monkeypatch.setattr(watch.worker, "_load", lambda *args, **kw: (BIND.pointer, None))
+    monkeypatch.setattr(watch.worker.update, "clean_restore", clean)
+    with pytest.raises(runner.EvidenceError, match="CI unavailable"):
+        watch.restore(SimpleNamespace(restore=restore), tmp_path, BIND)
+    assert calls == ["worker", "serving"]

@@ -10,12 +10,41 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY = "e1aee1a1f03a52a462ee367bae4a2e8894854862"
+LEGACY_STORAGE_SHA256 = "c348365d02e19b7f17f30d6e8c0adb0364cfcf8f25df57bb2c25b81ca5179427"
 CONTRACT = "contracts/release.json"
 # Review format changes against existing generations and both directions of rollout.
 # Deliberately exclude presentation, search, data caching and transport internals.
 SURFACE = {
-    "src/nbatools/data/generation_manifest.py": None,
-    "src/nbatools/data/schemas.py": None,
+    "src/nbatools/data/generation_manifest.py": (
+        "GENERATIONS_DIR",
+        "LEGACY_GENERATION",
+        "MANIFEST_PATH",
+        "STANDALONE_SCHEMA",
+        "REUSE_SCHEMA",
+        "_GENERATION_ID",
+        "_SHA256",
+        "GenerationFile",
+        "parse_generation_files",
+        "manifest_bytes",
+        "with_reused_files",
+    ),
+    "src/nbatools/data/schemas.py": (
+        "PLAYER_GAME_STARTER_ROLE_REQUIRED_COLUMNS",
+        "PLAYER_GAME_STARTER_ROLE_OPTIONAL_COLUMNS",
+        "TEAM_PLAYER_ON_OFF_REQUIRED_COLUMNS",
+        "LEAGUE_LINEUP_VIZ_REQUIRED_COLUMNS",
+        "PLAY_BY_PLAY_EVENT_REQUIRED_COLUMNS",
+        "PLAYER_GAME_CLUTCH_REQUIRED_COLUMNS",
+        "TEAM_GAME_CLUTCH_REQUIRED_COLUMNS",
+        "PLAYER_GAME_PERIOD_REQUIRED_COLUMNS",
+        "PLAYER_GAME_PERIOD_OPTIONAL_COLUMNS",
+        "TEAM_GAME_PERIOD_REQUIRED_COLUMNS",
+        "TEAM_GAME_PERIOD_OPTIONAL_COLUMNS",
+        "SCHEDULE_CONTEXT_REQUIRED_COLUMNS",
+        "TEAM_CONFERENCE_MEMBERSHIP_REQUIRED_COLUMNS",
+        "PERIOD_DESCRIPTOR_LOOKUP",
+        "normalize_season_type",
+    ),
     "src/nbatools/data/validation/validation_control.py": (
         "MANIFEST_SCHEMA_VERSION",
         "MANIFEST_DIR",
@@ -48,6 +77,8 @@ SURFACE = {
         "_SHA256_PATTERN",
         "_Generation",
         "_stored_path",
+        "_logical_relative_path",
+        "_R2DataSource._fetch",
         "_parse_generation_pointer",
         "validate_data_generation_id",
         "_R2DataSource.active_generation_selection",
@@ -60,9 +91,9 @@ SURFACE = {
         "_pointer_payload",
         "_parse_pointer",
     ),
-    "tools/daily_store.py": ("publication_pointer",),
+    "tools/daily_store.py": ("TREES", "publication_pointer"),
+    "tools/daily_publication.py": ("_pending",),
 }
-FORMAT_V1 = "b13cc6eea7821b863936e10c92c7d698853ba1bfd043e44d6070160eceff2c38"
 
 
 def revision(value):
@@ -97,8 +128,6 @@ def document(raw):
 
 def _surface(source, names):
     tree = ast.parse(source)
-    if names is None:
-        return tree
     selected = {}
 
     def visit(nodes, prefix=""):
@@ -161,16 +190,24 @@ class Contract:
     serves_probe: int
     writes: int
     requires_probe: int
+    storage_sha256: str
 
     @classmethod
     def parse(cls, raw):
         data = document(raw)
-        if not isinstance(data, dict) or set(data) != {"schema", "website", "updater"}:
+        if not isinstance(data, dict) or set(data) != {
+            "schema",
+            "website",
+            "updater",
+            "storage_sha256",
+        }:
             raise ValueError("Unexpected release schema")
         web, worker = data["website"], data["updater"]
         if (
             type(data["schema"]) is not int
             or data["schema"] != 1
+            or not isinstance(data["storage_sha256"], str)
+            or not re.fullmatch("[0-9a-f]{64}", data["storage_sha256"])
             or not isinstance(web, dict)
             or set(web) != {"reads", "serves_probe"}
             or not isinstance(worker, dict)
@@ -180,7 +217,11 @@ class Contract:
         ):
             raise ValueError("Malformed release contract")
         result = cls(
-            tuple(web["reads"]), web["serves_probe"], worker["writes"], worker["requires_probe"]
+            tuple(web["reads"]),
+            web["serves_probe"],
+            worker["writes"],
+            worker["requires_probe"],
+            data["storage_sha256"],
         )
         versions = (*result.reads, result.serves_probe, result.writes, result.requires_probe)
         if any(type(v) is not int or v < 1 for v in versions) or len(set(result.reads)) != len(
@@ -190,17 +231,24 @@ class Contract:
         return result
 
 
-def contract(commit):
-    raw = blob(commit, CONTRACT)
-    if raw is None:
-        return Contract((1,), 1, 1, 1)
+def validate(raw, read):
     value = Contract.parse(raw)
     if (
-        value != Contract((1,), 1, 1, 1)
-        or fingerprint(lambda path: blob(commit, path)) != FORMAT_V1
+        value.writes != 1
+        or value.serves_probe != 1
+        or value.requires_probe != 1
+        or value.writes not in value.reads
+        or fingerprint(read) != value.storage_sha256
     ):
         raise ValueError("Unqualified release format")
     return value
+
+
+def contract(commit):
+    raw = blob(commit, CONTRACT)
+    if raw is None:
+        return Contract((1,), 1, 1, 1, LEGACY_STORAGE_SHA256)
+    return validate(raw, lambda path: blob(commit, path))
 
 
 def compatible(website, updater):

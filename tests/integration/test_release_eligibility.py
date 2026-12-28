@@ -12,12 +12,12 @@ from tools import schedule_release as schedule
 
 ROOT = model.ROOT
 RAW = (ROOT / model.CONTRACT).read_bytes()
-V1 = model.Contract((1,), 1, 1, 1)
+V1 = model.Contract((1,), 1, 1, 1, model.LEGACY_STORAGE_SHA256)
 
 
 def test_current_tree_honors_reviewed_storage_and_ci():
-    assert model.Contract.parse(RAW) == V1
-    assert model.fingerprint(lambda path: (ROOT / path).read_bytes()) == model.FORMAT_V1
+    assert model.validate(RAW, lambda path: (ROOT / path).read_bytes()).writes == 1
+    assert model.Contract.parse(RAW).reads == (1,)
     assert gate.hashlib.sha256((ROOT / gate.CI).read_bytes()).hexdigest() == gate.CI_DIGEST
     assert model.document((ROOT / "vercel.json").read_bytes())["git"]["deploymentEnabled"] is False
 
@@ -64,6 +64,12 @@ def test_compatibility_is_directional():
 @pytest.mark.parametrize(
     "file,old,new",
     [
+        (
+            "data_source.py",
+            b"entry.object_key(generation.id, rel_path.as_posix())",
+            b"str(rel_path)",
+        ),
+        ("daily_publication.py", b"pending_publication=", b"pending="),
         ("validation_control.py", b'"home_team_id"', b'"host_team"'),
         ("schemas.py", b'"starter_position_raw"', b'"role"'),
         ("generation_manifest.py", b"REUSE_SCHEMA = 2", b"REUSE_SCHEMA = 3"),
@@ -86,7 +92,7 @@ def test_format_guard_detects_real_storage_drift(file, old, new):
             return raw.replace(old, new)
         return raw
 
-    assert model.fingerprint(read) != model.FORMAT_V1
+    assert model.fingerprint(read) != model.Contract.parse(RAW).storage_sha256
 
 
 def test_reader_optimization_and_comments_do_not_require_worker_migration():
@@ -94,9 +100,15 @@ def test_reader_optimization_and_comments_do_not_require_worker_migration():
         source = (ROOT / path).read_bytes()
         if path.endswith("/data_source.py"):
             source += b"\n\ndef warm_cache():\n    import pandas\n    return pandas\n"
+        if path.endswith("/schemas.py"):
+            source = source.replace(
+                b"_COVERAGE_DETAIL_KEY_LIMIT = 25", b"_COVERAGE_DETAIL_KEY_LIMIT = 26"
+            )
+        if path.endswith("/generation_manifest.py"):
+            source = source.replace(b"planned_candidate_puts", b"estimated_puts")
         return b"# revised docs\n" + source
 
-    assert model.fingerprint(read) == model.FORMAT_V1
+    assert model.fingerprint(read) == model.Contract.parse(RAW).storage_sha256
 
 
 @pytest.fixture
@@ -333,7 +345,7 @@ def test_side_parent_and_stale_or_missing_main_fail_closed(history, evidence):
     with pytest.raises(ValueError, match="history"):
         gate.qualify(side, None)
     evidence.main = "f" * 40
-    with pytest.raises(subprocess.CalledProcessError):
+    with pytest.raises(gate.EvidenceError):
         gate.qualify(h.site, None)
 
 
@@ -364,7 +376,11 @@ def test_only_exact_legacy_can_lack_contract(monkeypatch):
         model.contract(model.LEGACY[:12])
     monkeypatch.setattr(gate, "main_tip", lambda: "a" * 40)
     monkeypatch.setattr(gate, "protection", lambda: None)
-    monkeypatch.setattr(gate, "registered", lambda sha: SimpleNamespace(revision=model.LEGACY))
+    monkeypatch.setattr(
+        gate,
+        "registered",
+        lambda sha: SimpleNamespace(revision=model.LEGACY, lineage_sha256="a" * 64),
+    )
     with pytest.raises(ValueError, match="legacy"):
         gate.qualify("a" * 40, None)
 
@@ -374,3 +390,99 @@ def test_missing_or_ambiguous_ci_never_falls_back_to_another_sha(history, eviden
     evidence.count = count
     with pytest.raises(ValueError, match="Foundation"):
         gate.qualify(history.site, None)
+
+
+def test_same_updater_cannot_substitute_lineage_or_activation(history, evidence):
+    binding = gate.registered(history.site)
+    for field in (dict(lineage_sha256="a" * 64), dict(activation="123")):
+        with pytest.raises(gate.EvidenceError, match="registration"):
+            gate.qualify(history.site, history.worker, expected=replace(binding, **field))
+    evidence.main = history.commit(
+        schedule.WORKFLOW_PATH, replace(binding, lineage_sha256=None).render().encode()
+    )
+    with pytest.raises(gate.EvidenceError, match="lineage"):
+        gate.qualify(history.site, history.worker)
+
+
+def test_denied_ruleset_metadata_blocks_release(history, monkeypatch):
+    def denied():
+        raise PermissionError("private diagnostics")
+
+    monkeypatch.setattr(gate, "protection", denied)
+    with pytest.raises(gate.EvidenceError, match="bypass") as caught:
+        gate.qualify(history.site, None)
+    assert "private" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "none",
+        "stale",
+        "missing",
+        "bad_generation",
+        "bad_digest",
+        "manifest",
+        "generation",
+        "website",
+        "checkpoint",
+    ],
+)
+def test_migration_requires_fresh_stable_exact_live_pair(change, monkeypatch):
+    from datetime import UTC, datetime
+
+    initial = dict(
+        application_revision="a" * 40,
+        active_generation="daily-current-" + "1" * 24,
+        checked_at=datetime.now(UTC).isoformat(),
+        manifest_sha256="d" * 64,
+    )
+    head = dict(generation_id=initial["active_generation"], manifest_sha256="d" * 64)
+    after = initial.copy()
+    if change == "stale":
+        initial["checked_at"] = "2010-01-01T00:00:00Z"
+    elif change == "missing":
+        del initial["manifest_sha256"]
+    elif change == "bad_generation":
+        initial["active_generation"] = head["generation_id"] = after["active_generation"] = "bad"
+    elif change == "bad_digest":
+        initial["manifest_sha256"] = head["manifest_sha256"] = after["manifest_sha256"] = "bad"
+    elif change == "manifest":
+        after["manifest_sha256"] = "c" * 64
+    elif change == "generation":
+        after["active_generation"] = "daily-current-" + "2" * 24
+    elif change == "website":
+        after["application_revision"] = "b" * 40
+    elif change == "checkpoint":
+        head["manifest_sha256"] = "e" * 64
+    statuses = iter([initial, after])
+    monkeypatch.setattr(gate.live_service, "status", lambda: next(statuses))
+
+    def qualify(website, updater, *, migration, expected):
+        assert (
+            migration and website == "a" * 40 and updater == "b" * 40 and expected == "registration"
+        )
+
+    monkeypatch.setattr(gate, "qualify", qualify)
+    if change == "none":
+        assert gate.migration_site("b" * 40, binding="registration", head=head).revision == "a" * 40
+    else:
+        with pytest.raises((ValueError, KeyError)):
+            gate.migration_site("b" * 40, binding="registration", head=head)
+
+
+def test_compatible_reader_can_be_requalified_independently(history, evidence):
+    path = "src/nbatools/data/data_source.py"
+    updated = (
+        (ROOT / path).read_bytes().replace(b"generation.strip()", b"generation.strip().strip()")
+    )
+    assert updated != (ROOT / path).read_bytes()
+    evidence.main = history.commit(path, updated)
+    with pytest.raises(ValueError, match="Unqualified"):
+        gate.qualify(evidence.main, None)
+    digest = model.fingerprint(lambda path: (model.ROOT / path).read_bytes())
+    pin = model.Contract.parse(RAW).storage_sha256.encode()
+    evidence.main = history.commit(
+        model.CONTRACT, RAW.replace(pin, digest.encode()).replace(b"[1]", b"[1, 2]")
+    )
+    assert gate.qualify(evidence.main, None) == history.worker

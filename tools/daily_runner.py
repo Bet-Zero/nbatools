@@ -15,6 +15,7 @@ from tools import daily_store as store
 from tools import daily_watch as watch
 from tools import daily_worker as worker
 from tools import operations_storage as storage
+from tools.release_eligibility import EvidenceError
 
 
 def initialize(work, binding, usage):
@@ -91,7 +92,9 @@ def update(work, binding, usage):
         closing(storage.connect("DAILY", usage)) as public,
         publication.scheduled_client(public),
     ):
-        scheduled = worker.Scheduled(public, storage.PUBLIC, event, usage.check, event["sha"])
+        scheduled = worker.Scheduled(
+            public, storage.PUBLIC, event, usage.check, event["sha"], binding
+        )
         scheduled.authorize(store.code_revision())
         recovery = worker_recovery.Recovery(private, lambda _: usage.check())
         with daily_migration.approved(binding, recovery):
@@ -161,6 +164,8 @@ def report(mode, outcome, *, warning=False):
             )
         else:
             message = {
+                "eligibility": "Release evidence unavailable. Check main protection visibility, "
+                "scheduler registration and exact Foundation runs for both releases.",
                 "access": "GitHub access, the release or account limits could not be verified. "
                 "Check the daily environment and Cloudflare usage.",
                 "initialize": "The first worker backup could not be confirmed. "
@@ -260,6 +265,8 @@ def main():
                 reader = worker_recovery.Recovery(client)
                 with daily_migration.approved(binding, reader):
                     result = check(reader, work, binding)
+    except EvidenceError:
+        result = dict(state="failed", failure_stage="eligibility")
     except Exception:
         result = dict(state="failed", failure_stage=stage)
     return report(mode, result, warning=warning)

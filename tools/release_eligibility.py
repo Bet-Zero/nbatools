@@ -3,12 +3,13 @@
 import argparse
 import hashlib
 import os
+import re
 import sys
 from dataclasses import dataclass
 
 import requests
 
-from tools import live_service
+from tools import daily_store, live_service
 from tools.r2_publication import REPOSITORY
 from tools.release_contract import LEGACY, blob, compatible, contract, document, git, revision
 
@@ -18,6 +19,10 @@ FOUNDATION = 258895111
 CI = ".github/workflows/ci.yml"
 CI_DIGEST = "83e70fda93f82e12e4cb16c9630ed5036f6d87440efc2828f32dce97445c9dce"
 MAIN = "refs/heads/main"
+
+
+class EvidenceError(ValueError):
+    """Only these fixed descriptions may reach operator output."""
 
 
 def api(path):
@@ -136,12 +141,24 @@ def registered(tip):
     return schedule_release.registration(blob(tip, schedule_release.WORKFLOW_PATH))
 
 
-def qualify(website, updater, *, migration=False):
+def qualify(website, updater, *, migration=False, expected=None):
     """Resolve the current registration, even when considering an older website."""
     website = revision(website)
-    tip = main_tip()
-    protection()
-    registration = registered(tip)
+    try:
+        tip = main_tip()
+        protection()
+    except Exception:
+        raise EvidenceError(
+            "Cannot verify main protection, Actions provider or bypass restrictions"
+        ) from None
+    try:
+        registration = registered(tip)
+    except Exception:
+        raise EvidenceError(
+            "Fetch full main history and verify the exact registered scheduler"
+        ) from None
+    if registration.lineage_sha256 is None or (expected is not None and registration != expected):
+        raise EvidenceError("Missing lineage or changed scheduler registration")
     installed = registration.revision
     if updater is None:
         updater = installed
@@ -160,7 +177,12 @@ def qualify(website, updater, *, migration=False):
     for sha in dict.fromkeys((website, updater)):
         if document(blob(sha, "vercel.json"))["git"]["deploymentEnabled"] is not False:
             raise ValueError("Automatic deployments must remain disabled")
-        foundation(sha)
+        try:
+            foundation(sha)
+        except Exception:
+            raise EvidenceError(
+                "Exact Foundation run or job missing, inaccessible or unsuccessful"
+            ) from None
     compatible(contract(website), contract(updater))
     if main_tip() != tip:
         raise ValueError("Main changed during release verification")
@@ -172,13 +194,18 @@ class Website:
     revision: str
 
     @classmethod
-    def approved(cls, updater):
+    def observe(cls):
         fresh = live_service.status()
         site = cls(revision(fresh["application_revision"]))
         live_service.identity(
             fresh, site.revision, fresh["active_generation"], fresh["manifest_sha256"]
         )
-        qualify(site.revision, updater)
+        return site, fresh["active_generation"], fresh["manifest_sha256"]
+
+    @classmethod
+    def approved(cls, binding):
+        site, _, _ = cls.observe()
+        qualify(site.revision, binding.revision, expected=binding)
         return site
 
     def check(self, generation, manifest):
@@ -193,6 +220,24 @@ class Website:
         return result
 
 
+def migration_site(updater, *, binding=None, head=None):
+    site, generation, manifest = Website.observe()
+    if (
+        not isinstance(generation, str)
+        or not re.fullmatch("daily-current-[0-9a-f]{24}", generation)
+        or not isinstance(manifest, str)
+        or not re.fullmatch("[0-9a-f]{64}", manifest)
+        or (
+            head is not None
+            and (generation, manifest) != (head["generation_id"], head["manifest_sha256"])
+        )
+    ):
+        raise EvidenceError("Unexpected live generation or manifest")
+    qualify(site.revision, updater, migration=True, expected=binding)
+    site.check(generation, manifest)
+    return site
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     target = parser.add_mutually_exclusive_group(required=True)
@@ -200,14 +245,18 @@ def main():
     target.add_argument("--updater", help="Proposed updater SHA against the live website")
     args = parser.parse_args()
     try:
-        website = (
-            args.website
-            if args.website is not None
-            else live_service.status()["application_revision"]
-        )
-        updater = qualify(website, args.updater, migration=args.updater is not None)
-        if args.updater is not None and live_service.status()["application_revision"] != website:
-            raise ValueError("Website changed")
+        if args.updater is not None:
+            updater = revision(args.updater)
+            if updater != daily_store.code_revision():
+                raise EvidenceError("Use the clean proposed updater checkout")
+            website = migration_site(updater).revision
+        else:
+            website = revision(args.website)
+            updater = qualify(website, None)
+            if updater != LEGACY and updater != daily_store.code_revision():
+                raise EvidenceError("Run the registered updater's verifier")
+    except EvidenceError as error:
+        sys.exit(str(error))
     except Exception:
         sys.exit(
             "Ineligible or evidence unavailable. Fetch full main history and verify "

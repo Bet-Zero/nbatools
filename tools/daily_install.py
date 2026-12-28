@@ -16,6 +16,7 @@ from tools import daily_worker as worker
 from tools import operations_storage as storage
 from tools import schedule_release, worker_parts
 from tools import worker_recovery as recovery
+from tools.release_eligibility import migration_site
 
 
 class Refused(ValueError):
@@ -198,13 +199,16 @@ def apply(private, work, binding, account, approval, *, action="check"):
                 return "ready"
             if reverting:
                 private.preserve(rollback, target)
-            elif (
-                _index(output, previous, expected=expected, preserve=private.preserve) != successor
-            ):
-                raise Refused("Staged migration changed")
+            else:
+                site = migration_site(plan["current"], binding=binding, head=head)
+                staged = _index(output, previous, expected=expected, preserve=private.preserve)
+                if staged != successor:
+                    raise Refused("Staged migration changed")
             _restore(private, target, expected, scratch / "staged")
             if _head(private) != observed or store.code_revision() != plan["current"]:
                 raise Refused("Checkpoint or checkout changed before installation")
+            if not reverting:
+                site.check(head["generation_id"], head["manifest_sha256"])
             private._write(recovery.HEAD, store.encode(dict(index=target)), IfMatch=observed[1])
         # Also covers a lost write response. Reassemble from storage, never the local copy.
         if _head(private)[0] != target:
