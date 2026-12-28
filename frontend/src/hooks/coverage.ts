@@ -71,10 +71,10 @@ export function coverageNotice(
     rows?.length === 1 &&
     "sample" in rows[0] &&
     rows[0].sample.end_date &&
-    rows[0].sample.end_date.slice(0, 4) < affected.season.slice(0, 4)
+    rows[0].sample.end_date < affected.season.slice(0, 4) + "-07-01"
   )
     return {
-      text: "League data delayed",
+      text: affected.season.replace("-", "–") + " update delayed",
       atCutoff: true,
     };
   const count = info.active_generation && info.missing_due_game_ids?.length;

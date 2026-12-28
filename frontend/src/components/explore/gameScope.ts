@@ -457,8 +457,8 @@ export function gameScope(r: GameResult) {
         games = contextGames;
       }
       focus =
-        window === 0 && !origin && !after.suffix && after.tag
-          ? "Recent games · " + after.tag
+        window === 0 && !origin && after.tag
+          ? limit + "-game window · " + after.tag
           : after.tag;
     } else {
       const from = [

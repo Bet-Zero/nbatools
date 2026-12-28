@@ -276,12 +276,14 @@ export function lineStory(result: GameResult, columns: Column[]) {
     (scope?.career || range) &&
     (!s.start_date ||
       s.start_date < `${Number(q.season.slice(0, 4)) + 1}-07-01`);
-  let facet =
-    boundary && scope?.career
-      ? ["Data since " + q.season.replace("-", "–"), scope.tag]
-          .filter(Boolean)
-          .join(" · ")
-      : scope?.tag;
+  let facet = scope?.career
+    ? [
+        boundary ? "Data since " + q.season.replace("-", "–") : "Career search",
+        scope.tag,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : scope?.tag;
   const years = dateSpan(s.start_date, s.end_date);
   const shorterRun =
     range &&
@@ -314,6 +316,13 @@ export function lineStory(result: GameResult, columns: Column[]) {
     !scope?.limit
   )
     facet = [teams[0], facet].filter(Boolean).join(" · ");
+  // A full calendar month is a useful label on its own. Keep partial
+  // ranges explicit in the description, even if all games fell in one month.
+  if (dated.startsWith("during ") && q.start_date && !scope?.limit) {
+    facet = [facet, timeLabel("month", q.start_date.slice(0, 7))]
+      .filter(Boolean)
+      .join(" · ");
+  }
   const playerTeam =
     subject +
     (subject.endsWith("s") ? "’ " : "’s ") +
@@ -550,7 +559,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
       ? amount(frequency) + " of " + selection.replace(/^Last /, "the last ")
       : !countShown && selection !== facet && selection,
     gameList && !outcome && record && record + " record",
-    scope && span,
+    scope && (dated.startsWith("during ") && !scope.limit ? "" : span),
     !range && !scope?.career && recorded.trim(),
   ]
     .filter(Boolean)

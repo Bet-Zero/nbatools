@@ -73,8 +73,10 @@ it("keeps an open search's delay with the league cutoff when its games are histo
   old.rows[0].sample.end_date = "2010-03-28";
   expect(coverageNotice(old, status)).toEqual({
     atCutoff: true,
-    text: "League data delayed",
+    text: request.season.replace("-", "–") + " update delayed",
   });
+  old.rows[0].sample.end_date = request.season.slice(0, 4) + "-05-28";
+  expect(coverageNotice(old, status)?.atCutoff).toBe(true);
   expect(
     coverageNotice({ ...old, generation: "stale" }, status)?.text,
   ).toContain("earlier data");

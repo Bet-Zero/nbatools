@@ -386,6 +386,9 @@ export function BoardHeadline({
                   r.sample.start_date &&
                   r.sample.end_date && (
                     <small>
+                      {appearances &&
+                        r.sample.games !== teamGames &&
+                        "Player appearances · "}
                       {cardText(
                         dateSpan(r.sample.start_date, r.sample.end_date),
                       )}

@@ -412,7 +412,7 @@ export default function Board({
               {coverage?.atCutoff && (
                 <span role="status" className="leagueUpdate">
                   {" "}
-                  {coverage.text}
+                  {cardText(coverage.text)}
                 </span>
               )}
             </small>

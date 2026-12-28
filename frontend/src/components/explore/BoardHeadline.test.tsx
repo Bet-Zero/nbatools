@@ -741,7 +741,13 @@ it("distinguishes player appearances from the games a teammate missed on a club 
         tied: 1,
         value: 14,
         game_ids: ["a", "c"],
-        sample: { ...data.rows[0].sample, games: 2, total: 14 },
+        sample: {
+          ...data.rows[0].sample,
+          games: 2,
+          total: 14,
+          start_date: "2025-12-13",
+          end_date: "2026-01-02",
+        },
       },
     ],
   };
@@ -752,6 +758,18 @@ it("distinguishes player appearances from the games a teammate missed on a club 
     );
     expect(card).not.toHaveTextContent(/qualifying players|Team games missed/);
   }
+  check.rerender(
+    <BoardHeadline
+      result={r}
+      columns={requestedColumns(r)}
+      style="Context"
+      heading="Assists"
+      total={r.group_count}
+    />,
+  );
+  expect(copyCard(check.container)).toHaveTextContent(
+    /2 of 3 team games.*Player appearances · Dec 13, 2025.*Jan 2, 2026/,
+  );
   r.rows[0].game_ids = ["a", "a"];
   expect(headline(r).container).not.toHaveTextContent("2 of 3");
   r.rows[0].game_ids = ["a", "c"];
@@ -898,7 +916,7 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
       expect(el).not.toHaveTextContent(/last 9 wins/);
       if (style === "Classic") {
         expect(el.querySelector(".hero")).toHaveTextContent(
-          /recent games.*wins/i,
+          /9-game window.*wins/i,
         );
         expect(el).toHaveTextContent(/averaged 4.6 assists/);
       }
@@ -1221,10 +1239,14 @@ it.each(["Classic", "Comparison", "Minimal", "Context"])(
           ? /Jan 6, 2006.*Mar 18, 2019/
           : /Jan 2006 to Mar 2019/,
       );
+      expect(card.querySelector(".hero")).toHaveTextContent(
+        /Career search.*vs STR/,
+      );
       expect(card).not.toHaveTextContent(/1999|earlier games|debut/i);
     }
     r.notes = [];
     rerender(renderLine());
+    expect(container).not.toHaveTextContent(/Career search/i);
     expect(container).toHaveTextContent("1999–00 through 2023–24");
     expect(container).toHaveTextContent(/2006.*2019/);
   },
@@ -1297,6 +1319,7 @@ it("names a complete calendar month with the averages and retains the exact limi
       /12.3 points and 7.1 rebounds.*February 2024/,
     );
     expect(el).toHaveTextContent("2023–24 regular season");
+    expect(el.querySelector(".hero")).toHaveTextContent("Feb 2024");
     expect(el).not.toHaveTextContent("Feb 1 –");
   }
   r.request.end_date = "2024-02-28";
@@ -1305,6 +1328,7 @@ it("names a complete calendar month with the averages and retains the exact limi
     /Feb 1 through Feb 28, 2024/,
   );
   expect(subset).not.toHaveTextContent("during February 2024");
+  expect(subset.querySelector(".hero")).not.toHaveTextContent("Feb 2024");
 });
 
 it("does not imply missing earlier coverage when a fixed range spans its requested seasons", () => {
