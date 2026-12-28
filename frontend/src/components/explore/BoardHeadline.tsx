@@ -567,7 +567,11 @@ export function BoardHeadline({
             </>
           )}
           {shooting?.absence && " · " + shooting.absence}
-          {separate && " · Separate appearances"}
+          {separate &&
+            " · " +
+              (!q.period && (!q.basis || q.basis === "game")
+                ? "All qualifying games per player"
+                : "Each player’s own sample")}
         </p>
       )}
       {few && multiple && (

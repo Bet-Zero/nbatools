@@ -1,6 +1,6 @@
 import type { Column } from "./boardColumns";
 import { shot } from "./linePhrase";
-import { clubName } from "./gameScope";
+import { clubName, shootingPhrase } from "./gameScope";
 import type { GameResult, Metric } from "../../api/search";
 import { metricLabels } from "../../api/search";
 import { describeScope, seasonSpan } from "../../lib/search";
@@ -491,8 +491,15 @@ export function boardLeader(
       q.minimum === 1 &&
       !q.analysis?.having.length &&
       !q.analysis?.minimums.length;
-    if (league && high && column.metric !== "plus_minus")
+    if (league && high && column.metric !== "plus_minus") {
+      const shots = shootingPhrase(
+        column.metric,
+        "an NBA-high " + score,
+        "total",
+      );
+      if (shots) return who + shots.verb + shots.figure + ".";
       return who + " led the NBA with " + score + " " + metric + ".";
+    }
     return (
       who +
       " " +

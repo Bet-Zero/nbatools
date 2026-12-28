@@ -20,11 +20,10 @@ import { dateSpan, shortDate } from "../../lib/displayDates";
 export { dateSpan, shortDate } from "../../lib/displayDates";
 
 const together = new Intl.ListFormat("en");
-// A requested interval and the data cutoff are different dates.
+// The last published day can differ from both the requested interval
+// and the last qualifying appearance, including for relative windows.
 export function cutoffLabel(r: SearchResult) {
-  const interval =
-    !("view" in r) && (r.request.start_date || r.request.end_date);
-  return (interval ? "Data through " : "Through ") + shortDate(r.cutoff);
+  return "Data through " + shortDate(r.cutoff);
 }
 // Tell the reader what was requested. The dates of the first and last
 // matching games can be much closer together than this range.

@@ -240,7 +240,7 @@ it("explains a difference from the signed unrounded answer even when table order
   expect(container).toHaveTextContent(
     "Maxey averaged 6.5 more points per game than Tatum.",
   );
-  expect(container).toHaveTextContent("Separate appearances");
+  expect(container).toHaveTextContent("All qualifying games per player");
 });
 it("does not turn rounding into a tie or collapse identical surnames", () => {
   const { container } = headline(
@@ -1103,6 +1103,33 @@ it("does not suggest a qualifying floor for unfiltered cumulative standings", ()
   expect(container).toHaveTextContent("Near led the NBA with 113 steals.");
   rerender(display(20));
   expect(container).not.toHaveTextContent(/among all players|led the NBA/);
+  for (const [metric, statement] of [
+    ["fg3a", "Near attempted an NBA-high 113 threes."],
+    ["fgm", "Near made an NBA-high 113 field goals."],
+  ] as const) {
+    const r = { ...all, request: { ...all.request, metric } };
+    rerender(
+      <BoardHeadline
+        result={r}
+        columns={requestedColumns(r)}
+        heading="Leaders"
+        total={32}
+        style="Classic"
+      />,
+    );
+    expect(container).toHaveTextContent(statement);
+    r.request.minimum = 20;
+    rerender(
+      <BoardHeadline
+        result={r}
+        columns={requestedColumns(r)}
+        heading="Leaders"
+        total={32}
+        style="Classic"
+      />,
+    );
+    expect(container).not.toHaveTextContent(/NBA-high/);
+  }
 });
 
 it.each(["Classic", "Context", "Comparison", "Minimal"])(

@@ -513,7 +513,7 @@
     padding-block: 15px;
     padding-left: 12px;
   }
-  .answerCard .singleHero .matchIdentity h2 {
+  .answerCard :is(.singleHero, .rankedHero) .matchIdentity h2 {
     font-size: 1.13rem;
     gap: 6px;
   }
@@ -528,10 +528,17 @@
   }
 }
 @container (max-width:16rem) {
-  .answerCard .hero.singleHero:has(> .portrait, > .uniform, > .singleClub) {
+  .answerCard
+    .hero:is(.singleHero, .rankedHero):has(
+      > .portrait,
+      > .uniform,
+      > .singleClub
+    ) {
     padding-right: 12px;
   }
-  .answerCard .hero.singleHero > :is(.portrait, .uniform, .singleClub) {
+  .answerCard
+    .hero:is(.singleHero, .rankedHero)
+    > :is(.portrait, .uniform, .singleClub) {
     max-width: 26%;
     width: 26%;
     height: 28cqi;
@@ -541,7 +548,8 @@
     top: 5px;
     bottom: auto;
   }
-  .singleHero:has(> .portrait, > .uniform, > .singleClub) .matchIdentity {
+  :is(.singleHero, .rankedHero):has(> .portrait, > .uniform, > .singleClub)
+    .matchIdentity {
     padding-right: 26%;
     min-height: 28cqi;
   }
@@ -553,21 +561,23 @@
   }
 }
 @container (max-width:18rem) {
-  .answerCard .singleHero .matchIdentity h2 {
+  .answerCard :is(.singleHero, .rankedHero) .matchIdentity h2 {
     display: block;
   }
-  .singleHero .matchIdentity h2 :is(.clubMark, .crest) {
+  :is(.singleHero, .rankedHero) .matchIdentity h2 :is(.clubMark, .crest) {
     margin-right: 0.22em;
     vertical-align: middle;
   }
-  .singleHero .matchIdentity h2 .crest {
+  :is(.singleHero, .rankedHero) .matchIdentity h2 .crest {
     vertical-align: 0.1em;
   }
 }
 /* With enlarged text, let the surname use the whole second line.
    A permanently reserved column breaks even ordinary names mid-word. */
 @container (max-width: 14.5rem) {
-  .answerCard .hero.singleHero > :is(.portrait, .uniform, .singleClub) {
+  .answerCard
+    .hero:is(.singleHero, .rankedHero)
+    > :is(.portrait, .uniform, .singleClub) {
     position: relative;
     top: auto;
     float: right;
@@ -575,13 +585,13 @@
     width: 21%;
     object-position: center;
   }
-  .answerCard .hero.singleHero > .singleClub:has(.crest) {
+  .answerCard .hero:is(.singleHero, .rankedHero) > .singleClub:has(.crest) {
     width: 1.2rem;
   }
-  .answerCard .hero.singleHero > .teamWatermark {
+  .answerCard .hero:is(.singleHero, .rankedHero) > .teamWatermark {
     display: none;
   }
-  .answerCard .hero.singleHero > :is(.portrait, .uniform) {
+  .answerCard .hero:is(.singleHero, .rankedHero) > :is(.portrait, .uniform) {
     /* Only the first line wraps around the cutout. */
     height: calc(1.1rem + 8px);
     margin-top: -8px;
@@ -589,11 +599,11 @@
     max-width: 27%;
     border-radius: 30%;
   }
-  .answerCard .singleHero .matchIdentity {
+  .answerCard :is(.singleHero, .rankedHero) .matchIdentity {
     padding-right: 0;
     min-height: 0;
   }
-  .answerCard .singleHero .matchIdentity h2 {
+  .answerCard :is(.singleHero, .rankedHero) .matchIdentity h2 {
     font-size: 1rem;
     letter-spacing: -0.04em;
   }
@@ -735,6 +745,13 @@
 .rankedHero .cardSubject .shotBasis {
   font-size: 0.75rem;
 }
+/* Names can use the space above a shoulder. Keep the stat and sample
+   inside the regular column, including at large text sizes. */
+@container (width > 16rem) {
+  .boardHero.rankedHero:has(> .portrait) .matchIdentity {
+    margin-right: -8cqi;
+  }
+}
 .answerCard .matchScope .scopePart i {
   font-style: normal;
 }
@@ -743,23 +760,6 @@
   text-wrap: pretty;
 }
 @container (max-width:16rem) {
-  .answerCard
-    .boardHero.rankedHero:has(> .portrait, > .uniform, > .singleClub) {
-    padding-right: 12px;
-  }
-  .boardHero.rankedHero:has(> .portrait, > .uniform, > .singleClub)
-    > :is(.portrait, .uniform, .singleClub) {
-    max-width: 26%;
-    width: 26%;
-    height: auto;
-    right: 0;
-    top: 5px;
-    bottom: auto;
-  }
-  .boardHero.rankedHero .matchIdentity {
-    padding-right: 24%;
-    min-height: 18cqi;
-  }
   .boardHero.stacked:has(.matchArt) .cardSubject {
     grid-template-columns: auto minmax(0, 1fr);
   }
