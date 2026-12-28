@@ -83,6 +83,20 @@ function show(card: string, r = fixture()) {
   return container.querySelector("article")!;
 }
 const cards = ["Classic", "Context", "Comparison", "Minimal"];
+it("uses the selected sample for shooting volume and the verified rate", () => {
+  const r = fixture(withMeasures(q, ["avg_fgm", "avg_fga", "fg_pct"]));
+  const row = r.rows[0];
+  row.sample.performances = 3;
+  row.values = { avg_fgm: 17 / 3, avg_fga: 32 / 3, fg_pct: 17 / 32 };
+  row.rate_inputs = { fg_pct: [17, 32] };
+  for (const card of [show("Classic", r), copyCard(show("Classic", r))]) {
+    expect(card).toHaveTextContent("Total made · 17 of 32");
+    expect(card).toHaveTextContent(
+      /averaged 5.7 field goals on 10.7 attempts \(53.1%\) in 3 wins without Jay Blue/,
+    );
+    expect(card).not.toHaveTextContent("3 of 7");
+  }
+});
 it.each(cards)(
   "keeps one requested side in %s and both drills in the table",
   (card) => {

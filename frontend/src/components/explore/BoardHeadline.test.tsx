@@ -1468,6 +1468,93 @@ it("names the action when a game count filters the games after the lookback", ()
   }
 });
 
+it.each(["Classic", "Context", "Minimal", "Comparison"])(
+  "keeps per-game makes and attempts distinct from pooled totals in %s and its graphic",
+  (style) => {
+    const r = scoring([13 / 3]);
+    r.request.analysis = {
+      ...data.request.analysis!,
+      measures: ["avg_fg3m", "avg_fg3a", "fg3_pct"],
+    };
+    r.rows[0].sample.performances = 3;
+    r.rows[0].values = { avg_fg3m: 13 / 3, avg_fg3a: 35 / 3, fg3_pct: 13 / 35 };
+    r.rows[0].rate_inputs = { fg3_pct: [13, 35] };
+    const { container } = render(
+      <BoardHeadline
+        result={r}
+        columns={requestedColumns(r)}
+        style={style}
+        heading="Line"
+        total={1}
+      />,
+    );
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(
+        /4.3 3PM\/G.*11.7 3PA\/G.*37.1% 3P%.*Total made · 13 of 35/,
+      );
+      if (style === "Classic")
+        expect(card.querySelector(".matchSummary")).toHaveTextContent(
+          "averaged 4.3 threes on 11.7 attempts (37.1%) in 3 games",
+        );
+      expect(card).not.toHaveTextContent(/36.8%|played in 3 games/);
+    }
+  },
+);
+
+it("names the correct volume and shot type for totals, single games and mixed shooting lines", () => {
+  const r = scoring([5]);
+  r.request.analysis = {
+    ...data.request.analysis!,
+    measures: ["total_ftm", "total_fta", "ft_pct"],
+  };
+  r.rows[0].values = { total_ftm: 5, total_fta: 8, ft_pct: 5 / 8 };
+  r.rows[0].rate_inputs = { ft_pct: [5, 8] };
+  const summary = () => headline(r).container.querySelector(".matchSummary");
+  expect(summary()).toHaveTextContent(
+    "made 5 of 8 free throw attempts (62.5%) in 70 games",
+  );
+  r.rows[0].sample.performances = 1;
+  r.request.analysis.measures = ["avg_ftm", "avg_fta", "ft_pct"];
+  r.rows[0].values = { avg_ftm: 5, avg_fta: 8, ft_pct: 5 / 8 };
+  expect(summary()).toHaveTextContent(
+    "made 5 of 8 free throw attempts (62.5%) in 1 game",
+  );
+  r.rows[0].sample.performances = 10;
+  r.request.analysis.measures = ["avg_pts", "avg_fg3m", "fg3_pct"];
+  r.rows[0].values = { avg_pts: 16, avg_fg3m: 2.1, fg3_pct: 0.42 };
+  r.rows[0].rate_inputs = { fg3_pct: [21, 50] };
+  expect(summary()).toHaveTextContent(
+    /averaged 16.0 points and 2.1 threes while shooting 42.0% from three/,
+  );
+});
+
+it("does not join a missing or conflicting shooting pair to a rounded rate", () => {
+  const r = scoring([6]);
+  r.request.analysis = {
+    ...data.request.analysis!,
+    measures: ["fg_pct", "avg_fgm", "avg_fga"],
+  };
+  r.rows[0].sample.performances = 4;
+  r.rows[0].values = { avg_fgm: 6, avg_fga: 10, fg_pct: 0.6 };
+  for (const bad of [null, [12, 20], [0, 0], [20, 40], [null, null]] as const) {
+    r.rows[0].rate_inputs = bad ? { fg_pct: [...bad] } : {};
+    expect(headline(r).container).not.toHaveTextContent(
+      /Total made ·|6.0 field goals on|60.0% from the field/,
+    );
+  }
+});
+
+it("explains which team turnovers count without changing the evidence note", () => {
+  const r = scoring([12.5]);
+  const note = "Team turnovers include only player credits across this sample.";
+  r.request.metric = "tov";
+  r.notes = [note];
+  expect(copyCard(headline(r).container)).toHaveTextContent(
+    "Only turnovers charged to individual players count.",
+  );
+  expect(r.notes).toEqual([note]);
+});
+
 it("keeps pooled shooting distinct from averages in a mixed line", () => {
   const r = scoring([15.3]);
   r.request.analysis = {

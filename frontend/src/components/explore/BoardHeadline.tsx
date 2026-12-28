@@ -20,6 +20,7 @@ import { cardText } from "./cardText";
 import {
   outsideFranchiseEra,
   lineStory,
+  displayNote,
   shootingLine,
   supportingStats,
   routineNote,
@@ -228,7 +229,9 @@ export function BoardHeadline({
           basis={
             solo.frequency || shotPairs
               ? undefined
-              : (columns.length === 1 && solo.shots) || bases(lead)
+              : (columns.length === 1 && solo.shots) ||
+                solo.overall ||
+                bases(lead)
           }
         />
       ) : (
@@ -595,7 +598,7 @@ export function BoardHeadline({
             {cardText(
               observed && n === "Uncertain games may affect the ordered window."
                 ? "Which games count could change."
-                : n,
+                : displayNote(n),
             )}
           </p>
         ))}

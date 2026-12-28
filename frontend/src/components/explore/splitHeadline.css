@@ -383,6 +383,25 @@
   font-weight: 600;
   font-size: 0.6875rem;
 }
+/* Use the actual width of each labeled figure. Three short measures
+   often fit even if one is a percentage. Wrap whole readings at zoom. */
+.splitCard .hero[data-side="single"] .measureList[data-count="3"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem clamp(8px, 3.5cqi, 16px);
+  align-items: baseline;
+}
+.splitCard .hero[data-side="single"] .measureList[data-count="3"] > span {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.splitCard:not(.Minimal)
+  .hero[data-side="single"]
+  .measureList[data-count="3"]
+  strong {
+  font-size: clamp(1.2rem, 8.55cqi, 1.85rem);
+  letter-spacing: -0.065em;
+}
 .splitCard .hero h2,
 .splitCard .hero .contextCount {
   overflow-wrap: anywhere;

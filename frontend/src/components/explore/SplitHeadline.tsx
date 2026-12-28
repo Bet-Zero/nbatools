@@ -1,5 +1,5 @@
 import { cardText } from "./cardText";
-import { linePhrase, shot } from "./lineStory";
+import { linePhrase, shot, shotVolume } from "./lineStory";
 import { clubName, dateSpan } from "./gameScope";
 import { artSeason } from "../../lib/artwork";
 import type { Metric, ResultRow } from "../../api/search";
@@ -375,6 +375,8 @@ export default function SplitHeadline({
   const samples = primary.map((s) => {
     const { row, label } = s;
     const count = sampleCount(row.sample.performances, outcome);
+    const overall =
+      one && !observed && !minimal && shotVolume(row, columns)?.overall;
     const range = dateSpan(row.sample.start_date, row.sample.end_date);
     const [c] = columns;
     const attempts = row.rate_inputs?.[
@@ -403,6 +405,7 @@ export default function SplitHeadline({
           </div>
         )}
         <Values row={row} columns={columns} />
+        {overall && <span className="contextCount">{cardText(overall)}</span>}
         {shooting && !minimal && (
           <span className="contextCount">
             {attempts[0]} of {attempts[1]}

@@ -20,11 +20,20 @@ import { competition } from "./split";
 
 import { observedSample, singleSample } from "./singleSample";
 
+const playerTurnovers =
+  "Team turnovers include only player credits across this sample.";
 export function turnoverDefinition(note: string) {
   return (
     note === "NBA TeamGameLogs totals include team-only turnovers." ||
-    note === "Team turnovers include only player credits across this sample."
+    note === playerTurnovers
   );
+}
+export function displayNote(note: string) {
+  if (note === playerTurnovers)
+    return "Only turnovers charged to individual players count.";
+  if (note === "NBA TeamGameLogs totals include team-only turnovers.")
+    return "Turnovers include those charged to the team as well as to individual players.";
+  return note;
 }
 export function routineNote(n: string) {
   return (
@@ -117,26 +126,100 @@ export function boxCount(metric: string, value?: number | null) {
   };
 }
 
+// A volume line combines makes, attempts and (optionally) accuracy. Use the
+// returned rate, not the ratio of the two rounded per-game figures. Never
+// pair different shot types, per-game makes with total attempts, or a
+// percentage with an unrelated pair of inputs.
+export function shotVolume(row: ResultRow, columns: Column[]) {
+  const make = columns.find((c) => /^(?:fg3?|ft)m$/.test(c.metric));
+  if (!make) return;
+  const kind = make.metric.slice(0, -1);
+  const attempt = columns.find((c) => c.metric === kind + "a");
+  const rate = columns.find((c) => c.fraction && c.key === kind + "_pct");
+  if (!attempt || columns.length !== (rate ? 3 : 2)) return;
+  const average = make.key.startsWith("avg_");
+  const prefix = average ? "avg_" : "total_";
+  if (!make.key.startsWith(prefix) || !attempt.key.startsWith(prefix)) return;
+  const n = row.sample.performances;
+  const made = make.get(row),
+    taken = attempt.get(row);
+  if (
+    made == null ||
+    taken == null ||
+    !Number.isFinite(made) ||
+    !Number.isFinite(taken) ||
+    taken <= 0 ||
+    made < 0 ||
+    made > taken ||
+    !Number.isSafeInteger(n) ||
+    n < 1
+  )
+    return null;
+  const single = !average || n === 1;
+  if (single && (!Number.isSafeInteger(made) || !Number.isSafeInteger(taken)))
+    return null;
+  let overall;
+  if (rate) {
+    const [hits, shots] =
+      row.rate_inputs?.[rate.key as keyof typeof row.rate_inputs] ?? [];
+    const divisor = average ? n : 1;
+    if (
+      hits == null ||
+      shots == null ||
+      !Number.isSafeInteger(hits) ||
+      !Number.isSafeInteger(shots) ||
+      shots <= 0 ||
+      hits < 0 ||
+      hits > shots ||
+      hits / divisor !== made ||
+      shots / divisor !== taken ||
+      rate.get(row) !== hits / shots
+    )
+      return null;
+    if (!single)
+      overall = "Total made · " + amount(hits) + " of " + amount(shots);
+  }
+  const noun = shootingPhrase(make.metric, cardValue(row, make), "total")!;
+  const figure = single
+    ? amount(made) +
+      " of " +
+      plural(
+        taken,
+        metricLabels[attempt.metric as keyof typeof metricLabels]
+          .toLowerCase()
+          .replace(/s$/, ""),
+      )
+    : noun.figure + " on " + cardValue(row, attempt) + " attempts";
+  return {
+    verb: single ? "made" : "averaged",
+    figure: figure + (rate ? " (" + cardValue(row, rate) + ")" : ""),
+    overall,
+  };
+}
+
 // Speak the featured measures together only when they have compatible units.
 // A shooting percentage is pooled across the sample, never averaged per game.
 export function linePhrase(row: ResultRow, columns: Column[]) {
   if (columns.length < 2 || columns.some((c) => !Number.isFinite(c.get(row))))
     return;
+  const volume = shotVolume(row, columns);
+  if (volume !== undefined) return volume ?? undefined;
+  const countable = (c: Column) =>
+    boxAverages.has(c.metric) || /^(?:fg3?|ft)[ma]$/.test(c.metric);
+  const labelFor = (c: Column) =>
+    metricLabels[c.metric as keyof typeof metricLabels]
+      .toLowerCase()
+      .replace(/ made$/, "");
   const averages = columns.filter(
-    (c) => c.key.startsWith("avg_") && boxAverages.has(c.metric),
+    (c) => c.key.startsWith("avg_") && countable(c),
   );
   const rates = columns.filter((c) => c.fraction && shot[c.metric]);
-  if (
-    columns.every(
-      (c) => c.key.startsWith("total_") && boxAverages.has(c.metric),
-    )
-  ) {
+  if (columns.every((c) => c.key.startsWith("total_") && countable(c))) {
     return {
       verb: "totaled",
       figure: list.format(
         columns.map((c) => {
-          const label =
-            metricLabels[c.metric as keyof typeof metricLabels].toLowerCase();
+          const label = labelFor(c);
           return (
             cardValue(row, c) +
             " " +
@@ -156,8 +239,7 @@ export function linePhrase(row: ResultRow, columns: Column[]) {
     averages.every((c) => boxCount(c.metric, c.get(row)));
   const counting = list.format(
     averages.map((c) => {
-      const label =
-        metricLabels[c.metric as keyof typeof metricLabels].toLowerCase();
+      const label = labelFor(c);
       return single
         ? plural(c.get(row)!, label.replace(/s$/, ""))
         : cardValue(row, c) + " " + label;
@@ -598,6 +680,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
         : "",
     frequency: frequency == null ? undefined : won ? "win rate" : "of games",
     shots,
+    overall: line && "overall" in line ? line.overall : undefined,
     record,
     years,
     extra: scope ? extra : "",

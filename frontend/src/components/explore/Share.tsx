@@ -1,6 +1,6 @@
 import { cutoffLabel } from "./gameScope";
 import { logColumns } from "./logColumns";
-import { routineNote, turnoverDefinition } from "./lineStory";
+import { displayNote, routineNote, turnoverDefinition } from "./lineStory";
 import { pairedBox } from "../../lib/gameOrder";
 import { attendanceRange } from "../../lib/studyDisplay";
 import { shootingRank } from "../../lib/shooting";
@@ -457,7 +457,11 @@ function Selection({
       interval &&
         scope === "Table" &&
         `Missed-game rate ${interval}. Roster dates or appearances remain unresolved.`,
-      ...(hasScope ? (scope === "Both" ? includedContext : []) : notes),
+      ...(hasScope
+        ? scope === "Both"
+          ? includedContext
+          : []
+        : notes.map(displayNote)),
       data.complete === false ? "Partial coverage" : "",
       "view" in data
         ? data.support?.scope

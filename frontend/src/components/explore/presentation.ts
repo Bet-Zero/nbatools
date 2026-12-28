@@ -13,7 +13,7 @@ import {
 } from "../../lib/groupDisplay";
 import { exclusionNote, namedMark, sameGames } from "./singleSample";
 import { groupSample } from "./groupSample";
-import { routineNote } from "./lineStory";
+import { displayNote, routineNote } from "./lineStory";
 import { groups, describeScope, namesFor } from "../../lib/search";
 import { placement } from "../../lib/resultDisplay";
 import {
@@ -113,11 +113,13 @@ export function planSplit(
     ...new Set(
       primary
         .flatMap((x) => x.result.notes)
+        .map(displayNote)
         .filter((n) => !routineNote(n) || n.startsWith("NBA TeamGameLogs")),
     ),
   ];
   const contextNotes = context.flatMap((item) =>
     item.result.notes
+      .map(displayNote)
       .filter(
         (n) =>
           !notes.includes(n) &&
