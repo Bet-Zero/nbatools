@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "storage_sha256": "c348365d02e19b7f17f30d6e8c0adb0364cfcf8f25df57bb2c25b81ca5179427",
+  "storage_sha256": "0aac48ccc13d0fd9f24254019f71e63d7e67aab3a0884028ca6309ecc2d76665",
   "website": {"reads": [1], "serves_probe": 1},
   "updater": {"writes": 1, "requires_probe": 1}
 }

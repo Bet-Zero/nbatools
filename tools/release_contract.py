@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY = "e1aee1a1f03a52a462ee367bae4a2e8894854862"
-LEGACY_STORAGE_SHA256 = "c348365d02e19b7f17f30d6e8c0adb0364cfcf8f25df57bb2c25b81ca5179427"
+LEGACY_STORAGE_SHA256 = "0aac48ccc13d0fd9f24254019f71e63d7e67aab3a0884028ca6309ecc2d76665"
 CONTRACT = "contracts/release.json"
 # Review format changes against existing generations and both directions of rollout.
 # Deliberately exclude presentation, search, data caching and transport internals.
@@ -91,6 +91,7 @@ SURFACE = {
         "_pointer_payload",
         "_parse_pointer",
     ),
+    "tools/daily_update.py": ("_advance.pointer",),
     "tools/daily_store.py": ("TREES", "publication_pointer"),
     "tools/daily_publication.py": ("_pending",),
 }
@@ -132,8 +133,10 @@ def _surface(source, names):
 
     def visit(nodes, prefix=""):
         for node in nodes:
-            if isinstance(node, ast.ClassDef):
-                visit(node.body, node.name + ".")
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef)):
+                scope = prefix + node.name + "."
+                if any(name.startswith(scope) for name in names):
+                    visit(node.body, scope)
             if isinstance(node, ast.Assign):
                 keys = [
                     prefix + target.id for target in node.targets if isinstance(target, ast.Name)
@@ -246,7 +249,7 @@ def validate(raw, read):
 
 def contract(commit):
     raw = blob(commit, CONTRACT)
-    if raw is None:
+    if commit == LEGACY and raw is None:
         return Contract((1,), 1, 1, 1, LEGACY_STORAGE_SHA256)
     return validate(raw, lambda path: blob(commit, path))
 

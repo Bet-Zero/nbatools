@@ -69,6 +69,7 @@ def test_compatibility_is_directional():
             b"entry.object_key(generation.id, rel_path.as_posix())",
             b"str(rel_path)",
         ),
+        ("daily_update.py", b"previous_generation_id=parent.name", b"previous=parent.name"),
         ("daily_publication.py", b"pending_publication=", b"pending="),
         ("validation_control.py", b'"home_team_id"', b'"host_team"'),
         ("schemas.py", b'"starter_position_raw"', b'"role"'),

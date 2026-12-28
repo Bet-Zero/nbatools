@@ -208,12 +208,105 @@ repeat 0.28 seconds. The structured worker logged 1.91 seconds of server
 time on first use during activation. Later structured requests took
 0.36 and 0.26 seconds end to end. Peak process memory was 375.34 MiB.
 
-**Daily handoff.** The [daily workflow](../.github/workflows/daily-core-refresh.yml)
-uses the approved release above. Follow [daily operation](data.md#daily-operation).
-Start with **initialize** once on main. Record the independent restore,
-natural schedule and first verified automatic change here. A successful
-manual verification or a day with unchanged data cannot establish that
-a new generation was published automatically.
+**Daily handoff.** Enrollment and Data acceptance are complete. On December 28,
+2026 the production website and registered updater were both
+`e1aee1a1f03a52a462ee367bae4a2e8894854862`. The automatic update served
+465 finals through December 26. Check current status again before acting.
+Never repeat initialization. See [daily operation](data.md#daily-operation).
+
+### Independent releases
+
+A merge makes code available for review. Deployment and updater installation
+each require a separate deliberate release decision. Keep automatic Git
+deployment disabled. Record the website SHA, Vercel deployment ID, updater
+SHA, registration and lineage, live generation, manifest and prior working
+pair before any switch. Keep private evidence on the protected host.
+
+**First transition.** Only the exact December 28 production SHA above can
+lack [the contract](../contracts/release.json). Its original updater requires
+its own website. First [migrate the updater](data.md#install-a-reviewed-worker-migration)
+to a qualified main commit containing this verifier while keeping that
+website live. Register the migration and verify the next real operation
+before releasing a different website. A merge alone changes neither runtime.
+
+**Website only.** Use a clean, full-history checkout of the registered
+updater for the gate. Read `REVIEWED_CODE` from the exact installed
+[daily workflow](../.github/workflows/daily-core-refresh.yml) on current main.
+Use separate clean checkouts to test the proposed website and rollback
+website with [restored records](data.md#read-only-development).
+Run the checks at the top of this guide, including `make test-data`.
+Verify readiness, freshness and both search paths with known answers.
+Use full lowercase commit IDs for `website` and `rollback`.
+
+```sh
+git fetch origin main
+.venv/bin/python -m tools.release_eligibility --website "$website"
+.venv/bin/python -m tools.release_eligibility --website "$rollback"
+```
+
+Stop if either fails. The gate reads the live main ref twice and uses its
+registration even for older rollback targets. Fetch again if main advanced.
+It checks first-parent membership, the sealed schedule, protected main,
+disabled Git deployment and exact Foundation evidence for both commits.
+GitHub reads use the public API or an existing read-only `GH_TOKEN`.
+An eligible pair still needs independent review, capacity checks and
+explicit approval. Choose a quiet window and verify there are no queued or
+active publication, recovery or monitoring jobs. Never deliberately overlap
+an alias switch with a data operation. The providers cannot switch atomically.
+If a safe window is unavailable obtain separate authorization to pause and
+drain. Recheck eligibility immediately before promoting the reviewed Git
+deployment. Follow the deployment checks below. Do not change the worker,
+scheduler, lineage or data pointer. Confirm the exact alias SHA, unchanged
+generation and manifest, readiness, answers, monitoring and next normal update.
+
+**Website rollback.** Recheck the prior SHA against the currently registered
+updater and current data. For a compatible target use the approved Vercel
+Instant Rollback and repeat live checks. Keep the updater and data in place.
+If eligibility fails, hold the release and use the coordinated recovery
+procedure below. Never roll back data solely to match a website SHA.
+
+**Compatibility changes.** The contract declares the formats the website
+reads, the updater writes and the live probe each side serves or requires.
+Format 1 includes the pointer, reusable manifest, qualified slices and
+stored column definitions. The [storage check](../tools/release_contract.py)
+compares selected Python declarations and functions with each release's
+own reviewed digest. It ignores comments, presentation, unrelated imports
+and most caching and query code. Inspect a change with
+
+```sh
+.venv/bin/python -c 'from tools.release_contract import ROOT, fingerprint; print(fingerprint(lambda path: (ROOT / path).read_bytes()))'
+```
+
+A changed digest requires explicit review of the wire format and tests
+reading prior and new outputs, including borrowed objects, pending and
+final pointers, rollback and live answers. Update the digest in the same
+PR only after proving compatibility. The digest detects drift in selected
+code. It cannot prove semantic compatibility or cover every writer.
+A changed field meaning, unavailable dataset, new writer or probe protocol
+requires a version decision even if the digest stays unchanged. For a new
+format first qualify an expanded reader with the old writer, then a
+separately approved writer with the new reader. Extend supported versions
+and tests deliberately. Preserve old readers and rollback eligibility
+until recovery is proven. If there is no compatible overlap, plan a
+separately authorized coordinated transition.
+
+**Evidence unavailable.** Ruleset 30681507 must be active on main with no
+exclusions or bypass actors, PRs with zero additional approvals, strict
+`checks` from GitHub Actions app 15368, and deletion and force pushes blocked.
+An omitted bypass list is unknown. Verify visibility under the actual
+daily token before activation. Do not broaden permissions to make a check pass.
+The verifier requires the exact reviewed Foundation workflow and successful
+main push run and job with all required steps. Workflow changes need prior
+verifier review. A green PR, branch badge, cached log or different SHA
+cannot substitute. GitHub run and job records can disappear independently
+of Git history. Check both live and rollback pairs regularly and renew
+through reviewed main releases before evidence expires. For an outage
+hold changes, preserve the last verified data and restore visibility.
+If evidence is permanently missing, qualify a fresh reviewed main revision
+with a new push run. Migrate or deploy only if its counterpart remains
+verifiable. If neither route qualifies, including during legacy bootstrap,
+escalate for a separately reviewed and authorized coordinated recovery.
+Never fabricate evidence, rerun a protected operation or waive a gate.
 
 ### Deploy deliberately
 
@@ -237,19 +330,17 @@ a new generation was published automatically.
   pointer conditionally and checked the new answers. Keep the
   [original procedure](https://github.com/Bet-Zero/nbatools/blob/7174bc35e7f38d768aaa8e42532d2291432d1926/docs/development.md#deploy-deliberately)
   for recovery. Never replay that activation for a later release.
-- For a later application change, first exercise a clean restore against the
-  proposed application. The daily workflow verifies the deployed revision,
-  and the worker archive records the commit that created it. A new deployment
-  needs a reviewed handoff preserving those checks and prior state. Verify the
-  live pair, both search paths, recovery and the next scheduled job. Editing
-  a pin alone cannot migrate a worker. Main can advance normally in the meantime.
+- For later changes follow [independent releases](#independent-releases).
+  Verify the proposed pair and rollback pair. Never edit a scheduler pin
+  alone to migrate a worker.
 - Measure hosted requests in Vercel logs for that exact deployment. Match
   `public_request_complete` records by request ID and worker sample. Peak RSS
   and CPU time are cumulative per process. Use account usage for quota checks.
 
 ### Rollback
 
-Stop daily publishing before manual intervention. Preserve all versions and
+For data or coordinated recovery, obtain authorization to stop daily
+publishing before manual intervention. Preserve all versions and
 private evidence. The initial rollback anchor at application revision
 `4868e8bcb171ac11d1542b48340e618e8a39357b` is
 `dpl_GPCV7jZKeBqZyjFsDAzKBQccCjio` with [backup 47599250351](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47599250351).

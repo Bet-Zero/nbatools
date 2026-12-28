@@ -476,7 +476,7 @@ generation and answers before releasing any earlier copy.
 or read the [production checkpoint](development.md#release-decision).
 GitHub starts a clean public Ubuntu runner. The
 [installed workflow](../.github/workflows/daily-core-refresh.yml) checks
-out the reviewed application revision even when main has advanced. Each
+out the registered updater revision even when main has advanced. Each
 job verifies the exact definition and environment rules. A data update
 does not deploy code. The old trial, monitor and monthly job stay retired.
 
@@ -566,8 +566,47 @@ local ceilings of 9 GB, 900,000 A and 9 million B. Missing or old usage
 readings stop the job. These software thresholds cannot limit a provider
 bill. Recheck other projects and [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
 before changes. Use standard public Ubuntu runners and no persistent
-Actions artifacts. Seven normal probes every two hours mean 84 website
-requests per day, plus actual switches, monthly checks and bounded retries.
+Actions artifacts. After the first independent updater migration, budget
+nine normal website
+requests per monitor (108 per day), plus publication boundary checks,
+monthly checks and bounded retries. Also allow GitHub API reads for main,
+protection and both releases. Missing permissions or exhausted quotas
+stop qualification.
+
+### Updater only
+
+Read the [release gates and evidence policy](development.md#independent-releases).
+Keep the website and its data pointer in place. Use the proposed updater's
+clean, full-history main checkout, with the installed predecessor registration.
+Check the current website against that exact successor before requesting
+the protected window.
+
+```sh
+git fetch origin main
+.venv/bin/python -m tools.release_eligibility --updater "$(git rev-parse HEAD)"
+```
+
+Verify the current alias, generation, manifest, cutoff, known answers,
+capacity and rollback options independently. The eligibility command
+uses GitHub and public freshness only. It cannot approve a private checkpoint
+or install anything. The installation below repeats the check against the
+verified predecessor before staging private bytes and checks the same website
+and snapshot again before switching the head. No website release is needed
+if compatible. For a website-only change leave this workflow untouched.
+
+**After activation.** The worker SHA continues to identify code, claims,
+checkpoint history and publication receipts. The website SHA is fixed for
+each operation. Before acquisition and at both pointer writes the updater
+checks that website against the expected generation and manifest. A failed
+candidate probe or changed site while pending triggers conditional recovery.
+The journal resolves interrupted switches before new release approval,
+even during a website outage. A lost final acknowledgement can already
+represent a verified publication. Check the actual head and journal before
+intervention. Monitoring and independent restore check the website again
+after the answers. Local recovery still runs when release evidence is
+unavailable, but cannot report live success. Investigate an unexpected
+alias change even if the pointer was restored. Never let an operation
+adopt a replacement website midway.
 
 ### Install a reviewed worker migration
 
@@ -595,7 +634,7 @@ role per process. Keep both vaults, approvals and output private.
    `python -m tools.daily_install install "$work" --approval "$approval"`.
    It verifies immutable parts, switches only against the reviewed ETag
    and restores from storage. Repeat the reader check and require `installed`.
-3. While paused, deploy the matching reviewed application and register
+3. While paused, keep the verified compatible website in place. Register
    `review.json` fields `current` and `lineage` as `REVIEWED_CODE` and
    `APPROVED_LINEAGE_SHA256`. Preserve the initial activation fields.
    Verify the exact rendered workflow, live code, generation, manifest,
@@ -605,7 +644,10 @@ role per process. Keep both vaults, approvals and output private.
    Retry the identical approved operation only against its unchanged source.
    For an authorized reversal before any later activity, use RECOVERY with
    `python -m tools.daily_install rollback "$work" --approval "$approval"`.
-   Require `rolled back` from the reader check. Restore the prior application
-   and scheduler together and verify again. Rollback links a new index to
+   Require `rolled back` from the reader check. Restore the exact prior
+   scheduler and lineage under separate approval. Verify the prior updater
+   supports the current website. If returning to the legacy updater, restore
+   the exact legacy website before resuming. Confirm the live pair, cutoff,
+   answers and independent recovery. Rollback links a new index to
    the installed one. A changed head or claim requires fresh review.
    Never force a replacement or rerun initialization.

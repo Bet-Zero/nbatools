@@ -605,3 +605,89 @@ def test_publication_checks_same_website_at_each_pointer_boundary(
         assert client.objects[POINTER] == original
         assert client.put_order.count(POINTER) == (0 if replacement == "staging" else 2)
         assert store.read(args["journal"] / "result.json")["state"] == "restored"
+
+
+def test_monitor_after_migration_binds_old_receipt_new_worker_and_rollback_site(
+    protected_transaction, tmp_path, monkeypatch
+):
+    from datetime import UTC
+    from types import SimpleNamespace
+
+    from tools import daily_migration as migration
+    from tools import daily_watch as watch
+    from tools import release_eligibility as gate
+
+    client, args, _ = protected_transaction
+    original = args["authority"]
+    final = release.publish(client, "dummy", **args)
+    pointer = store.publication_pointer(final)
+    successor = "7" * 40
+    rollback = gate.LEGACY
+    assert len({successor, rollback, original.code_sha}) == 3
+    archive = "9" * 64
+    folder = "1" * 32
+    auth = store.encode(asdict(original))
+    head = dict(
+        **pointer,
+        code_sha=successor,
+        hosted=True,
+        worker_sha256=archive,
+        directory=folder,
+        authority_sha256=store.sha(auth),
+    )
+    layout = store.encode(dict(archive=archive, size=1000, frame="2" * 64, history="3" * 64))
+    bodies = {store.sha(raw): raw for raw in (auth, store.encode(final), layout)}
+    index = dict(
+        layouts={archive: store.sha(layout)},
+        files={
+            folder + "/authority.json": store.sha(auth),
+            folder + "/publication/receipt.json": store.sha(store.encode(final)),
+        },
+    )
+    reader = SimpleNamespace(
+        fetch=lambda pin, *args: bodies[pin],
+        client=SimpleNamespace(head_object=lambda **kwargs: dict(ContentLength=100)),
+    )
+    binding = SimpleNamespace(revision=successor)
+    monkeypatch.setattr(store, "code_revision", lambda: successor)
+    monkeypatch.setattr(watch, "inspect", lambda *args: (head, index))
+    monkeypatch.setattr(watch, "gaps", lambda *args: {})
+    monkeypatch.setattr(
+        gate.live_service,
+        "status",
+        lambda: dict(
+            application_revision=rollback,
+            active_generation=NEXT,
+            manifest_sha256=original.prepared_manifest_sha256,
+            checked_at=datetime.now(UTC).isoformat(),
+        ),
+    )
+
+    def qualify(site, worker, *, expected):
+        assert (site, worker, expected) == (rollback, successor, binding)
+
+    def verify(site, generation, manifest, answers, *, observation):
+        assert (site, generation, manifest, answers) == (
+            rollback,
+            NEXT,
+            original.prepared_manifest_sha256,
+            original.answers_sha256,
+        )
+        observation["cutoff"] = "2026-12-10"
+        return {"ok": True}
+
+    monkeypatch.setattr(gate, "qualify", qualify)
+    monkeypatch.setattr(gate.live_service, "verify", verify)
+    with pytest.raises(ValueError, match="publication code"):
+        watch.monitor(reader, tmp_path / "no-lineage", binding)
+    lineage = migration.Lineage(
+        original.code_sha, successor, pointer["receipt_sha256"], "5" * 64, ()
+    )
+    with migration.registered(lineage, lineage.digest):
+        assert watch.monitor(reader, tmp_path / "registered", binding)["state"] == "healthy"
+    wrong = replace(lineage, receipt="6" * 64)
+    with (
+        migration.registered(wrong, wrong.digest),
+        pytest.raises(ValueError, match="publication code"),
+    ):
+        watch.monitor(reader, tmp_path / "wrong", binding)
