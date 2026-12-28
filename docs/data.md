@@ -625,10 +625,12 @@ recovery. The private update outcome and monitor identify the website
 separately. The receipt format stays unchanged.
 
 A failed pending check triggers conditional recovery. A lost acknowledgement
-can already represent a completed publication. Reconcile pending state
-from the journal and pointer before approving any new acquisition, even
-if GitHub or the website is unavailable. Independent restoration still
-checks local bytes if website approval fails, but cannot report live success.
+can already represent a completed publication. The protected runner still
+needs normal GitHub event and environment authorization. Once admitted, it
+reconciles pending state from the journal and pointer before approving any
+new acquisition, without querying the website or its Foundation run.
+Independent restoration still checks local bytes if website approval
+fails, but cannot report live success.
 No cross-provider lock exists. Investigate every unexpected alias change,
 check the pointer and private head and wait for the next scheduled slot.
 Never override a stale claim or adopt another website during a run.
@@ -649,18 +651,18 @@ usage reader. Check free capacity. Supply only the indicated private bucket
 role per process. Keep both vaults, approvals and output private.
 
 1. With the BACKUP reader run
-   `python -m tools.daily_install prepare "$work"`. This captures a fresh
+   `.venv/bin/python -m tools.daily_install prepare "$work"`. This captures a fresh
    checkpoint and prepares a separate copy locally. Compare `source`,
    `output` and `review.json` with the installed registration and served
    generation. Independently review both commits, account binding, index,
    ETag, inventories, receipts, claims, retry archive and lineage. Obtain
    the approved review SHA-256 independently as `$approval`.
 2. With BACKUP run
-   `python -m tools.daily_install check "$work" --approval "$approval"`.
+   `.venv/bin/python -m tools.daily_install check "$work" --approval "$approval"`.
    Require `ready`. Immediately before installation repeat the operator
    preflight and match the alias, generation and manifest to the frozen
    record and `source/verified.json`. Stop if anything moved. With RECOVERY run
-   `python -m tools.daily_install install "$work" --approval "$approval"`.
+   `.venv/bin/python -m tools.daily_install install "$work" --approval "$approval"`.
    It verifies immutable parts, switches only against the reviewed ETag
    and restores from storage. Repeat the reader check and require `installed`.
 3. While paused keep the verified compatible website in place. For the
@@ -673,15 +675,19 @@ role per process. Keep both vaults, approvals and output private.
    owner enable maintenance and run **verify** on main. Require a clean
    restore, the next monitor naming the expected website SHA and the next
    successful scheduled update before any website deployment.
-4. On failure keep maintenance paused. After a lost response check first.
-   Retry the identical approved operation only against its unchanged source.
+4. On failure keep maintenance paused. If it has resumed, have the owner
+   disable it again and drain queued and running jobs. Check the private
+   head, slot claims and journal. Resolve any pending transaction through
+   authorized recovery before attempting reversal. After a lost response
+   run the reader check first. Retry the identical approved operation only
+   against its unchanged source.
    Before the first update slot and only while the migrated head is
    unchanged, an authorized reversal uses RECOVERY with
-   `python -m tools.daily_install rollback "$work" --approval "$approval"`.
+   `.venv/bin/python -m tools.daily_install rollback "$work" --approval "$approval"`.
    Require `rolled back` from the reader check. Restore the exact prior
    scheduler and lineage under separate approval by reverting the registration
-   PR if it landed. Verify the prior updater
-   supports the current website. If returning to the legacy updater, restore
+   PR if it landed. Verify the prior updater supports the current website.
+   If returning to the legacy updater, restore
    the exact legacy website before resuming. Confirm the live pair, cutoff,
    answers and independent recovery. Rollback links a new index to
    the installed one. After a slot or changed claim use a newly reviewed
