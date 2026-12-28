@@ -409,6 +409,12 @@ it.each(["Classic", "Context", "Minimal", "Comparison"])(
       );
       expect(card).toHaveTextContent(/highest verified rate/i);
       expect(card).toHaveTextContent("Minimum 20 games");
+      expect(card.querySelector(".rateScope")).toHaveTextContent(
+        /Minimum 20 games/,
+      );
+      expect(card).toHaveTextContent(
+        /rank ranges account for 8 other players.*list and ties can change/i,
+      );
       expect(card).not.toHaveTextContent(/#1|could rank ahead|private/i);
       expect(card.querySelector(".hero img")).toBeNull();
     }

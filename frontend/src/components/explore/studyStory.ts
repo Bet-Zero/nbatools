@@ -69,6 +69,7 @@ export type StudyStory = {
     title: string;
     entries: { row: StudyRow; value: string; sample: string }[];
   };
+  qualifiers?: { names: string[]; detail: string }[];
   line?: { value: string; unit: string }[];
   detail?: string;
   tableTitle?: string;
@@ -262,20 +263,23 @@ function seasons(r: StudyResult, s: SummaryStage): StudyStory | undefined {
       : tests.length === 2
         ? "both marks"
         : "all the marks";
-  const sentences = [...groups].map(
-    ([n, subjects], i) =>
-      list.format(subjects) +
-      (subjects.length > 1 ? " each" : "") +
+  const qualifiers = [...groups].map(([n, names], i) => ({
+    names,
+    detail:
+      (names.length > 1 ? " each" : "") +
       (i ? " did it in " : " met " + target + " in ") +
-      (i ? String(n) : plural(n, "season")) +
+      plural(n, "season") +
       ".",
-  );
+  }));
   return {
     heading: marks,
     value: amount(r.group_count),
     unit: (r.group_count === 1 ? subject : subject + "s") + " qualified",
     sample: opponent ? "Against " + opponent : undefined,
-    sentence: sentences.join(" "),
+    qualifiers,
+    sentence: qualifiers
+      .map(({ names, detail }) => list.format(names) + detail)
+      .join(" "),
     conditions: [floor && heading, minimum, basis].filter(Boolean).join(" · "),
     tableTitle: "Qualifying seasons",
   };

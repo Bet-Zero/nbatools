@@ -96,12 +96,18 @@ it("groups every linked qualifier by its own count using stage references and th
     /8.5\+ RPG and 16\+ PPG.*3 players qualified.*top 7 defenses/i,
   );
   expect(container).toHaveTextContent(
-    "Rae Hill and Lee Green each met both marks in 3 seasons. Jules King did it in 2.",
+    "Rae Hill and Lee Green each met both marks in 3 seasons. Jules King did it in 2 seasons.",
   );
   expect(container).toHaveTextContent(
     "Against each season’s top 7 defenses (including ties)",
   );
   for (const card of [container, copyCard(container)]) {
+    expect(
+      Array.from(card.querySelectorAll(".qualifiers b"), (n) => n.textContent),
+    ).toEqual(["Rae Hill", "Lee Green", "Jules King"]);
+    expect(card.querySelector(".qualifiers")?.textContent).toBe(
+      studyStory(r)?.sentence,
+    );
     expect(card).toHaveTextContent(
       "Minimum 11 games per season against those teams",
     );

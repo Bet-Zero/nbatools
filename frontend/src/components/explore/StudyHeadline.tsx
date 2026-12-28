@@ -28,6 +28,8 @@ import type { Subject } from "../../lib/artwork";
 import { HeroArt } from "./Art";
 import "./research.css";
 
+const list = new Intl.ListFormat("en");
+
 // Coverage can be complete for the ranking while a later box revision
 // remains unattributable to any particular quarter. Keep that distinction
 // on the visible card, including the DOM captured for sharing.
@@ -102,7 +104,13 @@ function Story({
             <span className="rateUnit">· {unit}</span>
           </h2>
           <small className="rateScope">
-            {cardText([period, story.conditions].filter(Boolean).join(" · "))}
+            <span>{cardText(period)}</span>
+            {story.conditions && (
+              <>
+                {" "}
+                <span>{cardText(story.conditions)}</span>
+              </>
+            )}
           </small>
           <div className="histories rateList">
             {story.rates.entries.map((item) => (
@@ -201,8 +209,24 @@ function Story({
           </span>
         </div>
       )}
-      {story.sentence && (
-        <p className="storyAnswer">{cardText(story.sentence)}</p>
+      {story.qualifiers ? (
+        <p className="storyAnswer qualifiers">
+          {story.qualifiers.map(({ names, detail }, i) => (
+            <span key={i}>
+              {i > 0 && " "}
+              {list
+                .formatToParts(names)
+                .map(({ type, value }, j) =>
+                  type === "element" ? <b key={j}>{value}</b> : value,
+                )}
+              {cardText(detail)}
+            </span>
+          ))}
+        </p>
+      ) : (
+        story.sentence && (
+          <p className="storyAnswer">{cardText(story.sentence)}</p>
+        )
       )}
       {story.coverage && <p className="note">{cardText(story.coverage)}</p>}
       {style === "Context" && story.detail && (

@@ -323,10 +323,9 @@ export function rankedRate(
   const others = r.additional_possible_groups;
   const coverage = partial
     ? "Partial coverage. " +
-      (rates ? "The list, ranks and ties can change. " : "") +
       (others
         ? (rates
-            ? "The conservative ranges allow for "
+            ? "The rank ranges account for "
             : "The conservative range allows for ") +
           plural(others, "other player") +
           "." +
@@ -335,7 +334,8 @@ export function rankedRate(
               ? " That player may miss the minimum."
               : " Some may miss the minimum."
             : "")
-        : "The field could change.")
+        : "The field could change.") +
+      (rates ? " The list and ties can change." : "")
     : undefined;
   return {
     identity: row,

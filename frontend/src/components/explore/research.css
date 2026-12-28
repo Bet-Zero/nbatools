@@ -114,10 +114,18 @@
 .story .rateUnit {
   display: inline-block;
 }
-.story .rateScope {
+.researchCard .story > small.rateScope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.12rem 1rem;
   color: var(--text-secondary);
-  text-wrap: balance;
   margin-bottom: 6px;
+}
+.storyAnswer.qualifiers b {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 700;
 }
 .story .rateList > div > span {
   font-size: 0.9125rem;
