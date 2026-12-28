@@ -235,12 +235,28 @@ it("orders reported months without inventing missing periods or changing drill i
   );
   const { container, rerender } = render(<GameHeadline result={calendar} />);
   expect(container).toHaveTextContent(
-    /PPG by month.*Nov 2025 24.0.*Jan 2026 16.0.*Gaps between reported months/,
+    /PPG by month.*Nov 2025 24.0.*Jan 2026 16.0.*No result for Dec 2025/,
   );
-  expect(container).not.toHaveTextContent(/Dec 2025|2 groups/);
+  expect(container).not.toHaveTextContent(/2 groups|Dec 2025 0|missed|injur/i);
+  expect(container.querySelectorAll(".calendar > div")).toHaveLength(2);
+  expect(copyCard(container)).toHaveTextContent("No result for Dec 2025");
+  expect(exportEvidence(calendar).wording).toContain("No result for Dec 2025");
+  expect(
+    exportEvidence({ ...calendar, complete: false }).wording,
+  ).not.toContain("No result");
+  rerender(
+    <GameHeadline
+      result={{
+        ...calendar,
+        group_count: 3,
+        request: { ...calendar.request, limit: 2 },
+      }}
+    />,
+  );
+  expect(container).not.toHaveTextContent(/Dec 2025|no result for/i);
   rerender(<GameHeadline result={{ ...calendar, complete: false }} />);
   expect(container).toHaveTextContent("Partial coverage");
-  expect(container).not.toHaveTextContent("Gaps between");
+  expect(container).not.toHaveTextContent(/Gaps between|No result for/);
 });
 
 it("keeps the count unit, streak length and actual dates separate from activity claims", () => {
@@ -875,7 +891,7 @@ it("keeps the location and verified overall record with the ordered months, not 
   const { container, rerender } = render(<GameHeadline result={r} />);
   for (const card of [container, copyCard(container)]) {
     expect(card).toHaveTextContent(
-      /Road record by month.*Oct 2025.*3–1.*Feb 2026.*2–2.*First and last of 5 months/i,
+      /Road record by month.*Oct 2025.*3–1.*Nov 2025.*Dec 2025.*Jan 2026.*Feb 2026.*2–2/i,
     );
     expect(card).toHaveTextContent(
       /The South Stars went 8–14 in 22 road games during the 2025–26 regular season/,
@@ -885,6 +901,8 @@ it("keeps the location and verified overall record with the ordered months, not 
   for (const style of ["Minimal", "Comparison", "Context"] as const) {
     rerender(<GameHeadline result={r} style={style} />);
     expect(container).toHaveTextContent(/Road record by month/i);
+    if (style === "Minimal")
+      expect(container).toHaveTextContent(/First and last of 5 months/i);
   }
   rerender(<GameHeadline result={{ ...r, complete: false }} />);
   expect(container).not.toHaveTextContent("went 8–14");
@@ -895,6 +913,57 @@ it("keeps the location and verified overall record with the ordered months, not 
   );
   expect(container).not.toHaveTextContent("went 8–14");
 });
+it("names only the real gaps even if the graphic shortens a long run of months", () => {
+  const r = byMonth();
+  r.rows = [
+    "2025-09",
+    "2025-11",
+    "2025-12",
+    "2026-01",
+    "2026-02",
+    "2026-03",
+    "2026-04",
+    "2026-06",
+  ].map((month, i) => ({
+    ...r.rows[i % r.rows.length],
+    group: { team: 40, month },
+  }));
+  r.group_count = r.rows.length;
+  const { container } = render(<GameHeadline result={r} />);
+  expect(container).toHaveTextContent("First and last of 8 months");
+  expect(container).toHaveTextContent(/No results for Oct 2025 and May 2026/);
+  expect(container).not.toHaveTextContent(/Dec 2025|Jan 2026|Mar 2026/);
+});
+
+it("distinguishes a run of absent seasons from a partial or ranked series", () => {
+  const data: GameResult = {
+    ...controlled,
+    request: {
+      ...controlled.request,
+      season: "2019-20",
+      end_season: "2024-25",
+      group_by: ["player", "season"],
+    },
+    group_count: 2,
+    rows: ["2023-24", "2020-21"].map((season) => ({
+      ...controlled.rows[0],
+      player_id: 10,
+      group: { player: 10, season },
+    })),
+  };
+  const { container } = render(<GameHeadline result={data} />);
+  expect(container).toHaveTextContent("No results for 2021–22 through 2022–23");
+  expect(exportEvidence(data).wording).toContain(
+    "No results for 2021–22 through 2022–23",
+  );
+  for (const other of [
+    { ...data, membership_complete: false },
+    { ...data, has_more: true },
+    { ...data, request: { ...data.request, rank: "desc" as const } },
+  ])
+    expect(exportEvidence(other).wording).not.toContain("No result");
+});
+
 it("takes a single player's season average from the qualified sample, keeping ordered restrictions separate", () => {
   const r = byMonth();
   r.request = {

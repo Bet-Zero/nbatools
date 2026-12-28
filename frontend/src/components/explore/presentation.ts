@@ -6,7 +6,11 @@ import { linkedPeriod, studyEvidenceTitle, studyStory } from "./studyStory";
 import { poolLabel } from "./studyContext";
 import type { Game, GameResult, ResultRow } from "../../api/search";
 import { combinedClubs, pairedBox } from "../../lib/gameOrder";
-import { chronology, teammateSplit } from "../../lib/groupDisplay";
+import {
+  calendarGaps,
+  chronology,
+  teammateSplit,
+} from "../../lib/groupDisplay";
 import { exclusionNote, namedMark, sameGames } from "./singleSample";
 import { groupSample } from "./groupSample";
 import { routineNote } from "./lineStory";
@@ -455,23 +459,14 @@ export function planGame(r: GameResult, performance?: Game) {
   }
   const time = chronology(r);
   if (time && r.rows.length > 1) {
-    const points =
-      time.points.length > 4
-        ? [time.points[0], time.points.at(-1)!]
-        : time.points;
     return {
       kind: "calendar" as const,
       who,
       scope: scope("calendar"),
       heading: groupHeading(r, true),
-      points,
-      detail: [
-        time.points.length > points.length &&
-          "First and last of " + time.points.length + " " + time.key + "s",
-        time.gaps && "Gaps between reported " + time.key + "s",
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      points: time.points,
+      period: time.key,
+      detail: calendarGaps(time),
     };
   }
   if (

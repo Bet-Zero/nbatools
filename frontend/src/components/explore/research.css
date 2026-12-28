@@ -381,11 +381,13 @@
   }
 }
 
-.researchHero .periodValues > div {
+.researchHero .periodValues div {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 10px;
+}
+.researchHero .periodValues > div {
   margin-block: 6px;
 }
 .researchHero .periodValues span {
@@ -430,8 +432,11 @@
     padding-right: var(--art-space);
   }
   /* A name can use the area above the bottom-aligned artwork. */
-  .researchHero.story:has(> .studyLine, > .storySample) > h2 {
+  .researchCard
+    .researchHero:has(> .studyLine, > .storySample, > .periodValues)
+    > h2 {
     margin-right: min(0px, 16px - var(--art-space, 0px));
+    font-size: clamp(1rem, 11.5cqi, 1.3125rem);
   }
   .researchCard .researchHero > :is(.uniform, .portrait) {
     height: auto;
@@ -481,13 +486,52 @@
   color: var(--text-secondary);
 }
 
-.researchHero .periodValues.calendar > div {
+.researchHero .periodValues.calendar div {
   column-gap: 0.42rem;
 }
 .researchHero .periodValues.calendar span {
-  min-width: 4.7rem;
+  min-width: 5em;
+  white-space: nowrap;
 }
-.researchHero .periodValues > div > small {
+.researchHero .calendar:has(> :nth-child(4)) div {
+  column-gap: 0.32rem;
+}
+.researchHero .calendar:has(> :nth-child(4)) > div {
+  margin-block: 0.27rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.researchHero .calendar:has(> :nth-child(4)) span {
+  min-width: 4.65em;
+}
+.researchHero .calendar:has(> :nth-child(4)) b {
+  font-size: 1.08rem;
+}
+.researchHero .calendar:has(> :nth-child(4)) small {
+  min-width: 2.75em;
+  text-align: right;
+}
+@container research (min-width: 14.01rem) and (max-width: 21rem) {
+  .researchCard .researchHero:has(> .uniform, > .portrait):has(> .calendar) {
+    padding-right: 32%;
+  }
+  .researchCard .researchHero:has(> .calendar) > .uniform {
+    width: 31%;
+    right: 0;
+  }
+}
+@container research (max-width: 14rem) {
+  .researchHero .calendar > div {
+    row-gap: 0;
+  }
+  .researchHero .periodValues.calendar {
+    margin-right: min(0px, 16px - var(--art-space, 0px));
+  }
+  .researchHero .calendar:last-child > div:last-child {
+    margin-right: max(0px, var(--art-space, 0px) - 16px);
+  }
+}
+.researchHero .periodValues.calendar small {
   white-space: nowrap;
 }
 @container research (min-width: 14.01rem) {

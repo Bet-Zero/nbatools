@@ -1251,9 +1251,11 @@ function rotationTime(result: GameResult, row: ResultRow) {
 function GameFinding({
   result: r,
   plan,
+  minimal,
 }: {
   result: GameResult;
   plan: NonNullable<ReturnType<typeof planGame>>;
+  minimal: boolean;
 }) {
   const row = r.rows[0];
   if (plan.kind === "selection") return null;
@@ -1330,26 +1332,39 @@ function GameFinding({
         )}
       </>
     );
-  if (plan.kind === "calendar" || plan.kind === "breakdown")
+  if (plan.kind === "calendar" || plan.kind === "breakdown") {
+    // Short series fit in a box-score line per period. Keep the uncut sample
+    // for club identity, gap detection and evidence even in compact views.
+    const { points } = plan;
+    const summary =
+      plan.kind === "calendar" && points.length > (minimal ? 4 : 7)
+        ? "First and last of " + points.length + " " + plan.period + "s"
+        : "";
+    const shown = summary ? [points[0], points.at(-1)!] : points;
+    const detail = [summary, plan.detail].filter(Boolean).join(" · ");
     return (
       <>
         <h4>{plan.heading}</h4>
         {plan.who && <h2>{plan.who}</h2>}
         <div className={"periodValues " + plan.kind}>
-          {plan.points.map(({ row, label }, i) => (
+          {shown.map(({ row, label }, i) => (
             <div key={i}>
-              <span>{label}</span> <b>{valueText(r, row)}</b>
-              <small>
-                {rowNoun(r, row.sample) === "game"
-                  ? amount(row.sample.performances) + " GP"
-                  : plural(row.sample.performances, rowNoun(r, row.sample))}
-              </small>
+              <span>{label}</span>{" "}
+              <div>
+                <b>{valueText(r, row)}</b>{" "}
+                <small>
+                  {rowNoun(r, row.sample) === "game"
+                    ? amount(row.sample.performances) + " GP"
+                    : plural(row.sample.performances, rowNoun(r, row.sample))}
+                </small>
+              </div>
             </div>
           ))}
         </div>
-        {plan.detail && <small>{plan.detail}</small>}
+        {detail && <small>{cardText(detail)}</small>}
       </>
     );
+  }
   if (plan.kind === "game")
     return (
       <>
@@ -1665,7 +1680,11 @@ export function GameHeadline({
             </small>
           </>
         ) : finding ? (
-          <GameFinding result={r} plan={finding} />
+          <GameFinding
+            result={r}
+            plan={finding}
+            minimal={style === "Minimal"}
+          />
         ) : q.court_minutes &&
           first &&
           (r.group_count === 1 || r.drill != null) ? (

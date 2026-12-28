@@ -34,6 +34,7 @@ export function chronology(r: GameResult) {
     by.length !== 1 ||
     (key !== "month" && key !== "season") ||
     !isComplete(r) ||
+    r.rows.length !== r.group_count ||
     !r.rows.length
   )
     return;
@@ -62,11 +63,40 @@ export function chronology(r: GameResult) {
       };
     })
     .sort((a, b) => a.order - b.order);
-  return {
-    key,
-    points,
-    gaps: points.some((v, i) => i > 0 && v.order > points[i - 1].order + 1),
+  return { key, points };
+}
+
+// Describe only holes between verified groups. An absent result does not
+// establish a missed game, an injury, a zero value or a data outage.
+export function calendarGaps({
+  key,
+  points,
+}: NonNullable<ReturnType<typeof chronology>>) {
+  const label = (order: number) => {
+    if (key === "season") return order + "–" + String(order + 1).slice(-2);
+    const month = new Date(
+      Date.UTC(Math.floor((order - 1) / 12), (order - 1) % 12),
+    );
+    return monthName.format(month);
   };
+  const gaps: string[] = [];
+  let count = 0;
+  for (let i = 1; i < points.length; i++) {
+    const from = points[i - 1].order + 1;
+    const to = points[i].order - 1;
+    if (to < from) continue;
+    gaps.push(
+      from === to ? label(from) : label(from) + " through " + label(to),
+    );
+    count += to - from + 1;
+  }
+  if (!count) return "";
+  if (gaps.length > 2)
+    return count + " intervening " + key + "s without results";
+  return (
+    (count === 1 ? "No result for " : "No results for ") +
+    new Intl.ListFormat("en").format(gaps)
+  );
 }
 
 export function teammateSplit(q: GameResult["request"]) {

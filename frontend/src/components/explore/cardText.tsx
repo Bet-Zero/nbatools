@@ -11,7 +11,7 @@ export function keepUnits(text: string) {
       (threshold) => threshold.replaceAll(" ", "\u00a0"),
     )
     .replace(
-      /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}(?:, \d{4})?\b/g,
+      /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?:\d{4}|\d{1,2}(?:, \d{4})?)\b/g,
       (date) => date.replaceAll(" ", "\u00a0"),
     )
     .replace(/\bper (?=\d+\u00a0(?:minutes?|possessions?)\b)/g, "per\u00a0")

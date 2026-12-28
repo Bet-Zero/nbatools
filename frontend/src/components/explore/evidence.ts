@@ -38,7 +38,7 @@ import {
   supportingMetric,
   pairedBox,
 } from "../../lib/gameOrder";
-import { describeRequest, shownLog } from "../../lib/search";
+import { describeRequest, groups, shownLog } from "../../lib/search";
 import { readable, studyTitle } from "../../lib/studies";
 import {
   columnLabel,
@@ -639,12 +639,22 @@ export function evidence(
     };
   }
   const pair = pairedBox(data);
-  const finding = data.drill != null && planGame(data);
+  const finding =
+    (data.drill != null ||
+      groups(data.request).some(
+        (key) => key === "month" || key === "season",
+      )) &&
+    planGame(data);
   const selected =
     finding && finding.kind === "game" && finding.selected
       ? finding
       : undefined;
-  const wording = describeRequest(data.request, data.identities);
+  const wording = [
+    describeRequest(data.request, data.identities),
+    finding && finding.kind === "calendar" && finding.detail,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return {
     grid: gameGrid(
       data,
