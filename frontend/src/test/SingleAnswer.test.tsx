@@ -305,6 +305,50 @@ it("declines missing, disputed, duplicated and wrong-period prefixes", () => {
   expect(periodSample(r)).toBeUndefined();
 });
 
+it("gives a non-scoring credit the first slot in a log and a natural full-sample sentence", async () => {
+  const r = answer("games");
+  r.request.metric = "stl";
+  const s = { ...r.qualified, total: 7, average: 7 / 6 };
+  r.matched = r.qualified = r.rows[0].sample = s;
+  const steals = [2, 1, 0, 0, 1, 3];
+  const lines = games.map((g, i) => ({
+    ...g,
+    stats: { ...g.stats, stl: steals[i] },
+  }));
+  r.rows[0].value = lines.slice(0, 5);
+  const { ui, sent } = open(r, undefined, lines);
+  await screen.findByRole("button", { name: "Save query" });
+  const card = ui.container.querySelector(".answerCard")!;
+  expect(card).toHaveTextContent(
+    /1.2\s*SPG.*23.0\s*PPG.*Sam Wing had 7 steals in his last 6 games/,
+  );
+  expect(ui.container.querySelector(".singleLog thead")).toHaveTextContent(
+    /STL.*PTS/,
+  );
+  expect(sent).toHaveLength(1);
+});
+
+it("shows the requested credit first for period game logs and declines a contradictory total", async () => {
+  const { r, periods } = halfList();
+  r.request.metric = "ast";
+  r.qualified =
+    r.matched =
+    r.rows[0].sample =
+      { ...r.qualified, total: 42, average: 7 };
+  expect(periodSample(r)).toBeDefined();
+  const broken = { ...r.rows[0], sample: { ...r.qualified, total: 41 } };
+  expect(periodSample({ ...r, rows: [broken] })).toBeUndefined();
+  const { ui, sent } = open(r, undefined, periods);
+  await screen.findByRole("button", { name: "Save query" });
+  expect(ui.container.querySelector(".answerCard")).toHaveTextContent(
+    /2nd half totals.*42\s*AST.*138\s*PTS.*averaged 7.0 second-half assists in 6 games/i,
+  );
+  expect(ui.container.querySelector(".singleLog thead")).toHaveTextContent(
+    /AST.*PTS/,
+  );
+  expect(sent).toHaveLength(1);
+});
+
 it("keeps the requested period and full-game outcome distinct in a directly accessible game log", async () => {
   const r = answer("average");
   r.request.period = "Q4";

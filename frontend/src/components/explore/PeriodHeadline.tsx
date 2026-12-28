@@ -1,5 +1,5 @@
 import { metricLabels, periods, type GameResult } from "../../api/search";
-import { describeScope } from "../../lib/search";
+import { describeScope, matchupStat } from "../../lib/search";
 import {
   amount,
   basketballNumber,
@@ -12,7 +12,7 @@ import { clubName, dateCondition, gameScope, periodName } from "./gameScope";
 import { cardText } from "./cardText";
 import { periodBounds } from "./periodBounds";
 import { shot } from "./linePhrase";
-import { name, supportingAverage } from "./boardColumns";
+import { name, logMeasures, supportingAverage } from "./boardColumns";
 import { competition, sampleCount } from "./split";
 import SingleHero from "./SingleHero";
 
@@ -54,9 +54,9 @@ export default function PeriodHeadline({
     q.subject === "team" ? clubName(who).replace(/^the /, "The ") : who;
   const list = q.calculation === "games";
   const value = list
-    ? basketballNumber(supportingAverage(row, "pts")!)
+    ? basketballNumber(supportingAverage(row, q.metric)!)
     : valueText(r, row);
-  const metric = list ? "points" : metricLabels[q.metric].toLowerCase();
+  const metric = metricLabels[q.metric].toLowerCase();
   const rate = q.calculation === "rate",
     count = q.calculation === "count";
   const games = simple ? scope.games : plural(n, "qualifying game");
@@ -213,7 +213,7 @@ export default function PeriodHeadline({
   // A period log has no separate record for the quarter or half.
   const support =
     list && style === "Context"
-      ? value + " points per " + (q.period === "OT" ? "OT game" : when)
+      ? value + " " + metric + " per " + (q.period === "OT" ? "OT game" : when)
       : rate && shot[q.metric] && s.numerator != null && s.denominator != null
         ? amount(s.numerator) + " of " + amount(s.denominator)
         : q.calculation === "average" && s.total != null
@@ -227,9 +227,9 @@ export default function PeriodHeadline({
         tag={list ? when + " totals" : when}
         readings={
           list
-            ? ["pts", "reb", "ast"].map((key) => ({
+            ? logMeasures(q.metric).map((key) => ({
                 value: amount(s.totals?.[key]),
-                unit: key.toUpperCase(),
+                unit: key === "minutes" ? "MIN" : matchupStat(key),
               }))
             : [
                 {

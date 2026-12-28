@@ -254,7 +254,30 @@ export function lineStory(result: GameResult, columns: Column[]) {
       ? boxCount(c.metric, c.get(row))
       : undefined;
   if (gameList || recentLine) {
-    if (
+    // For an explicit box credit, give the full count behind the leading
+    // per-game value. A generic game list still gets its team record.
+    const total =
+      gameList &&
+      !observed &&
+      q.metric !== "pts" &&
+      c.metric === q.metric &&
+      s.total === s.totals?.[q.metric]
+        ? s.total
+        : null;
+    const credit = boxCount(q.metric, total);
+    if (credit) {
+      lead = subject + credit.verb;
+      value = credit.figure;
+      end = within;
+    } else if (
+      q.metric === "plus_minus" &&
+      total != null &&
+      Number.isSafeInteger(total)
+    ) {
+      lead = subject + " had a plus/minus of ";
+      value = (total > 0 ? "+" : "") + amount(total);
+      end = within;
+    } else if (
       gameList &&
       outcome &&
       c.key === "avg_pts" &&

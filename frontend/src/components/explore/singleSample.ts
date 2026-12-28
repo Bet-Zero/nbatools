@@ -1,5 +1,6 @@
 import type { GameResult, Game, ResultRow } from "../../api/search";
 import { gameValue } from "../../lib/gameOrder";
+import { logMeasures } from "./boardColumns";
 
 // A single row of a leaderboard or an unfinished split is not a solo answer.
 export function singleSubject(r: GameResult) {
@@ -302,9 +303,15 @@ export function periodSample(r: GameResult) {
       !games.length ||
       new Set(row.game_ids).size !== games.length ||
       !sameGames(r, row, row.game_ids, games) ||
-      !["pts", "reb", "ast"].every((key) => {
+      logMeasures(q.metric)[0] !== q.metric ||
+      !logMeasures(q.metric).every((key) => {
         const total = row.sample.totals?.[key];
-        return total != null && Number.isSafeInteger(total) && total >= 0;
+        return (
+          total != null &&
+          Number.isSafeInteger(total) &&
+          (total >= 0 || key === "plus_minus") &&
+          (key !== q.metric || total === row.sample.total)
+        );
       })
     )
       return;

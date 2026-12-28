@@ -75,6 +75,15 @@ export function supportingAverage(r: ResultRow, metric: string) {
     return total / performances;
 }
 
+// The request uses points for a general game log. A named box credit
+// takes the first slot, including when the log covers quarters or halves.
+export function logMeasures(metric: string) {
+  const order = new Set([metric, "pts", "reb", "ast"]);
+  return [...order]
+    .filter((key) => Object.hasOwn(labels, key) && !isFraction(key))
+    .slice(0, 3);
+}
+
 // Preserve tenths for ordinary figures. If two different samples would
 // look tied, increase only that label's precision in the shared column.
 // Never use the formatted string to decide a rank, tie or difference.
@@ -164,7 +173,7 @@ function measures(result: GameResult): Column[] {
   ) {
     // The API embeds at most five games. The verified totals and denominator
     // belong to the full selection, including any games still off the page.
-    const overview = ["pts", "reb", "ast"].flatMap((metric): Column[] => {
+    const overview = logMeasures(q.metric).flatMap((metric): Column[] => {
       const get = (r: ResultRow) => supportingAverage(r, metric);
       return get(result.rows[0]) == null
         ? []
