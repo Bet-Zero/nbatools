@@ -70,6 +70,12 @@ it("keeps thresholds together in the question bar without changing the editable 
   expect(screen.getByRole("combobox")).toHaveValue(text);
 });
 
+it("keeps an opponent ranking together in card copy", () => {
+  expect(cardText("Against the top 5 defenses")).toBe(
+    "Against the top\u00a05 defenses",
+  );
+});
+
 it("keeps a threshold together with a break before its number when space runs out", () => {
   const { container } = render(
     <p>

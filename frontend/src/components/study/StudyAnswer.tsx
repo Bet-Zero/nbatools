@@ -15,7 +15,7 @@ import {
   comparisonEvidence,
   studyPrecision,
 } from "../explore/studyPair";
-import { clockBounds } from "../explore/studyRates";
+import { clockBounds, studyMembership } from "../explore/studyRates";
 import { countSeason, nearTen, seasonRecords } from "../explore/studyRoster";
 import { featured, studyColumns, studyHeader } from "../explore/studyCard";
 import { shortDate } from "../explore/gameScope";
@@ -734,9 +734,7 @@ export default function StudyAnswer({
                         )}
                         {!ranges && !e.membership_complete && (
                           <small className={styles.warn}>
-                            {!e.eligibility_complete
-                              ? "May not qualify"
-                              : "Membership uncertain"}
+                            {studyMembership(row, current)}
                           </small>
                         )}
                         {byTeam && (

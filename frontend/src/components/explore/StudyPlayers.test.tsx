@@ -325,16 +325,26 @@ it("distinguishes a verified rate from the uncertain position of that player at 
     expect(el).toHaveTextContent(
       /No confirmed leader.*Ray Lake.*3.*STL\/48 min/i,
     );
-    expect(el).toHaveTextContent(/Conservative rank range 1–6.*Ties uncertain/);
+    expect(el).toHaveTextContent(
+      /Highest verified rate.*Rank range 1–6.*Ties uncertain/,
+    );
     expect(el).toHaveTextContent(/5 other players.*may miss the minimum/i);
     expect(el).toHaveTextContent(/75 steals.*1,200 minutes.*46 games/);
     expect(el).toHaveTextContent(/Minimum 900 total minutes/);
     expect(el).not.toHaveTextContent(/#1|led the|wins the|scaled/);
   }
-  expect(plan.standalone).toContain("Conservative rank range 1–6");
+  expect(plan.standalone).toContain("Rank range 1–6");
+  expect(evidence(r, undefined, plan).grid.rows[0][1]).toContain(
+    "Top 2 spot uncertain",
+  );
   expect(evidence(r, undefined, plan).grid.rows[0][0]).toBe("Bounds 1–6");
   delete r.request.stages[0].having;
-  expect(planStudy(r).standalone).toContain("outside the top 2");
+  expect(planStudy(r).standalone).toContain("5 other players could rank ahead");
+  r.request.stages[0].rank!.order = "asc";
+  expect(planStudy(r).standalone).toContain("Lowest verified rate");
+  expect(evidence(r, undefined, plan).grid.rows[0][1]).toContain(
+    "Bottom 2 spot uncertain",
+  );
   row.evidence.uncertain_measures = ["scaled"];
   expect(planStudy(r).story).toBeUndefined();
   row.evidence.uncertain_measures = [];

@@ -20,7 +20,7 @@ import { studyEvidenceTitle } from "./studyStory";
 import { shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
 import { countSeason, nearTen, seasonRecords } from "./studyRoster";
-import { clockBounds } from "./studyRates";
+import { clockBounds, studyMembership } from "./studyRates";
 import { studyPrecision } from "./studyPair";
 import { featured, studyColumns, studyLabel, studyHeader } from "./studyCard";
 import { timing } from "./studyContext";
@@ -249,7 +249,9 @@ function studyGrid(
             : (season ?? name(r)),
         ...timing(data, r),
       ].join(" · ") +
-        membership(r) +
+        (r.evidence.membership_complete === false
+          ? " · " + studyMembership(r, stage)
+          : "") +
         (alternatives && r.evidence.outcomes?.length
           ? " · Possible histories · " + histories(data, r).join(" OR ")
           : ""),

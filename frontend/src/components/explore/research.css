@@ -51,17 +51,26 @@
 }
 .researchCard .story .heroValue.count {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.2rem 0.65rem;
   font-size: 1.45rem;
   letter-spacing: -0.04em;
   color: var(--text-primary);
   line-height: 1.15;
 }
 .researchCard .story .count strong {
+  flex: none;
+  max-width: 100%;
+  padding-right: 0.06em;
   font-size: min(4.5rem, 26cqi);
   color: var(--ink);
   line-height: 1.07;
+}
+.researchCard .story .count span {
+  flex: 1 0 min-content;
+  overflow-wrap: break-word;
+  text-wrap: balance;
 }
 .researchCard .story > small {
   font-size: 0.75rem;

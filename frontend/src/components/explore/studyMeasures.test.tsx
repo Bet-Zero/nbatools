@@ -337,7 +337,7 @@ it("shows a provisional position, the actual ranked output and its minimum witho
   );
   for (const card of [container, copyCard(container)]) {
     expect(card).toHaveTextContent("No confirmed leader");
-    expect(card).toHaveTextContent("Conservative rank range 1–3");
+    expect(card).toHaveTextContent("Rank range 1–3");
     expect(card).toHaveTextContent("Ties uncertain");
     expect(card).toHaveTextContent("PTS/36 min");
     expect(card).toHaveTextContent("26.733");

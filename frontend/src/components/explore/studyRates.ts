@@ -134,6 +134,20 @@ export function clockBounds(s?: Stage) {
   );
 }
 
+// Eligibility and a spot above the cutoff are separate claims. If the
+// rates are known but other clocks aren't, explain what can still move.
+export function studyMembership(row: StudyRow, stage?: Stage) {
+  const e = row.evidence;
+  if (e.membership_complete !== false) return "";
+  if (e.eligibility_complete === false) return "May not qualify";
+  if (clockBounds(stage) && stage?.rank?.top && e.position_complete === false) {
+    const { top, order } = stage.rank;
+    if (top === 1) return "First place uncertain";
+    return (order === "asc" ? "Bottom " : "Top ") + top + " spot uncertain";
+  }
+  return "Membership uncertain";
+}
+
 // A returned row can be fully measured without a guaranteed position.
 // Name only its verified inputs and the supplied interval, never a winner
 // based on the first visible row or a reconstructed missing clock.
@@ -230,8 +244,9 @@ export function rankedRate(
   ].filter(Boolean);
   const { top, order } = s.rank;
   const position =
-    (order === "asc" ? "Lowest" : "Top") +
-    (top === 1 ? " rank with ties" : top ? " " + top + " ranks with ties" : "");
+    top === 1
+      ? "First place including ties"
+      : (order === "asc" ? "Lowest " : "Top ") + top + " including ties";
   const count = sampleCount(games, scope.noun);
   const label =
     result.proportion != null
@@ -240,27 +255,33 @@ export function rankedRate(
         (result.minutes ? " rate" : " ratio");
   const uncertain =
     range && partial
-      ? "Conservative rank range " +
-        range.join("–") +
-        (e.ties_complete ? "" : " · Ties uncertain")
+      ? [
+          rank === 1 &&
+            (order === "asc"
+              ? "Lowest verified rate"
+              : "Highest verified rate"),
+          "Rank range " + range.join("–"),
+          !e.ties_complete && "Ties uncertain",
+        ]
+          .filter(Boolean)
+          .join(" · ")
       : undefined;
-  const placement = !top
-    ? "behind this player"
-    : top === 1
-      ? "outside first place"
-      : "outside the " + (order === "asc" ? "bottom " : "top ") + top;
+  const others = r.additional_possible_groups;
   const coverage = partial
     ? (r.notes.some((n) => n.includes("Unverified rounded zeros"))
         ? "Some minutes are unverified. "
         : "Partial coverage. ") +
-      (r.additional_possible_groups
-        ? "The range accounts for " +
-          plural(r.additional_possible_groups, "other player") +
+      (others
+        ? (range && range[1] - range[0] === others
+            ? (others > 1
+                ? "Up to " + plural(others, "other player")
+                : "One other player") + " could rank ahead."
+            : "The range allows for " + plural(others, "other player") + ".") +
           (floor
-            ? r.additional_possible_groups === 1
-              ? " who may miss the minimum."
-              : ". Some may miss the minimum."
-            : ", even if they finish " + placement + ".")
+            ? others === 1
+              ? " That player may miss the minimum."
+              : " Some may miss the minimum."
+            : "")
         : "The field could change.")
     : undefined;
   return {

@@ -176,14 +176,15 @@ function seasons(r: StudyResult, s: SummaryStage): StudyStory | undefined {
   if (source.member) {
     const pool = ratingOpponents(r, source);
     if (!pool) return;
-    opponent = " against each season’s " + pool.label + " (including ties)";
+    opponent = "each season’s " + pool.label + " (including ties)";
   }
   const tests = source.having?.map(threshold);
   const min = minimums(source);
   if (!tests?.length || tests.some((t) => !t) || min == null) return;
+  const marks = list.format(tests as string[]);
   const conditions =
-    list.format(tests as string[]) +
-    opponent +
+    marks +
+    (opponent ? " against " + opponent : "") +
     (min ? " · Minimum " + min + " per season" : "");
   const heading = floor
     ? "At least " + plural(Number(floor.value), "season")
@@ -247,20 +248,30 @@ function seasons(r: StudyResult, s: SummaryStage): StudyStory | undefined {
     players.push(name(row));
     groups.set(value, players);
   }
+  const target =
+    tests.length === 1
+      ? "the mark"
+      : tests.length === 2
+        ? "both marks"
+        : "all the marks";
   const sentences = [...groups].map(
     ([n, subjects], i) =>
       list.format(subjects) +
       (subjects.length > 1 ? " each" : "") +
-      (i ? " did it in " : " met the mark in ") +
+      (i ? " did it in " : " met " + target + " in ") +
       (i ? String(n) : plural(n, "season")) +
       ".",
   );
   return {
-    heading,
+    heading: marks,
     value: amount(r.group_count),
     unit: (r.group_count === 1 ? subject : subject + "s") + " qualified",
+    sample: opponent ? "Against " + opponent : undefined,
     sentence: sentences.join(" "),
-    conditions,
+    conditions: [floor && heading, min && "Minimum " + min + " per season"]
+      .filter(Boolean)
+      .join(" · "),
+    tableTitle: "Qualifying seasons",
   };
 }
 

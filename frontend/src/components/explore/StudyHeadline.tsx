@@ -18,6 +18,7 @@ import {
 } from "./studyCard";
 import { sideLabel, subjectLabel, timing } from "./studyContext";
 import { type StudyStory } from "./studyStory";
+import { studyMembership } from "./studyRates";
 import { cardText } from "./cardText";
 import { shortDate } from "./gameScope";
 import SingleHero from "./SingleHero";
@@ -553,7 +554,7 @@ export default function StudyHeadline({
                   </small>
                 )}
                 {e.membership_complete === false && (
-                  <div>Membership uncertain</div>
+                  <div>{studyMembership(row, stage)}</div>
                 )}
               </div>
             );

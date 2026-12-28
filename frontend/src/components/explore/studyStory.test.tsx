@@ -92,12 +92,16 @@ it("groups every linked qualifier by its own count using stage references and th
     <StudyHeadline result={r} wording="This is the question." />,
   );
   expect(container).toHaveTextContent("3 players qualified");
-  expect(container).toHaveTextContent(
-    "Rae Hill and Lee Green each met the mark in 3 seasons. Jules King did it in 2.",
+  expect(container.querySelector(".hero")).toHaveTextContent(
+    /8.5\+ RPG and 16\+ PPG.*3 players qualified.*top 7 defenses/i,
   );
   expect(container).toHaveTextContent(
-    "8.5+ RPG and 16+ PPG against each season’s top 7 defenses (including ties) · Minimum 11 games per season",
+    "Rae Hill and Lee Green each met both marks in 3 seasons. Jules King did it in 2.",
   );
+  expect(container).toHaveTextContent(
+    "Against each season’s top 7 defenses (including ties)",
+  );
+  expect(container).toHaveTextContent("Minimum 11 games per season");
   expect(container).toHaveTextContent("At least 2 seasons");
   expect(screen.queryByText("This is the question.")).toBeNull();
   expect(studyStory(example(seasons, [{ times: 4 }]))?.unit).toBe(
