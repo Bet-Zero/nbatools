@@ -203,6 +203,9 @@
 .answerCard footer small {
   margin-right: auto;
 }
+.answerCard footer .leagueUpdate {
+  display: block;
+}
 .answerCard footer button {
   font-size: 1.25rem;
 }

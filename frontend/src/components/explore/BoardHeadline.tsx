@@ -82,6 +82,7 @@ export function BoardHeadline({
   const few =
     (q.analysis || (ranked && q.calculation === "average")) && small.length > 0;
   const solo = lineStory(data, featured(requested, false));
+  const coverage = solo?.coverage(style === "Context");
   const tell = style === "Classic" && solo;
   const observed = solo?.observed;
   const possible =
@@ -453,7 +454,7 @@ export function BoardHeadline({
               )}
             </p>
           )}
-          {solo.coverage && <p className="note">{cardText(solo.coverage)}</p>}
+          {coverage && <p className="note">{cardText(coverage)}</p>}
           {(solo.extra || solo.fallback) && (
             <p className="note">{solo.fallback || solo.extra}</p>
           )}
@@ -531,6 +532,15 @@ export function BoardHeadline({
                 q.steps.some((s) => "stat" in s && s.stat === "tov")
               : !routineNote(n)) &&
             n !== sampleNote &&
+            !(
+              solo &&
+              q.steps.some(
+                (step) =>
+                  "stat" in step && step.min_value != null && !step.strict_min,
+              ) &&
+              n ===
+                "A game threshold without a comparison means at least that much. Say exactly to require equality."
+            ) &&
             n !== observed?.note &&
             !(observed && n === "Uncertain values use verified games only.") &&
             !(

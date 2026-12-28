@@ -3,7 +3,8 @@ import SingleLog from "./SingleLog";
 import { shootingRank } from "../../lib/shooting";
 import useDetailHistory from "../../hooks/useDetailHistory";
 import { useAnswerPending, type SearchStep } from "../../hooks/useSearch";
-import CoverageNote from "./CoverageNote";
+import { CoverageWarning } from "./CoverageNote";
+import { useCoverageNotice } from "../../hooks/coverage";
 import { gamePrompts } from "./prompts";
 import { rowArt } from "./artwork";
 import FollowUp from "./FollowUp";
@@ -107,6 +108,7 @@ export default function Board({
   const gameList = single && result.request.calculation === "games";
   const collection = useCollection(result, gameList ? 0 : size);
   const { data, busy, error, changed, more, cancel, retryAt } = collection;
+  const coverage = useCoverageNotice(data);
   const resume = changed ? (
     <button onClick={refresh}>Run on latest data</button>
   ) : (
@@ -401,9 +403,17 @@ export default function Board({
             heading={heading}
             total={total}
           />
-          <CoverageNote result={data} />
+          {!coverage?.atCutoff && <CoverageWarning note={coverage?.text} />}
           <footer>
-            <small>Through {shortDate(data.cutoff)}</small>
+            <small>
+              Through {shortDate(data.cutoff)}
+              {coverage?.atCutoff && (
+                <span role="status" className="leagueUpdate">
+                  {" "}
+                  {coverage.text}
+                </span>
+              )}
+            </small>
             <button
               aria-label="Save query"
               aria-pressed={bookmarked}

@@ -1089,7 +1089,79 @@ it("distinguishes the recorded sample from a career in the graphic and on the ca
     expect(el.querySelector(".hero")).toHaveTextContent(/since 1999–00/i);
     expect(el.querySelector(".hero")).not.toHaveTextContent(/career/i);
     expect(el).toHaveTextContent(/Earlier games excluded/);
-    expect(el).toHaveTextContent(/70 games against the South Stars/);
+    expect(el).toHaveTextContent(/Feb 2000 to Apr 2001/);
+    expect(el).toHaveTextContent(
+      /70 regular-season games against the South Stars/,
+    );
+  }
+});
+it.each(["Classic", "Comparison", "Minimal", "Context"])(
+  "shows when the actual games were played in a %s career line",
+  (style) => {
+    const r = scoring([21.2]);
+    Object.assign(r.request, {
+      season: "1999-00",
+      end_season: "2023-24",
+      opponent_ids: [7],
+    });
+    r.identities = {
+      teams: [{ id: 7, name: "South Stars", abbr: "STR" }],
+      players: [],
+    };
+    r.notes = ["Career and all-time coverage begins in 1999-00."];
+    r.rows[0].team_abbrs = ["MEM", "UTA"];
+    Object.assign(r.rows[0].sample, {
+      start_date: "2006-01-06",
+      end_date: "2019-03-18",
+    });
+    const renderLine = () => (
+      <BoardHeadline
+        result={r}
+        columns={requestedColumns(r)}
+        heading=""
+        total={1}
+        style={style}
+      />
+    );
+    const { container, rerender } = render(renderLine());
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(/For MEM and UTA/);
+      expect(card).toHaveTextContent(
+        style === "Context"
+          ? /Jan 6, 2006.*Mar 18, 2019/
+          : /Jan 2006 to Mar 2019/,
+      );
+      expect(card).not.toHaveTextContent(/1999|earlier games|debut/i);
+    }
+    r.notes = [];
+    rerender(renderLine());
+    expect(container).toHaveTextContent("1999–00 through 2023–24");
+    expect(container).toHaveTextContent(/2006.*2019/);
+  },
+);
+it("keeps a resolved points threshold and range without the parser lesson on a count card", () => {
+  const r = answer("count");
+  r.request.season = "2011-12";
+  r.request.end_season = "2013-14";
+  r.request.steps = [{ stat: "pts", min_value: 20 }];
+  r.notes = [
+    "A game threshold without a comparison means at least that much. Say exactly to require equality.",
+    "Results exclude unverified games.",
+  ];
+  Object.assign(r.rows[0].sample, {
+    start_date: "2011-12-25",
+    end_date: "2014-04-12",
+  });
+  const { container } = headline(r);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /scored at least 20 points in 6 regular-season games/,
+    );
+    expect(card).toHaveTextContent("2011–12 through 2013–14");
+    expect(card).toHaveTextContent("Results exclude unverified games.");
+    expect(card).not.toHaveTextContent(
+      /threshold without a comparison|Dec 2011/,
+    );
   }
 });
 it("leads a game list filtered by outcome with scoring instead of a tautological record", () => {
@@ -1254,10 +1326,10 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
       expect(el).toHaveTextContent("Earlier games excluded");
       expect(el).toHaveTextContent("2005–06 through 2021–22");
       expect(el).not.toHaveTextContent(/career|NBA data since/i);
-      expect(el).toHaveTextContent(/70 games/);
+      expect(el).toHaveTextContent(/70 (?:regular-season )?games/);
       if (style === "Classic")
         expect(el).toHaveTextContent(
-          /averaged 21.2 points in 70 games against the South Stars/,
+          /averaged 21.2 points in 70 regular-season games against the South Stars/,
         );
     }
   },

@@ -6,6 +6,7 @@ import {
 import { amount, plural, individualEvent } from "../../lib/resultDisplay";
 import { describeLine, attemptField, floorLabels } from "../../lib/statLines";
 import { describeScope } from "../../lib/search";
+import { timeLabel } from "../../lib/groupDisplay";
 import { name, cardValue, type Column } from "./boardColumns";
 import {
   clubName,
@@ -212,7 +213,20 @@ export function lineStory(result: GameResult, columns: Column[]) {
     ? "in the " + q.season_type.toLowerCase()
     : (scope?.when ?? "");
   const time = period ? " " + period + "." : ".";
-  const within = " in " + games + time;
+  const seasonGames = plural(
+    n,
+    q.season_type === "Playoffs" ? "playoff game" : "regular-season game",
+  );
+  const rangeMatchup =
+    range &&
+    scope?.opponent &&
+    !q.steps.length &&
+    !q.team_ids?.length &&
+    !observed &&
+    !q.period
+      ? " in " + seasonGames + " " + scope.matchup + "."
+      : "";
+  const within = rangeMatchup || " in " + games + time;
   // Be especially clear when the sample reaches the database boundary.
   // Do not imply the first recorded box is the start of a playing career.
   const boundary =
@@ -226,6 +240,23 @@ export function lineStory(result: GameResult, columns: Column[]) {
           .join(" · ")
       : scope?.tag;
   const years = dateSpan(s.start_date, s.end_date);
+  const shorterRun =
+    range &&
+    q.end_season &&
+    ((s.start_date &&
+      s.start_date.slice(0, 4) > String(Number(q.season.slice(0, 4)) + 1)) ||
+      (s.end_date && s.end_date.slice(0, 4) < q.end_season.slice(0, 4)));
+  const sampleSpan =
+    (shorterRun || scope?.career) &&
+    s.start_date &&
+    s.end_date &&
+    s.start_date <= s.end_date
+      ? s.start_date.slice(0, 7) === s.end_date.slice(0, 7)
+        ? years
+        : timeLabel("month", s.start_date.slice(0, 7)) +
+          " to " +
+          timeLabel("month", s.end_date.slice(0, 7))
+      : "";
   const teams = row.team_abbrs ?? [];
   const recorded = teams.length > 1 ? " for " + list.format(teams) : "";
   if (
@@ -340,13 +371,19 @@ export function lineStory(result: GameResult, columns: Column[]) {
       stats.every((t) => !t.owner || t.owner === "subject")
     ) {
       lead = subject + " " + list.format(stats.map(thresholdAction)) + " in ";
-      value =
-        amount(n) +
-        (observed ? " confirmed " : " ") +
-        (n === 1
-          ? simple.noun.replace(/losses$/, "loss").replace(/(win|game)s$/, "$1")
-          : simple.noun);
-      end = (scope.matchup ? " " + scope.matchup : "") + time;
+      const includeSeason = range && !observed && simple.noun === "games";
+      value = includeSeason
+        ? seasonGames
+        : amount(n) +
+          (observed ? " confirmed " : " ") +
+          (n === 1
+            ? simple.noun
+                .replace(/losses$/, "loss")
+                .replace(/(win|game)s$/, "$1")
+            : simple.noun);
+      end =
+        (scope.matchup ? " " + scope.matchup : "") +
+        (includeSeason ? "." : time);
     } else {
       lead = subject + (team ? " played " : " appeared in ");
       value = games;
@@ -367,23 +404,13 @@ export function lineStory(result: GameResult, columns: Column[]) {
     lead = subject + " " + (line ? line.verb : "averaged") + " ";
     value = line ? line.figure : number + " points";
     end =
-      range && scope?.opponent && !q.steps.length && !q.team_ids?.length
-        ? " in " +
-          plural(
-            n,
-            q.season_type === "Playoffs"
-              ? "playoff game"
-              : "regular-season game",
-          ) +
-          " " +
-          scope.matchup +
-          "."
-        : " in " +
-          games +
-          (!team && !range && !q.team_ids?.length && !scope?.matchup
-            ? recorded
-            : "") +
-          time;
+      rangeMatchup ||
+      " in " +
+        games +
+        (!team && !range && !q.team_ids?.length && !scope?.matchup
+          ? recorded
+          : "") +
+        time;
   } else if (multi) {
     if (range && scope?.opponent && !q.steps.length && !q.team_ids?.length) {
       lead = who + " faced " + clubName(scope.opponent) + " in ";
@@ -472,15 +499,14 @@ export function lineStory(result: GameResult, columns: Column[]) {
     end,
     condition: facet,
     focus: scope?.career || event ? undefined : scope?.focus,
-    coverage:
+    coverage: (exactDates: boolean) =>
       range || scope?.career
         ? [
             recorded &&
               "For " +
                 (teams.length === 2 ? list.format(teams) : teams.join(", ")),
-            scope?.career
-              ? !boundary && "NBA data since " + q.season.replace("-", "–")
-              : range,
+            !exactDates && sampleSpan,
+            !scope?.career && (sampleSpan ? "Searched " + range : range),
             boundary && "Earlier games excluded",
           ]
             .filter(Boolean)
