@@ -82,6 +82,7 @@ it("keeps the whole question accessible inside a compact research button", () =>
   expect(screen.getByRole("combobox")).toHaveValue(long);
 });
 it("keeps an opponent ranking together in card copy", () => {
+  expect(cardText("In 4 seasons")).toBe("In 4\u00a0seasons");
   expect(cardText("Against the top 5 defenses")).toBe(
     "Against the top\u00a05 defenses",
   );

@@ -105,9 +105,9 @@ it("groups every linked qualifier by its own count using stage references and th
     expect(
       Array.from(card.querySelectorAll(".qualifiers b"), (n) => n.textContent),
     ).toEqual(["Rae Hill", "Lee Green", "Jules King"]);
-    expect(card.querySelector(".qualifiers")?.textContent).toBe(
-      studyStory(r)?.sentence,
-    );
+    const qualifier = card.querySelector(".qualifiers")?.textContent;
+    expect(qualifier).toContain("3\u00a0seasons");
+    expect(qualifier?.replaceAll("\u00a0", " ")).toBe(studyStory(r)?.sentence);
     expect(card).toHaveTextContent(
       "Minimum 11 games per season against those teams",
     );
