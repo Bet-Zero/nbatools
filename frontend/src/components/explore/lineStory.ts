@@ -10,6 +10,7 @@ import { timeLabel } from "../../lib/groupDisplay";
 import { name, cardValue, type Column } from "./boardColumns";
 import {
   clubName,
+  dateCondition,
   dateSpan,
   gameScope,
   shootingPhrase,
@@ -203,8 +204,15 @@ export function lineStory(result: GameResult, columns: Column[]) {
         : "average",
   );
   const code = attemptField(q.metric);
+  const dated =
+    scope?.queryDates &&
+    (!q.end_season || q.end_season === q.season) &&
+    !scope.career &&
+    !q.period
+      ? dateCondition(q)
+      : "";
   const extra = [
-    scope?.queryDates,
+    dated ? competition(q) : scope?.queryDates,
     q.game_ids?.length ? plural(q.game_ids.length, "selected game") : "",
     q.minimum > 1 && "Minimum " + plural(q.minimum, "game"),
     q.min_attempts &&
@@ -246,7 +254,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
       : "";
   const period = range
     ? "in the " + q.season_type.toLowerCase()
-    : (scope?.when ?? "");
+    : dated || (scope?.when ?? "");
   const time = period ? " " + period + "." : ".";
   const seasonGames = plural(
     n,
@@ -293,6 +301,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
           timeLabel("month", s.end_date.slice(0, 7))
       : "";
   const teams = row.team_abbrs ?? [];
+  let spokenRange = false;
   const recorded = teams.length > 1 ? " for " + list.format(teams) : "";
   if (
     !team &&
@@ -415,6 +424,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     ) {
       lead = subject + " " + list.format(stats.map(thresholdAction)) + " in ";
       const includeSeason = range && !observed && simple.noun === "games";
+      spokenRange = !!includeSeason && !scope.career && !shorterRun;
       value = includeSeason
         ? seasonGames
         : amount(n) +
@@ -426,7 +436,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
             : simple.noun);
       end =
         (scope.matchup ? " " + scope.matchup : "") +
-        (includeSeason ? "." : time);
+        (spokenRange ? " from " + range + "." : includeSeason ? "." : time);
     } else {
       lead = subject + (team ? " played " : " appeared in ");
       value = games;
@@ -511,7 +521,12 @@ export function lineStory(result: GameResult, columns: Column[]) {
     value = number + " " + c.title;
     end = within;
   }
-  const span = range || scope?.career ? q.season_type : competition(q);
+  const span =
+    range || scope?.career
+      ? q.season_type
+      : dated
+        ? start(dated.replace(/^(during|on) /, ""))
+        : competition(q);
   const selection = start(
     scope?.contextGames
       ? label(scope.contextGames)
@@ -542,15 +557,19 @@ export function lineStory(result: GameResult, columns: Column[]) {
     end,
     condition: facet,
     focus: scope?.career || event ? undefined : scope?.focus,
-    coverage: (exactDates: boolean) =>
+    coverage: (exactDates: boolean, classic: boolean) =>
       range || scope?.career
         ? [
             recorded &&
               "For " +
                 (teams.length === 2 ? list.format(teams) : teams.join(", ")),
             !exactDates && sampleSpan,
-            !scope?.career && (sampleSpan ? "Searched " + range : range),
-            boundary && "Earlier games excluded",
+            !scope?.career &&
+              !(classic && spokenRange) &&
+              (sampleSpan ? "Searched " + range : range),
+            boundary &&
+              (scope?.career || shorterRun || !s.start_date) &&
+              "Earlier games excluded",
           ]
             .filter(Boolean)
             .join(" · ")

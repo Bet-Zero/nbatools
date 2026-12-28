@@ -1196,6 +1196,50 @@ it("expresses the actual filter after a full window rather than substituting the
   );
   expect(container).not.toHaveTextContent(/from that stretch|last 8 wins/);
 });
+it("names a complete calendar month with the averages and retains the exact limits for a partial one", () => {
+  const r = scoring([12.3]);
+  Object.assign(r.request, {
+    season: "2023-24",
+    start_date: "2024-02-01",
+    end_date: "2024-02-29",
+    analysis: { ...data.request.analysis!, measures: ["avg_pts", "avg_reb"] },
+  });
+  r.rows[0].values = { avg_pts: 12.3, avg_reb: 7.1 };
+  const { container } = headline(r);
+  for (const el of [container, copyCard(container)]) {
+    expect(el.querySelector(".matchSummary")).toHaveTextContent(
+      /12.3 points and 7.1 rebounds.*February 2024/,
+    );
+    expect(el).toHaveTextContent("2023–24 regular season");
+    expect(el).not.toHaveTextContent("Feb 1 –");
+  }
+  r.request.end_date = "2024-02-28";
+  const subset = headline(r).container;
+  expect(subset.querySelector(".matchSummary")).toHaveTextContent(
+    /Feb 1 through Feb 28, 2024/,
+  );
+  expect(subset).not.toHaveTextContent("during February 2024");
+});
+
+it("does not imply missing earlier coverage when a fixed range spans its requested seasons", () => {
+  const r = answer("count");
+  Object.assign(r.request, {
+    season: "2018-19",
+    end_season: "2020-21",
+    steps: [{ stat: "pts", min_value: 20 }],
+  });
+  Object.assign(r.rows[0].sample, {
+    start_date: "2018-10-14",
+    end_date: "2021-03-20",
+  });
+  const { container } = headline(r);
+  for (const v of [container, copyCard(container)]) {
+    expect(v.querySelector(".matchSummary")).toHaveTextContent(
+      /regular-season games from 2018–19 through 2020–21/,
+    );
+    expect(v).not.toHaveTextContent(/Earlier games excluded|coverage starts/);
+  }
+});
 it("keeps a short requested line together in a single basketball sentence", () => {
   const r = scoring([12.3]);
   r.request.steps = [{ venue: "away" }];

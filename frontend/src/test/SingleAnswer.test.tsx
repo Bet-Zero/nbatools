@@ -1140,6 +1140,17 @@ it.each([
   },
 );
 
+it("explains that a filter after a window does not establish how many games entered it", async () => {
+  const r = answer("average");
+  r.request.steps = [{ last: 10 }, { wl: "W" }];
+  const { ui, sent } = open(r);
+  await screen.findByText("5 of 6 games");
+  fireEvent.click(screen.getByRole("button", { name: "What counted?" }));
+  expect(ui.container.querySelector(".sampleNotes")).toHaveTextContent(
+    /up to 10 games.*6 games matched.*before filtering/i,
+  );
+  expect(sent).toHaveLength(2);
+});
 it("describes the same recent games once when switching between the chart and summary", async () => {
   const { ui, sent } = open(answer("average"));
   await screen.findByText("5 of 6 games");

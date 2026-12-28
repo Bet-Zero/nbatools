@@ -41,7 +41,7 @@ import { families } from "./split";
 import Share, { GameListShare } from "./Share";
 import AnswerQuestion from "./AnswerQuestion";
 
-import { shortDate } from "./gameScope";
+import { lookbackNote, shortDate } from "./gameScope";
 import {
   requestedColumns,
   supportingAverage,
@@ -115,6 +115,7 @@ export default function Board({
     <RetryButton until={retryAt} label="Resume" onClick={() => more()} />
   );
   const q = data.request;
+  const lookback = single && lookbackNote(data);
   const [selected, inspect] = useState<SampleRow & { openGames?: boolean }>();
   const [sort, order] = usePresentation(result, "sort", ""),
     [asc, direction] = usePresentation(result, "asc", false);
@@ -810,6 +811,7 @@ export default function Board({
           {panel === "What counted?" && (
             <section className="sampleNotes">
               <p>{describeScope(q, data.identities)}</p>
+              {lookback && <p>{lookback}</p>}
               {single ? (
                 <p>
                   Each row opens the full box score. Sorting uses all qualifying

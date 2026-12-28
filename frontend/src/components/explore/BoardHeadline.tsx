@@ -84,7 +84,7 @@ export function BoardHeadline({
   const few =
     (q.analysis || (ranked && q.calculation === "average")) && small.length > 0;
   const solo = lineStory(data, featured(requested, false));
-  const coverage = solo?.coverage(style === "Context");
+  const coverage = solo?.coverage(style === "Context", classic);
   const tell = style === "Classic" && solo;
   const observed = solo?.observed;
   const shotPairs =

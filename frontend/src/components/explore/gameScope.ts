@@ -36,6 +36,42 @@ export function dateSpan(a?: string | null, b?: string | null) {
     shortDate(b)
   );
 }
+// Tell the reader what was requested. The dates of the first and last
+// matching games can be much closer together than this range.
+export function dateCondition(q: GameResult["request"]) {
+  const { start_date: a, end_date: b } = q;
+  if (!a || !b) return dateSpan(a, b);
+  if (a === b) return "on " + shortDate(a);
+  if (/^\d{4}-\d{2}-01$/.test(a)) {
+    const last = new Date(
+      Date.UTC(Number(a.slice(0, 4)), Number(a.slice(5, 7)), 0),
+    );
+    if (last.toISOString().slice(0, 10) === b) {
+      return (
+        "during " +
+        last.toLocaleDateString("en-US", {
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        })
+      );
+    }
+  }
+  return "from " + dateSpan(a, b).replace(" – ", " through ");
+}
+export function lookbackNote(r: GameResult) {
+  const scope = gameScope(r);
+  const n = r.rows[0].sample.performances;
+  if (!scope?.filtered || !scope.limit || n >= scope.limit || r.request.period)
+    return;
+  return (
+    "The lookback covers up to " +
+    sampleCount(scope.limit, scope.before.noun) +
+    ". " +
+    sampleCount(n, "games") +
+    " matched all conditions. The exact count before filtering is unavailable."
+  );
+}
 export function clubName(value: string) {
   return value.startsWith("#") || value.startsWith("Team ") || value.length < 5
     ? value
