@@ -1,7 +1,36 @@
 import { expect, it } from "vitest";
 import type { Game } from "../../api/search";
 import { answer } from "../../test/singleFixture";
-import { gameFields, orderedGames, defaultLog } from "./logs";
+import { gameFields, orderedGames, defaultLog, logMetric } from "./logs";
+import { report } from "../../lib/resultExport";
+
+it("features the named box statistic in the evidence behind a conditional record", () => {
+  const game = answer("average");
+  game.request.calculation = "record";
+  game.request.steps = [{ stat: "fg3m", min_value: 15 }];
+  expect(logMetric(game)).toBe("fg3m");
+  expect(gameFields(game)[0]).toBe("fg3m");
+  game.request.steps = [{ stat: "fg3m", min_value: 15, owner: "opponent" }];
+  expect(logMetric(game)).toBe("pts");
+  game.request.steps = [{ stat: "reb", min_value: 8 }];
+  expect(logMetric(game)).toBe("reb");
+  game.request.calculation = "average";
+  expect(logMetric(game)).toBe("pts");
+});
+
+it("labels the record fraction separately from the engine's supporting sample metric", () => {
+  const r = answer("average");
+  r.request.calculation = "record";
+  r.unit = "W–L";
+  r.rows[0].value = 1;
+  const [header, row] = report(r, "csv").split("\r\n");
+  expect(header).toContain('"sample_metric","total","average"');
+  expect(row).toContain('"pts",138,23');
+  expect(header).toContain('"calculation","value_basis"');
+  expect(row).toContain('"record","wins / team_games"');
+  expect(row).toContain('"6–0"');
+  expect(JSON.parse(report(r, "json")).result.request).toEqual(r.request);
+});
 
 it("uses supported sub-minute times in the same units as the rest of a log", () => {
   const games = [

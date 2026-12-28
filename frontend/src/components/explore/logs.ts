@@ -254,7 +254,13 @@ export function logMetric(result: GameResult) {
   const condition = q.steps.find(
     (s) => "stat" in s && (!s.owner || s.owner === "subject"),
   );
-  if (q.calculation === "count" && condition && "stat" in condition)
+  if (
+    condition &&
+    "stat" in condition &&
+    (q.calculation === "count" ||
+      (q.calculation === "record" &&
+        Object.values(catalog).some((spec) => spec.metric === condition.stat)))
+  )
     return condition.stat;
   const key = q.metric;
   return q.calculation === "record" || key === "win_pct" ? "pts" : key;

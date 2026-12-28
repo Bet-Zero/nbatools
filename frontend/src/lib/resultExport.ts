@@ -141,6 +141,14 @@ function fields(row: FileRow, result: GameResult): ReportRow {
     ...evidenceFields(row, result),
     ...(row.sample_basis && { sample_basis: row.sample_basis }),
     performances: row.sample.performances,
+    // A record's sortable value is a win fraction. The engine also
+    // returns totals and averages for the request's separate box metric.
+    ...(result.request.calculation === "record" &&
+      !result.request.analysis && {
+        calculation: result.request.calculation,
+        value_basis: "wins / team_games",
+        sample_metric: result.request.metric,
+      }),
     total: row.sample.total,
     average: row.sample.average,
     numerator: row.sample.numerator ?? null,
