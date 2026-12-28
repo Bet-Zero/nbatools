@@ -233,7 +233,13 @@ export function findingStory(r: GameResult, plan: Finding) {
   }
   const n = r.qualified.games;
   const who = "who" in plan && plan.who ? named(plan.who, team) : undefined;
-  if (plan.kind === "selection") return { sentence: plan.sentence, scope: "" };
+  if (plan.kind === "selection")
+    return {
+      sentence: plan.sentence,
+      scope: "detail" in plan ? plan.detail : "",
+    };
+  if (plan.kind === "byGame")
+    return { sentence: plan.sentence, scope: plan.detail };
   if (plan.kind === "leader") {
     const first = firstPlace(r, plan);
     return (

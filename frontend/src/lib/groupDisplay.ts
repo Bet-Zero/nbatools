@@ -6,6 +6,7 @@ import { countData, isComplete } from "./collection";
 import { groups, shownLog, namesFor, splitPhrase } from "./search";
 import { differencesInOrder, firstOperand } from "./splitDifference";
 import { combinedClubs, orderedGames } from "./gameOrder";
+import { byGame, latestGames } from "./gameSeries";
 
 export type GroupSort = { column: string; label: string; ascending: boolean };
 
@@ -342,6 +343,8 @@ export function orderedGroups(
     return data;
   }
   const time = chronology(data);
+  const series = byGame(data);
+  if (series && !sort) sort = latestGames;
   if (!sort) {
     if (
       data.request.split_difference &&
@@ -398,7 +401,11 @@ export function orderedGroups(
     key:
       time && sort.column === "name"
         ? String(row.group?.[time.key])
-        : value(data, row, sort.column),
+        : series && sort.column === "name"
+          ? row.sample.start_date
+          : series && sort.column === "value"
+            ? series.raw(row)
+            : value(data, row, sort.column),
   }));
   rows.sort(({ row: a, key: x }, { row: b, key: y }) => {
     if (x == null || y == null)

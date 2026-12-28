@@ -8,23 +8,13 @@ import {
   valueText,
 } from "../../lib/resultDisplay";
 import { rowArt } from "./artwork";
-import { clubName, dateCondition, gameScope } from "./gameScope";
+import { clubName, dateCondition, gameScope, periodName } from "./gameScope";
 import { cardText } from "./cardText";
 import { periodBounds } from "./periodBounds";
 import { shot } from "./linePhrase";
 import { name, supportingAverage } from "./boardColumns";
 import { competition, sampleCount } from "./split";
 import SingleHero from "./SingleHero";
-
-const parts = {
-  Q1: "first-quarter",
-  Q2: "second-quarter",
-  Q3: "third-quarter",
-  Q4: "fourth-quarter",
-  H1: "first-half",
-  H2: "second-half",
-  OT: "overtime",
-};
 
 export default function PeriodHeadline({
   result: r,
@@ -38,7 +28,7 @@ export default function PeriodHeadline({
     rows: [row],
   } = r;
   if (!q.period) return null;
-  const length = parts[q.period],
+  const length = periodName[q.period],
     when = periods[q.period],
     s = row.sample,
     n = s.performances;

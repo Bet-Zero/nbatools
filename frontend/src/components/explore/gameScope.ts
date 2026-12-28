@@ -19,6 +19,16 @@ import { efficiency, efficiencyLabel } from "../../lib/shooting";
 import { dateSpan, shortDate } from "../../lib/displayDates";
 export { dateSpan, shortDate } from "../../lib/displayDates";
 
+export const periodName = {
+  Q1: "first-quarter",
+  Q2: "second-quarter",
+  Q3: "third-quarter",
+  Q4: "fourth-quarter",
+  H1: "first-half",
+  H2: "second-half",
+  OT: "overtime",
+};
+
 const together = new Intl.ListFormat("en");
 // The last published day can differ from both the requested interval
 // and the last qualifying appearance, including for relative windows.
@@ -326,10 +336,12 @@ export function windowCount(
     (team ? "" : " with a " + q.period + " appearance")
   );
 }
-export function gameScope(r: GameResult) {
+export function gameScope(
+  r: GameResult,
+  count = r.rows[0].sample.performances,
+) {
   const { request: q, identities } = r;
-  const row = r.rows[0],
-    count = row.sample.performances;
+  const row = r.rows[0];
   const team = q.subject === "team";
   const who = team ? clubName(name(row)) : name(row);
   const window = q.steps.findIndex((step) => "last" in step);

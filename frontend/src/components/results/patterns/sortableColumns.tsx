@@ -15,7 +15,7 @@ export function sortableColumns<Row>(
     // placement and never changes with presentation order.
     if (
       !sorting ||
-      ["rank", "basis"].includes(column.key) ||
+      ["rank", "basis", "outcome"].includes(column.key) ||
       typeof column.header !== "string"
     )
       return column;

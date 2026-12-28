@@ -317,7 +317,18 @@ export function finalScore(g: Game) {
   const s = g.stats;
   const own = s?.period ? s.final_team_pts : s?.team_pts;
   const other = s?.period ? s.final_opp_pts : s?.opp_pts;
-  return (own ?? "—") + "–" + (other ?? "—");
+  if (
+    typeof own !== "number" ||
+    typeof other !== "number" ||
+    !Number.isSafeInteger(own) ||
+    !Number.isSafeInteger(other) ||
+    own < 0 ||
+    other < 0 ||
+    own === other ||
+    (own > other ? "W" : "L") !== g.wl
+  )
+    return "—";
+  return own + "–" + other;
 }
 // Match on the original ID, since the ranked table can be reordered
 // independently of the verified newest-first game log.
@@ -334,17 +345,14 @@ export function rankedMatchup(row: ResultRow, games?: Game[]) {
       : g.team_id !== row.team_id)
   )
     return;
-  const score =
-    g.stats?.team_pts != null && g.stats?.opp_pts != null
-      ? " " + finalScore(g)
-      : "";
+  const score = finalScore(g);
   return (
     (g.venue === "away" ? "@ " : "vs ") +
     g.opponent_team_abbr +
     (g.venue === "neutral" ? " (neutral)" : "") +
     " · " +
     g.wl +
-    score
+    (score === "—" ? "" : " " + score)
   );
 }
 

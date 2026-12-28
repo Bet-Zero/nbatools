@@ -4,6 +4,7 @@ import type { SearchResult } from "../api/study";
 import { ApiRequestError } from "../api/requestError";
 import type { SearchInput } from "../api/search";
 import { shownLog } from "./search";
+import { byGame } from "./gameSeries";
 
 /** Count presentation records. Study evidence can contain multiple actions per final. */
 export function countData(data: SearchResult) {
@@ -110,6 +111,8 @@ export async function extend(
     page.drill !== (data.drill ?? (log?.preview ? 0 : null))
   )
     mismatch();
+  const series = byGame(data);
+  if (series && !byGame(page)) mismatch();
   if (restart) return page;
   if (log) {
     const more = shownLog(page);
@@ -147,11 +150,13 @@ export async function extend(
       has_more: page.has_more,
     };
   }
-  return {
+  const joined = {
     ...data,
     rows: [...data.rows, ...page.rows],
     has_more: page.has_more,
   };
+  if (series && !byGame(joined)) mismatch();
+  return joined;
 }
 
 /** A hundred-row UI page is two bounded, ordered requests. It is never

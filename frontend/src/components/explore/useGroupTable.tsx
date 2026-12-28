@@ -4,6 +4,7 @@ import type { SearchResult } from "../../api/study";
 import { amount } from "../../lib/resultDisplay";
 import { countData, isComplete } from "../../lib/collection";
 import { shownLog } from "../../lib/search";
+import { byGame, latestGames } from "../../lib/gameSeries";
 import {
   canBrowseGroups,
   groupNames,
@@ -153,7 +154,8 @@ export default function useGroupTable(
         <Icon name="search" size={15} /> <span>Find</span>
       </button>
     );
-  const showTools = searching || pending || (evidence && !full);
+  const dateRows = !("view" in data) && byGame(data);
+  const showTools = searching || pending || ((evidence || dateRows) && !full);
   const pageSelector = enabled && !study && total > 10 && (
     <label className="researchRows">
       {size} rows <Icon name="down" size={13} />
@@ -229,15 +231,18 @@ export default function useGroupTable(
             )}
           </form>
         )}
-        {evidence && !full && !pending && (
+        {(evidence || dateRows) && !full && !pending && (
           <button
             type="button"
             onClick={() => {
+              if (dateRows) go(0);
               expand(true);
               more();
             }}
           >
-            Load all {amount(total)} records
+            {dateRows
+              ? "Sort all " + amount(total) + " games by date"
+              : "Load all " + amount(total) + " records"}
           </button>
         )}
       </div>
@@ -279,8 +284,8 @@ export default function useGroupTable(
             <p role="status">
               Sorted by {sort.label} ·{" "}
               {sort.ascending ? "ascending" : "descending"}.{" "}
-              {!log && "Original ranks retained. "}Unknown values last.{" "}
-              <button onClick={() => sortBy()}>Restore order</button>
+              {!log && !dateRows && "Original ranks retained. "}Unknown values
+              last. <button onClick={() => sortBy()}>Restore order</button>
             </p>
           )}
         </>
@@ -305,6 +310,13 @@ export default function useGroupTable(
     move,
     highlight: at == null ? undefined : at - offset,
     sorting:
-      enabled && !study ? { sort: full ? sort : undefined, sortBy } : undefined,
+      enabled && !study
+        ? {
+            sort: full
+              ? (sort ?? (dateRows ? latestGames : undefined))
+              : undefined,
+            sortBy,
+          }
+        : undefined,
   };
 }

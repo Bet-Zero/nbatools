@@ -1,5 +1,10 @@
 import { metricLabels, type GameResult } from "../../api/search";
-import { groups, seasonSpan } from "../../lib/search";
+import { groups, seasonSpan, describeScope } from "../../lib/search";
+import { isComplete } from "../../lib/collection";
+import { byGame } from "../../lib/gameSeries";
+import { gameValue } from "../../lib/gameOrder";
+import { sameGames } from "./singleSample";
+import { rankedMatchup } from "./logs";
 import {
   amount,
   basketballNumber,
@@ -11,11 +16,199 @@ import {
   clubName,
   dateCondition,
   dateSpan,
+  gameScope,
+  periodName,
+  shortDate,
   sampleParts,
   shootingPhrase,
 } from "./gameScope";
 import { boxAverages, boxCount, shot } from "./linePhrase";
 import { sampleCount } from "./split";
+
+// An unranked game breakdown answers a different question from a best
+// game. Pick recent examples only from a complete chronology. The summary
+// always comes from the API's qualified sample, never a page of games.
+export function gameBreakdown(r: GameResult) {
+  const series = byGame(r, true);
+  if (!series) return;
+  const {
+    request: q,
+    qualified: s,
+    rows: [first],
+  } = r;
+  const team = q.subject === "team";
+  const who = (team ? first.team_name : first.player_name)!;
+  const subject = team ? clubName(who).replace(/^the /, "The ") : who;
+  const list = q.calculation === "games";
+  const season = (seasonSpan(q) + " " + q.season_type.toLowerCase()).replace(
+    /(\d{4})-(\d{2})/g,
+    "$1–$2",
+  );
+  const part =
+    q.period === "OT"
+      ? " in overtime"
+      : q.period
+        ? " in the " + periodName[q.period].replace("-", " ")
+        : "";
+  const noShots =
+    q.metric === "ft_pct"
+      ? "free throws"
+      : q.metric === "fg3_pct"
+        ? "threes"
+        : "field goals";
+  const fullScope = () =>
+    describeScope(q, r.identities, true, false, "calendar").replace(
+      /(\d{4})-(\d{2})(?!-\d\d)/g,
+      "$1–$2",
+    );
+  if (r.drill != null) {
+    // A selected date has its own credits and full-game result. Check the
+    // row against the delivered box before pairing it with an opponent.
+    const games = first.value;
+    if (!Array.isArray(games) || !sameGames(r, first, first.game_ids, games))
+      return;
+    const g = games[0],
+      stat = q.metric;
+    const pair = stat.replace(/_pct$/, "");
+    const total = first.sample.totals?.[stat];
+    const { numerator, denominator } = first.sample;
+    if (
+      series.shooting
+        ? g.stats?.[pair + "m"] !== numerator ||
+          g.stats?.[pair + "a"] !== denominator
+        : gameValue(g, stat) !== total
+    )
+      return;
+    const box = boxCount(stat, total);
+    const phrase = series.shooting
+      ? denominator
+        ? " shot " + series.value(first) + " " + shot[stat]
+        : " attempted no " + noShots
+      : stat === "pts" && total === 0
+        ? " went scoreless"
+        : box
+          ? box.verb + box.figure
+          : stat === "minutes"
+            ? " played " + series.value(first) + " minutes"
+            : undefined;
+    if (!phrase) return;
+    const matchup = rankedMatchup(first, games);
+    // The date in the header identifies the selected game. Keep the
+    // conditions and their order even when the selection is shared alone.
+    const context = sampleParts(q.steps, r);
+    const detail =
+      !context ||
+      (!team && q.team_ids?.length) ||
+      q.opponent_ids?.length ||
+      q.game_ids?.length
+        ? fullScope()
+        : [season, context.tag.replace(/^./, (c) => c.toUpperCase())]
+            .filter(Boolean)
+            .join(" · ");
+    return {
+      kind: "selection" as const,
+      who,
+      heading: shortDate(g.game_date),
+      scope: detail,
+      detail,
+      sentence: subject + phrase + part + ".",
+      measure: {
+        value: series.value(first),
+        unit: series.label,
+        basis: [
+          series.shooting &&
+            (denominator ? numerator + " of " + denominator : "No attempts"),
+          matchup && "Final · " + matchup,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      },
+    };
+  }
+  const credit = list && boxCount(q.metric, s.total);
+  const summary = credit
+    ? {
+        value: amount(s.total),
+        unit: series.unit + " total",
+        phrase: credit.verb + credit.figure,
+        basis: undefined,
+      }
+    : series.shooting && s.denominator === 0 && s.numerator === 0
+      ? {
+          value: "—",
+          unit: series.unit,
+          phrase: " attempted no " + noShots,
+          basis: "No attempts",
+        }
+      : measure(r, s);
+  if (!summary) return;
+  const n = s.performances;
+  const scope = gameScope(r, n);
+  const simple =
+    scope &&
+    !scope.career &&
+    (!scope.limit || (!q.period && !scope.filtered && scope.limit === n)) &&
+    !q.game_ids?.length &&
+    !scope.before.stats.length &&
+    !(team && scope.opponent);
+  const dates = dateCondition(q);
+  const games = simple ? scope.games : plural(n, "qualifying game");
+  const detail = simple ? season : fullScope();
+  const sample = [games, simple && dates].filter(Boolean).join(" ");
+  const whole = isComplete(r) && r.rows.length === r.group_count;
+  const latest = whole
+    ? [...r.rows]
+        .sort((a, b) =>
+          b.sample.start_date!.localeCompare(a.sample.start_date!),
+        )
+        .slice(0, series.shooting ? 2 : 3)
+    : [];
+  const oneYear =
+    !q.end_season ||
+    q.end_season === q.season ||
+    s.start_date?.slice(0, 4) === s.end_date?.slice(0, 4);
+  return {
+    kind: "byGame" as const,
+    who,
+    summary,
+    label: series.label,
+    total:
+      !series.shooting &&
+      !list &&
+      q.calculation === "average" &&
+      s.total != null
+        ? amount(s.total) + " " + series.unit + " total"
+        : undefined,
+    sentence:
+      subject +
+      summary.phrase +
+      part +
+      (part || series.shooting ? " across " : " in ") +
+      sample +
+      ".",
+    detail,
+    scope: sample + " · " + detail,
+    heading:
+      series.label +
+      " by game" +
+      (latest.length && n > latest.length ? " · Latest " + latest.length : ""),
+    examples: latest.map((row) => {
+      const date = shortDate(row.sample.start_date!);
+      return {
+        value: series.value(row),
+        unit: (oneYear ? date.replace(/, \d{4}$/, "") : date).replaceAll(
+          " ",
+          "\u00a0",
+        ),
+        makes: series.shooting
+          ? row.sample.denominator
+            ? row.sample.numerator + "/" + row.sample.denominator
+            : "No attempts"
+          : undefined,
+      };
+    }),
+  };
+}
 
 // A breakdown describes the entire qualified sample. After selecting a
 // group it describes only that row's sample, even on a later page of games.

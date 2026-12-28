@@ -428,7 +428,9 @@ function Selection({
         !("view" in data) &&
         data.request.period &&
         !data.request.steps.length &&
-        data.request.calculation === "games"
+        (data.request.calculation === "games" ||
+          (Array.isArray(data.request.group_by) &&
+            data.request.group_by.includes("game")))
       ) &&
       (!routineNote(note) || note.startsWith("NBA TeamGameLogs")) &&
       !(

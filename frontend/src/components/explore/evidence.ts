@@ -3,6 +3,7 @@ import { dateSpan, shortDate } from "./gameScope";
 import { namedMark, observedSample } from "./singleSample";
 import { leagueLine } from "./leagueLine";
 import { periodBounds } from "./periodBounds";
+import { byGame } from "../../lib/gameSeries";
 import {
   dimensionLabel,
   opponentTable,
@@ -452,9 +453,11 @@ function gameGrid(
         (r.answer_value === undefined ? r.value : r.answer_value) ===
           r.sample.performances,
     );
-  const performances = gameRows(data) || namedMark(data) === "open";
+  const series = byGame(data);
+  const performances = !!series || gameRows(data) || namedMark(data) === "open";
   const showSample = !countsSample && !performances;
   function gameName(r: ResultRow) {
+    if (series) return r.sample.start_date!;
     if (league) return league.who;
     if (calendar && group === "Month" && typeof r.group?.month === "string")
       return timeLabel("month", r.group.month);
@@ -502,11 +505,14 @@ function gameGrid(
           }))
         : [
             {
-              name: countsSample ? periodGames || "Games" : displayUnit(data),
+              name:
+                series?.label ??
+                (countsSample ? periodGames || "Games" : displayUnit(data)),
               featured: true,
               rankBy: !!q.rank,
             },
           ]),
+      ...(series ? [{ name: "Final" }] : []),
       ...(basis ? [{ name: basis.name }] : []),
       ...ids.map((id) => ({ name: team(id) })),
     ],
@@ -578,7 +584,7 @@ function gameGrid(
                           : "No exact value"),
                     )
                     .join(" · ") || "No exact value"
-                : valueText(data, r) +
+                : (series ? series.value(r) : valueText(data, r)) +
                   (shooting
                     ? "\n" + shooting.inputs(r).basis
                     : r.sample.denominator != null
@@ -588,6 +594,9 @@ function gameGrid(
                         r.sample.denominator
                       : ""),
           ]),
+      ...(series
+        ? [r.sample.wins === 1 ? "Win" : r.sample.losses === 1 ? "Loss" : "—"]
+        : []),
       ...(basis ? [basis.value] : []),
       ...ids.map((id) => {
         const c = data.matchup?.cells?.find(
@@ -656,7 +665,7 @@ export function evidence(
   const finding =
     (data.drill != null ||
       groups(data.request).some(
-        (key) => key === "month" || key === "season",
+        (key) => key === "month" || key === "season" || key === "game",
       )) &&
     planGame(data);
   const selected =
@@ -696,23 +705,28 @@ export function evidence(
       !!finding && finding.kind === "selection",
     ),
     wording:
-      finding && finding.kind === "selection"
-        ? [finding.who, finding.heading, displayUnit(data), finding.scope].join(
-            " · ",
-          )
-        : selected
+      finding && finding.kind === "byGame"
+        ? [finding.who, finding.label + " by game", finding.scope].join(" · ")
+        : finding && finding.kind === "selection"
           ? [
-              selected.heading,
-              pair
-                ? combinedClubs(data.rows[0], data) +
-                  " · " +
-                  data.rows[0].answer_value +
-                  " combined points"
-                : displayUnit(data),
-              data.request.rank === "asc" ? "Lowest first" : "Highest first",
-              selected.scope,
+              finding.who,
+              finding.heading,
+              "detail" in finding ? finding.measure.unit : displayUnit(data),
+              finding.scope,
             ].join(" · ")
-          : wording,
+          : selected
+            ? [
+                selected.heading,
+                pair
+                  ? combinedClubs(data.rows[0], data) +
+                    " · " +
+                    data.rows[0].answer_value +
+                    " combined points"
+                  : displayUnit(data),
+                data.request.rank === "asc" ? "Lowest first" : "Highest first",
+                selected.scope,
+              ].join(" · ")
+            : wording,
     label: shownLog(data)
       ? (pair ? "Team scores" : "Supporting records") +
         (data.display_order ? " · Sorted by " + data.display_order : "")

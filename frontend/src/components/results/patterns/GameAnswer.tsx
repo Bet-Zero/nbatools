@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { groupIdentity as identity } from "../../../lib/groupDisplay";
+import { byGame } from "../../../lib/gameSeries";
 import { sortableColumns, type Sorting } from "./sortableColumns";
 import { countData } from "../../../lib/collection";
 import { leagueLine } from "../../explore/leagueLine";
@@ -618,7 +619,9 @@ export default function GameAnswer({
   const mark = tools && namedMark(selection ?? result);
   const league = tools && leagueLine(result);
   const group = league ? "League" : groupColumn(request, !!opponents);
-  const singleGames = !!tools && ((!opened && !!mark) || gameRows(result));
+  const series = tools && byGame(result);
+  const singleGames =
+    !!series || (!!tools && ((!opened && !!mark) || gameRows(result)));
   function rowLabel(row: ResultRow) {
     if (league) return league.who;
     if (
@@ -637,6 +640,18 @@ export default function GameAnswer({
       return dimensionLabel(result, row);
     const label = identity(row, result),
       date = row.sample.start_date;
+    if (series && date)
+      return (
+        <>
+          <time dateTime={date}>{cardText(shortDate(date))}</time>
+          {Array.isArray(row.value) && row.value[0]?.opponent_team_abbr && (
+            <small className={styles.gameDetail}>
+              {row.value[0].venue === "away" ? "@ " : "vs "}
+              {row.value[0].opponent_team_abbr}
+            </small>
+          )}
+        </>
+      );
     const detail = rankedMatchup(row, rankedGames);
     if (detail && date)
       return (
@@ -701,7 +716,7 @@ export default function GameAnswer({
     rowHeader: !!tools,
     headerClassName: tools ? styles.identity : undefined,
     cellClassName: tools ? styles.identity : undefined,
-    header: group,
+    header: series ? "Date" : group,
     minWidth: rankedGames
       ? "min(8.5rem, 48vw)"
       : tools
@@ -797,6 +812,7 @@ export default function GameAnswer({
       });
     if (
       calculation !== "total" &&
+      !series &&
       !(singleGames && rows.every((row) => row.sample.total === row.value)) &&
       !independent.has(calculation) &&
       !percentages.has(metric) &&
@@ -830,8 +846,9 @@ export default function GameAnswer({
       });
     columns.push({
       key: "value",
-      header:
-        onOff && metric === "plus_minus"
+      header: series
+        ? series.label
+        : onOff && metric === "plus_minus"
           ? "+/−"
           : rating
             ? metricLabels[metric]
@@ -840,7 +857,7 @@ export default function GameAnswer({
       numeric: true,
       render: (row) => (
         <>
-          {valueText(result, row)}
+          {series ? series.value(row) : valueText(result, row)}
           {bounded ? (
             <small className={styles.uncertain}>Within {bounded.label}</small>
           ) : (
@@ -850,6 +867,14 @@ export default function GameAnswer({
       ),
     });
   }
+  if (series)
+    columns.push({
+      key: "outcome",
+      header: "Final",
+      minWidth: "0",
+      render: (row) =>
+        row.sample.wins === 1 ? "Win" : row.sample.losses === 1 ? "Loss" : "—",
+    });
   const displayColumns = sortableColumns(columns, sorting);
   if (tools) {
     const focus =
@@ -1100,23 +1125,25 @@ export default function GameAnswer({
                     : pairedBox(result)
                       ? "Team scores"
                       : "Supporting games"
-                  : request.analysis
-                    ? tools && ranked && request.analysis.rank_by
-                      ? catalog[request.analysis.rank_by].label + " rankings"
-                      : "Stat lines"
-                    : rows.length > 1 && (mark || rankedGames)
-                      ? "Tied games"
-                      : ranked
-                        ? (calculation === "drought"
-                            ? calculationLabels.drought
-                            : rating
-                              ? metricLabels[metric]
-                              : unit.replaceAll("_", " ")) + " rankings"
-                        : opponents
-                          ? "Opponents"
-                          : request.sequence === "runs"
-                            ? "Streaks"
-                            : group + " results"}
+                  : series
+                    ? "By game"
+                    : request.analysis
+                      ? tools && ranked && request.analysis.rank_by
+                        ? catalog[request.analysis.rank_by].label + " rankings"
+                        : "Stat lines"
+                      : rows.length > 1 && (mark || rankedGames)
+                        ? "Tied games"
+                        : ranked
+                          ? (calculation === "drought"
+                              ? calculationLabels.drought
+                              : rating
+                                ? metricLabels[metric]
+                                : unit.replaceAll("_", " ")) + " rankings"
+                          : opponents
+                            ? "Opponents"
+                            : request.sequence === "runs"
+                              ? "Streaks"
+                              : group + " results"}
               </h2>
               {headerTools}
               {(!tools ||
@@ -1260,7 +1287,7 @@ function GameFinding({
   minimal: boolean;
 }) {
   const row = r.rows[0];
-  if (plan.kind === "selection") return null;
+  if (plan.kind === "selection" || plan.kind === "byGame") return null;
   if (plan.kind === "provisional")
     return (
       <>
@@ -1614,6 +1641,30 @@ export function GameHeadline({
       condition={profileCondition}
       readings={[profile.reading]}
       basis={profile.basis}
+    />
+  ) : finding?.kind === "byGame" ? (
+    <SingleHero
+      who={finding.who}
+      tag={finding.heading}
+      art={{
+        ...rowArt(first, q),
+        team:
+          r.qualified.teams === 1
+            ? sampleTeam(r.rows.map((row) => ({ row })))
+            : undefined,
+      }}
+      readings={finding.examples.length ? finding.examples : [finding.summary]}
+      basis={
+        (finding.examples.length === 1 && finding.examples[0].makes) ||
+        (finding.summary.basis
+          ? (finding.examples.length ? "Overall · " : "") +
+            finding.summary.basis
+          : undefined) ||
+        (style === "Context" && finding.total ? finding.total : undefined) ||
+        (style !== "Classic" && finding.examples.length
+          ? "Overall · " + finding.summary.value + " " + finding.summary.unit
+          : undefined)
+      }
     />
   ) : finding?.kind === "selection" ? (
     <SingleHero

@@ -5,7 +5,8 @@ import type { SearchResult, StudyResult, Support } from "../api/study";
 import { attendanceFor, looseRateBound } from "./missedGames";
 import { attendanceRange } from "./studyDisplay";
 import { studyTitle } from "./studies";
-import type { GameResult, Participant, ResultRow } from "../api/search";
+import type { Game, GameResult, Participant, ResultRow } from "../api/search";
+import { byGame } from "./gameSeries";
 import { displayUnit, placement, valueText } from "./resultDisplay";
 import { describeRequest, shownLog } from "./search";
 
@@ -33,7 +34,9 @@ export function exportScope(result: SearchResult) {
         ? result.request.period && result.request.period !== "OT"
           ? "periods"
           : "games"
-        : "groups";
+        : byGame(result)
+          ? "games"
+          : "groups";
   if (!total)
     return (
       (result.complete === false ? "No confirmed " : "No qualifying ") + scope
@@ -206,10 +209,15 @@ function exportedValue(result: GameResult, row: ResultRow) {
     return "No exact value";
   return valueText(result, row);
 }
-function exportRows(result: GameResult): ReportRow[] {
+function gameFields({ stats, participants, ...game }: Game) {
+  return { ...game, ...stats, ...playerFields(participants) };
+}
+
+type Series = ReturnType<typeof byGame>;
+function exportRows(result: GameResult, series: Series): ReportRow[] {
   const { rows, request } = result;
   const log = shownLog(result);
-  if (!log) {
+  if (!log || series) {
     return rows.map((row) => ({
       ...fields(row, result),
       ...(result.display_order && {
@@ -223,19 +231,28 @@ function exportRows(result: GameResult): ReportRow[] {
         ),
       }),
       ...(row.game_ids.length && { game_ids: row.game_ids.join(" ") }),
-      displayed_value: exportedValue(result, row),
-      value: Array.isArray(row.value) ? row.sample.performances : row.value,
+      // Grouped game lists carry a nested box per row. Keep the original
+      // count and box fields alongside the credit shown for this date.
+      ...(series &&
+        Array.isArray(row.value) && {
+          ...gameFields(row.value[0]),
+          group_answer: exportedValue(result, row),
+        }),
+      displayed_value: series ? series.value(row) : exportedValue(result, row),
+      value: series
+        ? (series.raw(row) ?? null)
+        : Array.isArray(row.value)
+          ? row.sample.performances
+          : row.value,
     }));
   }
   const { group, games } = log;
-  return games.map(({ stats, participants, ...game }) => ({
+  return games.map((game) => ({
     ...fields(group, result),
     ...(result.display_order && { display_order: result.display_order }),
     ...teamRank(result, group.team_id),
     group_answer: exportedValue(result, group),
-    ...game,
-    ...stats,
-    ...playerFields(participants),
+    ...gameFields(game),
     metric: request.metric,
   }));
 }
@@ -286,11 +303,13 @@ export function report(
     ...result,
     rows: result.rows.map((row) => fileRow(result, row)),
   };
+  const series = byGame(file, true);
+  const unit = series?.label ?? displayUnit(result);
   if (format === "json")
     return JSON.stringify(
       {
         export_scope,
-        display_unit: displayUnit(result),
+        display_unit: unit,
         ...requested,
         result: file,
       },
@@ -330,7 +349,8 @@ export function report(
       matched_finals: result.matchup.successes ?? null,
     }),
     metric: result.request.metric,
-    unit: displayUnit(result),
+    unit,
+    ...(series && { source_unit: result.unit }),
     query: describeRequest(result.request, result.identities),
     matched_performances: result.matched.performances,
     qualified_performances: result.qualified.performances,
@@ -354,7 +374,7 @@ export function report(
     excluded: result.excluded ?? 0,
     notes: result.notes.join(" · "),
   };
-  const rows = exportRows(file);
+  const rows = exportRows(file, series);
   if (format === "txt")
     return [
       context.query,

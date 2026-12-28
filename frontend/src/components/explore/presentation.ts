@@ -12,7 +12,7 @@ import {
   teammateSplit,
 } from "../../lib/groupDisplay";
 import { exclusionNote, namedMark, sameGames } from "./singleSample";
-import { groupSample } from "./groupSample";
+import { gameBreakdown, groupSample } from "./groupSample";
 import { displayNote, routineNote } from "./lineStory";
 import { groups, describeScope, namesFor } from "../../lib/search";
 import { placement } from "../../lib/resultDisplay";
@@ -404,6 +404,8 @@ export function planBoard(data: GameResult, total: number) {
 /** Keep ordinary questions recognizable when their evidence needs Research.
  * Specialized incomplete/uncertain cases retain the detailed evidence view. */
 export function planGame(r: GameResult, performance?: Game) {
+  const series = gameBreakdown(r);
+  if (series) return series;
   const q = r.request,
     row = r.rows[0],
     by = groups(q);
