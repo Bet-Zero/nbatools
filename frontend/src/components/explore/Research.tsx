@@ -170,8 +170,8 @@ export default function Research({
   const log = ranked && subjectLogs.logs[ranked.label];
   const rankedGames = log?.games ?? log?.partial;
   const list =
-    confirmed && confirmed.result.request.calculation === "games"
-      ? confirmed
+    direct && direct.result.request.calculation === "games"
+      ? direct
       : undefined;
   const evidence = useLogPages(
     study ? result : result.rows,

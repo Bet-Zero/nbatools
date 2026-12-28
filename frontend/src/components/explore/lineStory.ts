@@ -26,6 +26,16 @@ export function turnoverDefinition(note: string) {
   );
 }
 export function displayNote(note: string) {
+  if (
+    note ===
+    "Box stats and margin use the period. Wins, losses and roles use the full game."
+  )
+    return "Stats cover the period. Wins, losses and roles refer to the full game.";
+  if (
+    note ===
+    "Only periods with time or credited activity count. At 0:00 with a credit, time played is unknown. Shared minutes require separate evidence."
+  )
+    return "Only periods with playing time or a credited play count. Time at 0:00 with a credit is unknown.";
   if (note === playerTurnovers)
     return "Only turnovers charged to individual players count.";
   if (note === "NBA TeamGameLogs totals include team-only turnovers.")
@@ -35,6 +45,7 @@ export function displayNote(note: string) {
 export function routineNote(n: string) {
   return (
     n === "Regular season by default." ||
+    n === "Regulation quarters and halves exclude all overtime." ||
     n === "Average interpreted as points per game." ||
     n === "Team minutes use five times the verified game duration." ||
     n ===

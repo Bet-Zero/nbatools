@@ -28,7 +28,7 @@ export function keepUnits(text: string) {
 export function cardText(value: string) {
   const label = keepUnits(value);
   const parts = label.split(
-    /(\(?\b\d[\d,]*\u00a0of\u00a0\d[\d,]*\u00a0[A-Za-z]\S*|\b(?!per\b)(?:[A-Za-z]+\u00a0)+\d[\d,+.]*\u00a0[A-Za-z]\S*|\b(?:triple|double)-doubles?\b|\b\d[\d,]*(?:\.\d+)?%?–\d[\d,]*(?:\.\d+)?\b%?)/,
+    /(\(?\b\d[\d,]*\u00a0of\u00a0\d[\d,]*\u00a0[A-Za-z]\S*|\b(?!per\b)(?:[A-Za-z]+\u00a0)+\d[\d,+.]*\u00a0[A-Za-z]\S*|\b(?:triple|double)-doubles?\b|\b(?:first|second|third|fourth)-(?:quarter|half)\b|\b\d[\d,]*(?:\.\d+)?%?–\d[\d,]*(?:\.\d+)?\b%?)/,
   );
   return parts.length === 1
     ? label

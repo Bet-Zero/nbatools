@@ -121,6 +121,12 @@ it("reserves room for full game dates even on the last partial panel", () => {
 });
 
 it("keeps supporting dates and shot volume readable on a shared period leaderboard", () => {
+  expect(
+    panelSize({
+      columns: [{ name: "Final", fixed: true }],
+      rows: [["W 112–103"]],
+    }).cells[0],
+  ).toBeGreaterThanOrEqual(92);
   const layout = panelSize({
     columns: [
       { name: "GP", fixed: true },

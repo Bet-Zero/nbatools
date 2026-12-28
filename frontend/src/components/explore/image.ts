@@ -87,6 +87,7 @@ export function panelSize(grid: Grid) {
     Date: 114,
     Opponent: 80,
     Result: 92,
+    Final: 96,
     Game: 110,
     Step: 78,
     Record: 106,

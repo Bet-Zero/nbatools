@@ -120,7 +120,7 @@ function logSource(
     columns: [
       { name: "Date", fixed: true },
       { name: "Opponent", fixed: true },
-      { name: "Result", fixed: true },
+      { name: item.result.request.period ? "Final" : "Result", fixed: true },
       ...stats.map((k) => ({
         name: layout.field(k).title,
         metric: layout.field(k).stat,
@@ -422,6 +422,14 @@ function Selection({
   const interval = "view" in data && attendanceRange(data);
   const notes = visibleNotes.filter(
     (note) =>
+      !(
+        note ===
+          "Pregame context uses earlier games in this competition only." &&
+        !("view" in data) &&
+        data.request.period &&
+        !data.request.steps.length &&
+        data.request.calculation === "games"
+      ) &&
       (!routineNote(note) || note.startsWith("NBA TeamGameLogs")) &&
       !(
         !("view" in data) &&

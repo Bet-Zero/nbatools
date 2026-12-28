@@ -227,6 +227,84 @@ it.each(["games", "count"] as const)(
   },
 );
 
+function halfList() {
+  const r = answer("games");
+  Object.assign(r.request, {
+    period: "H2",
+    start_date: "2025-11-01",
+    end_date: "2025-11-30",
+    steps: [],
+  });
+  r.period_measure = "games";
+  r.unit = "periods";
+  r.membership_complete = true;
+  const periods = games.map((g) => ({
+    ...g,
+    stats: {
+      ...g.stats,
+      period: "H2",
+      team_pts: 44,
+      opp_pts: 60,
+      final_team_pts: 105,
+      final_opp_pts: 99,
+    },
+  }));
+  r.rows[0].value = periods.slice(0, 5);
+  r.rows[0].evidence = {
+    sample_complete: true,
+    membership_complete: true,
+    eligibility_complete: true,
+    uncertain_measures: [],
+    position_complete: null,
+    ties_complete: null,
+    verified_rank: null,
+    verified_tied: null,
+    rank_range: null,
+    value_ranges: {},
+  };
+  return { r, periods };
+}
+
+it("leads a period log with verified totals and reuses the embedded games, never the first five as the denominator", async () => {
+  const { r, periods } = halfList();
+  const { ui, sent, logIds } = open(r, undefined, periods);
+  await screen.findByRole("button", { name: "Save query" }, { timeout: 4000 });
+  const card = ui.container.querySelector(".answerCard")!;
+  expect(card).toHaveTextContent(
+    /Sam Wing.*2nd half totals.*138\s*PTS.*24\s*REB.*42\s*AST/i,
+  );
+  expect(card).toHaveTextContent(
+    /averaged 23.0 second-half points in 6 games during November 2025/,
+  );
+  expect(card).not.toHaveTextContent(/2025-11-|periods|6–0/);
+  const ids = periods.map((g) => g.game_id);
+  await waitFor(() => expect(logIds()).toEqual(ids.slice(0, 5)));
+  const log = ui.container.querySelector(".singleLog")!;
+  expect(log).toHaveTextContent(/Final.*105–99/);
+  expect(sent).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Show all 6 games" }));
+  await waitFor(() => expect(logIds()).toEqual(ids));
+  expect(sent).toHaveLength(2);
+});
+
+it("declines missing, disputed, duplicated and wrong-period prefixes", () => {
+  const { r, periods } = halfList();
+  expect(periodSample(r)).toBeDefined();
+  expect(
+    periodSample({ ...r, notes: ["The affected period is unknown."] }),
+  ).toBeUndefined();
+  expect(periodSample({ ...r, membership_complete: false })).toBeUndefined();
+  const row = r.rows[0];
+  row.value = games.slice(0, 5);
+  expect(periodSample(r)).toBeUndefined();
+  row.value = periods.slice(0, 5);
+  row.evidence!.uncertain_measures = ["total_ast"];
+  expect(periodSample(r)).toBeUndefined();
+  row.evidence!.uncertain_measures = [];
+  row.game_ids[2] = row.game_ids[1];
+  expect(periodSample(r)).toBeUndefined();
+});
+
 it("keeps the requested period and full-game outcome distinct in a directly accessible game log", async () => {
   const r = answer("average");
   r.request.period = "Q4";

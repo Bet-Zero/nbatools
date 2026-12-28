@@ -281,11 +281,35 @@ export function periodSample(r: GameResult) {
     !q.period ||
     q.analysis ||
     !singleSample(r, true) ||
-    !Number.isFinite(row.value) ||
     r.complete !== true ||
     row.evidence?.missing?.length ||
     r.rank_complete === false ||
-    row.sample.performances !== row.sample.games ||
+    row.sample.performances !== row.sample.games
+  )
+    return;
+  if (q.calculation === "games") {
+    // Only the period credits verified for the whole sample may summarize
+    // a log. The embedded games are a prefix, never a second denominator.
+    const games = row.value;
+    if (
+      r.excluded ||
+      r.period_measure !== "games" ||
+      row.line ||
+      !row.evidence ||
+      r.membership_complete !== true ||
+      r.notes.some((n) => /affected period/i.test(n)) ||
+      !Array.isArray(games) ||
+      !games.length ||
+      new Set(row.game_ids).size !== games.length ||
+      !sameGames(r, row, row.game_ids, games) ||
+      !["pts", "reb", "ast"].every((key) => {
+        const total = row.sample.totals?.[key];
+        return total != null && Number.isSafeInteger(total) && total >= 0;
+      })
+    )
+      return;
+  } else if (
+    !Number.isFinite(row.value) ||
     !["average", "count", "rate", "total"].includes(q.calculation)
   )
     return;
