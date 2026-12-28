@@ -13,7 +13,8 @@ from tools.r2_publication import REPOSITORY
 REPO_ID = 1206758648
 FOUNDATION = 258895111
 CI = ".github/workflows/ci.yml"
-CI_DIGEST = "83e70fda93f82e12e4cb16c9630ed5036f6d87440efc2828f32dce97445c9dce"
+# Approve any successor workflow in the updater before deploying a website using it.
+CI_DIGESTS = frozenset({"83e70fda93f82e12e4cb16c9630ed5036f6d87440efc2828f32dce97445c9dce"})
 
 
 class EvidenceError(ValueError):
@@ -45,7 +46,7 @@ def repository(repo):
 
 def foundation(sha):
     """Verify the exact unconditional one-job workflow and its latest main push."""
-    if hashlib.sha256(releases.blob(sha, CI)).hexdigest() != CI_DIGEST:
+    if hashlib.sha256(releases.blob(sha, CI)).hexdigest() not in CI_DIGESTS:
         raise EvidenceError("Unreviewed Foundation workflow")
     data = api(
         f"actions/workflows/{FOUNDATION}/runs?event=push&branch=main&head_sha={sha}&per_page=20"

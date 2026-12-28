@@ -77,9 +77,12 @@ def history(main, *releases):
     return eligible
 
 
-def compatible(website, updater):
+def accepted(website):
     # The exception is for exactly one deployed reader. A legacy updater has
     # no contract and cannot authorize a website deployment.
-    accepted = (1,) if website == PREDECESSOR else contract(website).website_accepts
-    if contract(updater).format not in accepted:
+    return (1,) if website == PREDECESSOR else contract(website).website_accepts
+
+
+def compatible(website, updater):
+    if contract(updater).format not in accepted(website):
         raise ValueError("Incompatible website and updater")

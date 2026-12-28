@@ -566,55 +566,79 @@ local ceilings of 9 GB, 900,000 A and 9 million B. Missing or old usage
 readings stop the job. These software thresholds cannot limit a provider
 bill. Recheck other projects and [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
 before changes. Use standard public Ubuntu runners and no persistent
-Actions artifacts. After the first independent updater migration, budget
-nine normal website requests per monitor (108 per day), plus publication boundary checks,
-monthly checks and bounded retries. Also allow GitHub API reads for main,
-protection and both releases. Missing permissions or exhausted quotas
-stop qualification.
+Actions artifacts. After the first independent updater migration, allow
+nine normal website requests per monitor (108 per day), plus publication
+checks, monthly verification and bounded retries. Each website approval
+adds one GitHub Actions read. A missing record or exhausted quota stops
+approval. No new permissions or workflow edits are needed.
 
 ### Updater only
 
-Read the [release gates and evidence policy](development.md#independent-releases).
-Keep the website and its data pointer in place. Use the proposed updater's
-clean, full-history main checkout, with the installed predecessor registration.
-Check the current website against that exact successor before requesting
-the protected window. Resolve the [daily role activation
-hold](development.md#independent-releases) before installing anything.
+Keep the website and generation in place. Read the
+[approval and evidence policy](development.md#approval-permissions-and-missing-ci)
+and [compatibility rules](development.md#compatibility-changes).
+Use a clean full-history checkout of the proposed main merge carrying the
+exact installed predecessor registration. Run the release checks and use
+the independent verdict's full PR head for `reviewed`. With existing operator
+access, run
 
 ```sh
 git fetch origin main
-.venv/bin/python -m tools.release_eligibility --updater "$(git rev-parse HEAD)"
+git fetch origin "refs/pull/$pr/head"
+.venv/bin/python -m tools.website_release "$(git rev-parse HEAD)" --reviewed "$reviewed" --updater
 ```
 
-Verify the current alias, generation, manifest, cutoff, known answers,
-capacity and rollback options independently. The eligibility command
-uses GitHub and public freshness only. It cannot approve a private checkpoint
-or install anything. The installation below repeats the check against the
-verified predecessor before staging private bytes. It repeats qualification
-and checks the same website and snapshot again before switching the head. No website release is needed
-if compatible. For a website-only change leave this workflow untouched.
+This verifies the merged updater, main protection, Foundation on the updater
+and live website, compatibility and a quiet window. Confirm the live generation,
+manifest, cutoff, known answers, capacity and rollback options independently.
+The command cannot install, approve a private checkpoint or pause operations.
+Keep the eligibility check separate from the installer, which must remain
+usable for recovery during a provider outage. Never give the daily job
+the operator's token. For a website-only change leave the worker untouched.
 
-**After activation.** The worker SHA continues to identify code, claims,
-checkpoint history and publication receipts. The website SHA is fixed for
-each operation. Before acquisition and at both pointer writes the updater
-checks that website against the expected generation and manifest. It
-rechecks the release evidence after staging, before any pointer change. A failed
-candidate probe or changed site while pending triggers conditional recovery.
-The journal resolves interrupted switches before new release approval,
-even during a website outage. A lost final acknowledgement can already
-represent a verified publication. Check the actual head and journal before
-intervention. Monitoring and independent restore check the website again
-after the answers. Local recovery still runs when release evidence is
-unavailable, but cannot report live success. Investigate an unexpected
-alias change even if the pointer was restored. Never let an operation
-adopt a replacement website midway.
+**Rehearsal.** `make test-data` uses a restored generation, synthetic
+lineage and an in-memory private store. Allow time and temporary disk for
+several full restores. To qualify the actual predecessor before installation,
+obtain separate authorization for an independently restored full vault
+and its independently reviewed inventory digest. In an isolated local
+session on the protected host use a private absolute path outside Git, a
+disposable copy, the proposed checkout and no cloud credentials.
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" DATA_SOURCE=local \
+  .venv/bin/python -m tests.integration.test_release_rehearsal \
+  "$restored_copy" --inventory "$reviewed_digest"
+```
+
+Require `ready`, `installed`, independent recovery and byte-identical rollback.
+The rehearsal writes temporary files and an in-memory store only. It cannot
+replace independent review of the fresh production migration digest.
+
+**During operation.** The updater SHA still identifies the claims, receipts
+and private lineage. Approval pins one website before source acquisition.
+On a changed generation the updater checks the old snapshot before staging
+and the candidate through the pending switch. It checks the same website
+again after the last answer, including on unchanged days, monitoring and
+recovery. The private update outcome and monitor identify the website
+separately. The receipt format stays unchanged.
+
+A failed pending check triggers conditional recovery. A lost acknowledgement
+can already represent a completed publication. Reconcile pending state
+from the journal and pointer before approving any new acquisition, even
+if GitHub or the website is unavailable. Independent restoration still
+checks local bytes if website approval fails, but cannot report live success.
+No cross-provider lock exists. Investigate every unexpected alias change,
+check the pointer and private head and wait for the next scheduled slot.
+Never override a stale claim or adopt another website during a run.
 
 ### Install a reviewed worker migration
 
-Only during a separately authorized activation window, pause daily maintenance
-and competing publication, monitoring and recovery jobs. Drain queued and
-running jobs. Record the installed scheduler, application, verified pointer,
-rollback generation and worker checkout. Resolve pending transactions first.
+After the 13:17 New York slot has finished and outside the release exclusion
+windows, have the owner pause maintenance under separate authorization.
+Drain queued and running publication, monitoring and recovery jobs. Freeze
+deployments and competing changes. Record the installed scheduler, application,
+verified pointer, rollback generation and worker checkout. Resolve pending
+transactions first. Repeat the [operator preflight](#updater-only).
 
 On a protected host use the clean reviewed successor commit containing the
 exact predecessor scheduler. Set `DATA_SOURCE=local` and choose an absolute
@@ -631,24 +655,33 @@ role per process. Keep both vaults, approvals and output private.
    the approved review SHA-256 independently as `$approval`.
 2. With BACKUP run
    `python -m tools.daily_install check "$work" --approval "$approval"`.
-   Require `ready`. With the RECOVERY writer run
+   Require `ready`. Immediately before installation repeat the operator
+   preflight and match the alias, generation and manifest to the frozen
+   record and `source/verified.json`. Stop if anything moved. With RECOVERY run
    `python -m tools.daily_install install "$work" --approval "$approval"`.
    It verifies immutable parts, switches only against the reviewed ETag
    and restores from storage. Repeat the reader check and require `installed`.
-3. While paused, keep the verified compatible website in place. Register
-   `review.json` fields `current` and `lineage` as `REVIEWED_CODE` and
-   `APPROVED_LINEAGE_SHA256`. Preserve the initial activation fields.
-   Verify the exact rendered workflow, live code, generation, manifest,
-   answers and rollback readiness. Resume only after these agree. Confirm
-   the next normal update and monitor against fresh inputs.
+3. While paused keep the verified compatible website in place. For the
+   first transition it must still be `e1aee1a1f03a52a462ee367bae4a2e8894854862`.
+   In a separate registration PR change **only** the two workflow values
+   `REVIEWED_CODE` and `APPROVED_LINEAGE_SHA256` to `current` and `lineage`
+   from `review.json`. Require independent review, exact template rendering,
+   owner merge approval and successful Foundation CI on main. Recheck the
+   alias, generation, manifest, answers and rollback readiness. Have the
+   owner enable maintenance and run **verify** on main. Require a clean
+   restore, the next monitor naming the expected website SHA and the next
+   successful scheduled update before any website deployment.
 4. On failure keep maintenance paused. After a lost response check first.
    Retry the identical approved operation only against its unchanged source.
-   For an authorized reversal before any later activity, use RECOVERY with
+   Before the first update slot and only while the migrated head is
+   unchanged, an authorized reversal uses RECOVERY with
    `python -m tools.daily_install rollback "$work" --approval "$approval"`.
    Require `rolled back` from the reader check. Restore the exact prior
-   scheduler and lineage under separate approval. Verify the prior updater
+   scheduler and lineage under separate approval by reverting the registration
+   PR if it landed. Verify the prior updater
    supports the current website. If returning to the legacy updater, restore
    the exact legacy website before resuming. Confirm the live pair, cutoff,
    answers and independent recovery. Rollback links a new index to
-   the installed one. A changed head or claim requires fresh review.
+   the installed one. After a slot or changed claim use a newly reviewed
+   forward migration. Never reuse the earlier approval.
    Never force a replacement or rerun initialization.

@@ -5,11 +5,13 @@ import getpass
 import re
 import sys
 import warnings
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from tools import daily_store, live_service, preview_verification, schedule_release
+from nbatools.operations.daily_evidence import SWITCH
+from tools import daily_store, live_service, preview_verification, published_data, schedule_release
 from tools import release_contract as releases
 from tools import release_eligibility as gate
 from tools.r2_publication import REPOSITORY
@@ -23,6 +25,8 @@ PUBLISHERS = {
     ".github/workflows/daily-access.yml",
 }
 EASTERN = ZoneInfo("America/New_York")
+PROJECT = "prj_luTVKSLCFRQP3BYwk93XETz9WwCy"
+TEAM = "team_1GXBdYTEHdvEtagohh8rPTb2"
 
 
 def main_tip():
@@ -153,8 +157,12 @@ def quiet():
     for status in ("requested", "waiting", "pending", "queued", "in_progress"):
         data = api(f"actions/runs?status={status}&per_page=20")
         runs = data["workflow_runs"]
-        if data["total_count"] != len(runs) or any(
-            run["status"] != status or run["path"] in PUBLISHERS for run in runs
+        if (
+            type(data["total_count"]) is not int
+            or data["total_count"] != len(runs)
+            or any(
+                run["status"] != status or run["path"].split("@")[0] in PUBLISHERS for run in runs
+            )
         ):
             raise EvidenceError("Cannot exclude queued or active maintenance or publication")
     window(datetime.now(UTC))
@@ -178,12 +186,23 @@ def preview(deployment, target, root, manifest):
     meta = record["meta"]
     if (
         record["name"] != "nbatools"
-        or record["project"]["id"] != "prj_luTVKSLCFRQP3BYwk93XETz9WwCy"
+        or record["project"]["id"] != PROJECT
+        or record["project"].get("name", "nbatools") != "nbatools"
+        or record.get("projectId", PROJECT) != PROJECT
+        or record.get("teamId", TEAM) != TEAM
         or not re.fullmatch("dpl_[A-Za-z0-9]+", record["id"])
         or record["readyState"] != "READY"
         or record["target"] not in (None, "preview")
         or f"{meta['githubOrg']}/{meta['githubRepo']}" != REPOSITORY
         or meta["githubCommitSha"] != target
+        or record.get("source", "git") != "git"
+        or "gitSource" in record
+        and (
+            not isinstance(record["gitSource"], dict)
+            or record["gitSource"]["type"] != "github"
+            or record["gitSource"]["sha"] != target
+            or str(record["gitSource"]["repoId"]) != str(gate.REPO_ID)
+        )
         or not re.fullmatch(
             r"nbatools-[a-z0-9]{9}-zeros-projects-686e97fc\.vercel\.app", record["url"]
         )
@@ -199,17 +218,52 @@ def preview(deployment, target, root, manifest):
         return preview_verification.verify_candidate(session, origin, root, manifest)
 
 
-def qualify(target, reviewed, *, migration=False, deployment=None, root=None):
-    """Never infer approval from a local tracking ref, a running website or its data."""
-    releases.revision(target)
-    releases.revision(reviewed)
-    tip = main_tip()
+def active_format(path, history, installed, generation, manifest):
+    """When retiring a reader, registration alone cannot identify the last published writer."""
+    if not path or path.is_symlink() or not path.is_file() or path.stat().st_size > 16_000_000:
+        raise EvidenceError(
+            "Dropping reader support requires an independently restored active receipt"
+        )
+    raw = path.read_bytes()
+    receipt = releases.document(raw)
+    writer = releases.revision(receipt["workflow_sha"])
+    pointer = receipt["verified_pointer"]
+    if (
+        raw != daily_store.encode(receipt)
+        or receipt["publication_state"] != SWITCH
+        or receipt["target"] != "r2"
+        or receipt["generation_id"] != generation
+        or receipt["prepared_manifest_sha256"] != manifest
+        or pointer["generation_id"] != generation
+        or pointer["manifest_sha256"] != manifest
+        or writer not in history[history.index(installed) :]
+    ):
+        raise EvidenceError("Receipt is not for an eligible publication of the live data")
+    # Bind the complete receipt to the actual finalized pointer, including its digest.
+    with closing(published_data.reader()) as client:
+        active = published_data._read(
+            client, published_data.ACTIVE_GENERATION_PATH.as_posix(), 4096
+        )
+    if active != daily_store.encode(daily_store.publication_pointer(receipt)):
+        raise EvidenceError("Active pointer does not authenticate this receipt")
+    return 1 if writer == releases.PREDECESSOR else releases.contract(writer).format
+
+
+def require_protection():
     try:
         protection()
     except Exception:
         raise EvidenceError(
             "Cannot verify main protection, Actions provider or bypass restrictions"
         ) from None
+
+
+def qualify(target, reviewed, *, migration=False, deployment=None, root=None, receipt=None):
+    """Never infer approval from a local tracking ref, a running website or its data."""
+    releases.revision(target)
+    releases.revision(reviewed)
+    tip = main_tip()
+    require_protection()
     try:
         binding = registered(tip)
     except Exception:
@@ -242,6 +296,13 @@ def qualify(target, reviewed, *, migration=False, deployment=None, root=None):
         if migration or not deployment or not root or root.name != generation:
             raise EvidenceError("A website preview requires the current verified data tree")
         preview(deployment, target, root, manifest)
+        # The interactive preview can take time. Refresh mutable GitHub evidence.
+        require_protection()
+        checks(gate.foundation(website))
+    accepted = releases.accepted(website)
+    if set(releases.accepted(site.revision)).difference(accepted) or receipt:
+        if active_format(receipt, history, installed, generation, manifest) not in accepted:
+            raise EvidenceError("Proposed website cannot read the active publication")
     quiet()
     site.check(generation, manifest)
     if main_tip() != tip:
@@ -259,6 +320,9 @@ def main():
         "--preview", type=Path, help="Vercel deployment record (JSON) for this Git preview"
     )
     parser.add_argument("--candidate", type=Path, help="Restored generation directory for preview")
+    parser.add_argument(
+        "--active-receipt", type=Path, help="Restored active receipt if retiring reader support"
+    )
     args = parser.parse_args()
     try:
         number, website, updater, generation, manifest = qualify(
@@ -267,6 +331,7 @@ def main():
             migration=args.updater,
             deployment=args.preview,
             root=args.candidate,
+            receipt=args.active_receipt,
         )
     except EvidenceError as error:
         sys.exit(str(error))

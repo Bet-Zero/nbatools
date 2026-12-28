@@ -10,7 +10,7 @@ from tools import release_contract as model
 
 ROOT = model.ROOT
 # Each new writer format needs its own independently reviewed layout and reader tests.
-LAYOUTS = {1: "2e82cb1e446afb68b5b41eac30ad01310469ed531e51904711952f4b90a93fa3"}
+LAYOUTS = {1: "856bea3b3a73aa5627295ec4a4086c7012d62954e034720f2caaf71036378017"}
 # Review format changes against existing generations and both directions of rollout.
 # Deliberately exclude presentation, search, data caching and transport internals.
 SURFACE = {
@@ -108,6 +108,32 @@ SURFACE = {
     "tools/daily_update.py": ("_advance.pointer",),
     "tools/daily_store.py": ("TREES", "encode", "publication_pointer"),
     "tools/daily_publication.py": ("_pending",),
+    "tools/qualify_team_turnovers.py": (
+        "SOURCE",
+        "TABLE",
+        "PROOF",
+        "RECEIPT",
+        "_derive",
+        "checked_counts",
+    ),
+    "tools/qualify_current_roster.py": (
+        "DEPENDENCIES",
+        "service_years",
+        "_validate_roles",
+        "renew_daily",
+    ),
+    "tools/qualify_current_context.py": ("_context_paths", "qualify_context"),
+    "src/nbatools/data/team_turnovers.py": ("_counts", "approved_turnovers"),
+    "src/nbatools/data/participation/rosters.py": (
+        "RECEIPT",
+        "ROSTER",
+        "SERVICE",
+        "ROLES",
+        "ROLE_SOURCES",
+        "SOURCES",
+        "_with_service",
+        "_matches_current",
+    ),
 }
 
 
@@ -193,6 +219,17 @@ def test_committed_format_matches_qualified_layout():
         ("daily_evidence.py", b"raw/team_game_turnovers/", b"raw/other/"),
         ("daily_update.py", b"previous_generation_id=parent.name", b"previous=parent.name"),
         ("daily_publication.py", b"pending_publication=", b"pending="),
+        ("qualify_team_turnovers.py", b"schema_version=1", b"schema_version=2"),
+        ("qualify_team_turnovers.py", b'proof["recovery"]', b'proof["ledger"]'),
+        ("qualify_team_turnovers.py", b"total_tov=", b"total="),
+        ("team_turnovers.py", b'proof["total_tov"]', b'proof["total"]'),
+        (
+            "qualify_current_roster.py",
+            b"service.to_csv(index=False)",
+            b'service.rename(columns={"experience_years":"years"}).to_csv(index=False)',
+        ),
+        ("rosters.py", b"raw/player_service/", b"raw/service/"),
+        ("qualify_current_context.py", b'updated["current_inputs"]', b'updated["inputs"]'),
         ("validation_control.py", b'"datasets"', b'"tables"'),
         ("validation_control.py", b'"key_columns"', b'"keys"'),
         ("validation_control.py", b'"home_team_id"', b'"host_team"'),

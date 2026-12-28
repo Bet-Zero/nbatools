@@ -22,7 +22,7 @@ GENERATION = "daily-current-" + "1" * 24
 def test_current_contract_and_real_predecessor_registration():
     assert model.PREDECESSOR == "e1aee1a1f03a52a462ee367bae4a2e8894854862"
     assert model.Contract.parse(RAW) == model.Contract(1, (1,))
-    assert hashlib.sha256((ROOT / gate.CI).read_bytes()).hexdigest() == gate.CI_DIGEST
+    assert hashlib.sha256((ROOT / gate.CI).read_bytes()).hexdigest() in gate.CI_DIGESTS
     assert model.document((ROOT / "vercel.json").read_bytes())["git"]["deploymentEnabled"] is False
     registration = operator.registered(TIP)
     assert registration.revision == model.PREDECESSOR
@@ -408,6 +408,80 @@ def test_format_overlap_in_both_directions(history, evidence):
     assert evidence.checked == [dual, dual]
 
 
+def test_narrowing_requires_proof_of_last_published_format(
+    history, evidence, monkeypatch, tmp_path
+):
+    """A new updater can run for days without publishing its first changed generation."""
+    from io import BytesIO
+
+    from tools import daily_store as store
+
+    h = history
+    dual = h.commit(model.CONTRACT, b'{"format":2,"website_accepts":[1,2]}')
+    evidence.main = dual
+    assert operator.qualify(dual, dual)[2] == h.worker  # Adding a reader needs no storage access.
+    evidence.live = dual
+    h.commit(
+        schedule.WORKFLOW_PATH, replace(operator.registered(dual), revision=dual).render().encode()
+    )
+    monkeypatch.setattr(store, "code_revision", lambda: dual)
+    target = h.commit(model.CONTRACT, b'{"format":2,"website_accepts":[2]}')
+    evidence.main = target
+    with pytest.raises(gate.EvidenceError, match="receipt"):
+        operator.qualify(target, target)
+
+    class Reader:
+        def get_object(self, Bucket, Key):
+            assert Bucket == "nbatools-data" and Key == "metadata/active_generation.json"
+            return {"Body": BytesIO(active)}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(operator.published_data, "reader", Reader)
+    path = tmp_path / "receipt.json"
+    receipt = dict(
+        target="r2",
+        publication_state=operator.SWITCH,
+        generation_id=GENERATION,
+        prepared_manifest_sha256="f" * 64,
+        verified_pointer=dict(
+            schema_version=1,
+            generation_id=GENERATION,
+            previous_generation_id="daily-current-" + "2" * 24,
+            manifest_sha256="f" * 64,
+            published_at="2026-12-28T15:00:00+00:00",
+        ),
+    )
+
+    def check():
+        path.write_bytes(store.encode(receipt))
+        return operator.qualify(target, target, receipt=path)
+
+    for writer in (h.legacy, h.worker):
+        receipt["workflow_sha"] = writer
+        active = store.encode(store.publication_pointer(receipt))
+        with pytest.raises(gate.EvidenceError, match="cannot read"):
+            check()
+    for writer in (h.reviewed, h.first, target):
+        receipt["workflow_sha"] = writer
+        active = store.encode(store.publication_pointer(receipt))
+        with pytest.raises(gate.EvidenceError, match="eligible"):
+            check()
+    receipt["workflow_sha"] = dual
+    with pytest.raises(gate.EvidenceError, match="pointer"):
+        check()
+    active = store.encode(store.publication_pointer(receipt))
+    assert check()[2] == dual
+    active = store.encode(dict(store.publication_pointer(receipt), pending_publication={}))
+    with pytest.raises(gate.EvidenceError, match="pointer"):
+        check()
+    receipt["verified_pointer"]["manifest_sha256"] = "0" * 64
+    active = store.encode(store.publication_pointer(receipt))
+    with pytest.raises(gate.EvidenceError, match="eligible"):
+        check()
+
+
 @pytest.mark.parametrize("count", [0, 2])
 def test_missing_or_ambiguous_ci_never_falls_back_to_another_sha(history, evidence, count):
     evidence.count = count
@@ -539,6 +613,14 @@ def test_active_runs_must_be_complete(evidence, monkeypatch):
         operator.quiet()
 
 
+def test_competing_runs_can_include_a_ref(evidence):
+    evidence.pending["waiting"] = [dict(status="waiting", path="unrelated.yml")]
+    operator.quiet()
+    evidence.pending["waiting"][0]["path"] = schedule.WORKFLOW_PATH + "@refs/heads/main"
+    with pytest.raises(gate.EvidenceError, match="maintenance"):
+        operator.quiet()
+
+
 def test_remote_tip_and_registration_are_authoritative(history, evidence, monkeypatch):
     h = history
     evidence.head = h.reviewed
@@ -665,6 +747,16 @@ def test_github_errors_and_redirects_never_supply_evidence(monkeypatch, status):
         "wrong generation",
         "wrong checkout",
         "failed probe",
+        "untrusted source",
+        "wrong git sha",
+        "wrong git repo",
+        "different provider",
+        "changed policy",
+        "changed run",
+        "competing publication",
+        "changed live website",
+        "changed project",
+        "different account",
     ],
 )
 def test_preview_uses_registered_updater_on_independently_bound_deployment(
@@ -694,6 +786,18 @@ def test_preview_uses_registered_updater_on_independently_bound_deployment(
         record["meta"]["githubCommitSha"] = history.site
     if change == "wrong repo":
         record["meta"]["githubOrg"] = "unknown"
+    if change == "changed project":
+        record["projectId"] = "prj_other"
+    if change == "different account":
+        record["teamId"] = "team_other"
+    if change == "untrusted source":
+        record["source"] = "cli"
+    if change in (None, "wrong git sha", "wrong git repo", "different provider"):
+        record["gitSource"] = dict(
+            type="gitlab" if change == "different provider" else "github",
+            sha=history.worker if change == "wrong git sha" else history.fix,
+            repoId=123 if change == "wrong git repo" else gate.REPO_ID,
+        )
     if change == "wrong checkout":
         monkeypatch.setattr(operator.daily_store, "code_revision", lambda: history.site)
     root = tmp_path / ("other" if change == "wrong generation" else GENERATION)
@@ -710,6 +814,14 @@ def test_preview_uses_registered_updater_on_independently_bound_deployment(
         seen.append(args)
         if change == "failed probe":
             raise preview.PreviewVerificationError("incorrect website answer")
+        if change == "changed policy":
+            evidence.rules["bypass_actors"] = [dict(actor_type="Team")]
+        if change == "changed run":
+            evidence.run["status"] = "queued"
+        if change == "competing publication":
+            evidence.pending["queued"] = [dict(status="queued", path=schedule.WORKFLOW_PATH)]
+        if change == "changed live website":
+            evidence.live = history.fix
 
     monkeypatch.setattr(preview, "verify_candidate", verify)
 
@@ -721,7 +833,14 @@ def test_preview_uses_registered_updater_on_independently_bound_deployment(
             check()
     else:
         assert check()[2] == history.worker
-    if change in (None, "failed probe"):
+    if change in (
+        None,
+        "failed probe",
+        "changed policy",
+        "changed run",
+        "competing publication",
+        "changed live website",
+    ):
         origin = "https://" + record["url"]
         assert seen == ["prompt", (session, origin, "fixture"), (session, origin, root, "f" * 64)]
     else:
