@@ -532,10 +532,23 @@ export function lineStory(result: GameResult, columns: Column[]) {
       ? label(scope.contextGames)
       : games.replace(/^(his|their) last /, "Last "),
   );
+  // In a direct count the number of qualifying games is already the
+  // headline. Keep any condition that isn't fully captured by its tag.
+  const countShown =
+    counting &&
+    !observed &&
+    !q.analysis &&
+    scope &&
+    !scope.limit &&
+    !scope.matchup &&
+    !q.period &&
+    !event &&
+    !simple?.details.length &&
+    q.steps.every((step) => "stat" in step || "wl" in step || "venue" in step);
   const context = [
     frequency != null
       ? amount(frequency) + " of " + selection.replace(/^Last /, "the last ")
-      : selection !== facet && selection,
+      : !countShown && selection !== facet && selection,
     gameList && !outcome && record && record + " record",
     scope && span,
     !range && !scope?.career && recorded.trim(),

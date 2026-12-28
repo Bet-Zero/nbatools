@@ -1281,6 +1281,28 @@ it("does not imply missing earlier coverage when a fixed range spans its request
     expect(v).not.toHaveTextContent(/Earlier games excluded|coverage starts/);
   }
 });
+it.each(["Comparison", "Context", "Minimal"])(
+  "states a named threshold count once in %s",
+  (style) => {
+    const r = answer("count");
+    const { container } = render(
+      <BoardHeadline
+        result={r}
+        style={style}
+        columns={requestedColumns(r)}
+        heading=""
+        total={1}
+      />,
+    );
+    for (const el of [container, copyCard(container)]) {
+      expect(el).toHaveTextContent(/wins.*5\+ AST.*6 games/i);
+      expect(el.querySelector(".matchScope")).not.toHaveTextContent(
+        /6 (games|wins)/,
+      );
+    }
+  },
+);
+
 it("keeps a short requested line together in a single basketball sentence", () => {
   const r = scoring([12.3]);
   r.request.steps = [{ venue: "away" }];

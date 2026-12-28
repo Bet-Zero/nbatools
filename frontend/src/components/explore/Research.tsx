@@ -14,7 +14,7 @@ import {
   streakSample,
   gameSample,
 } from "./singleSample";
-import { shortDate } from "./gameScope";
+import { cutoffLabel } from "./gameScope";
 import { shootingRank } from "../../lib/shooting";
 import type { SearchStep } from "../../hooks/useSearch";
 import { groupName } from "./studyContext";
@@ -483,7 +483,7 @@ export default function Research({
             {shooting?.absence && <p className="note">{shooting.absence}</p>}
             <CoverageNote result={r} />
             <footer>
-              <small>Through {shortDate(r.cutoff)}</small>
+              <small>{cardText(cutoffLabel(r))}</small>
               <button
                 aria-label="Save query"
                 aria-pressed={bookmarked}

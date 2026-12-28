@@ -426,6 +426,12 @@
   gap: 0.25rem 1rem;
   font-variant-numeric: tabular-nums;
 }
+.answerCard .note.supportingStats {
+  color: var(--text-primary);
+  font-size: 0.84375rem;
+  font-weight: 550;
+  gap: 0.2rem 0.8rem;
+}
 .answerCard .singleHero:not(.stacked, .paired) .singleStats b span {
   font-size: clamp(1.2rem, 8.55cqi, 1.85rem);
   letter-spacing: -0.065em;

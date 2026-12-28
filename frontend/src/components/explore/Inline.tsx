@@ -1,4 +1,4 @@
-import { shortDate } from "./gameScope";
+import { cutoffLabel } from "./gameScope";
 import type { SearchStep } from "../../hooks/useSearch";
 import CoverageNote from "./CoverageNote";
 import { gamePrompts } from "./prompts";
@@ -147,8 +147,7 @@ export default function Inline({
               {(card !== "Classic" || plan.purpose !== "single") && (
                 <span className="cardScope">{cardText(plan.competition)}</span>
               )}
-              {q.start_date || q.end_date ? "Data through" : "Through"}{" "}
-              {shortDate(result.cutoff)}
+              {cardText(cutoffLabel(result))}
             </small>
             <button
               aria-label="Save query"

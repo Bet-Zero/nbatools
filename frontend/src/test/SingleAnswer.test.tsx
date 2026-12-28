@@ -1140,6 +1140,23 @@ it.each([
   },
 );
 
+it("keeps the data cutoff separate from the question's calendar interval", async () => {
+  const r = answer("average");
+  Object.assign(r.request, {
+    start_date: "2026-01-01",
+    end_date: "2026-01-31",
+    steps: [],
+  });
+  const { ui } = open(r);
+  await screen.findByText("5 of 6 games");
+  expect(ui.container.querySelector(".matchSummary")).toHaveTextContent(
+    "during January 2026",
+  );
+  expect(ui.container.querySelector(".answerCard footer")).toHaveTextContent(
+    "Data through Apr 12, 2026",
+  );
+});
+
 it("explains that a filter after a window does not establish how many games entered it", async () => {
   const r = answer("average");
   r.request.steps = [{ last: 10 }, { wl: "W" }];

@@ -11,6 +11,7 @@ import {
   windowSample,
 } from "../../lib/search";
 import { competition, sampleCount } from "./split";
+import type { SearchResult } from "../../api/study";
 import { name } from "./boardColumns";
 import { gameLabel } from "./logs";
 
@@ -25,6 +26,12 @@ export const shortDate = (s: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s))
     ? day.format(new Date(s + "T12:00Z"))
     : s;
+// A requested interval and the data cutoff are different dates.
+export function cutoffLabel(r: SearchResult) {
+  const interval =
+    !("view" in r) && (r.request.start_date || r.request.end_date);
+  return (interval ? "Data through " : "Through ") + shortDate(r.cutoff);
+}
 export function dateSpan(a?: string | null, b?: string | null) {
   if (a && b && a === b) return shortDate(a);
   if (!a) return b ? "through " + shortDate(b) : "";

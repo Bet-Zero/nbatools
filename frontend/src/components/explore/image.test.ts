@@ -1,7 +1,15 @@
 import { it, expect } from "vitest";
-import { copyCard } from "./snapshot";
+import { copyCard, remainingContext } from "./snapshot";
 import { panelSize, panels } from "./image";
 import { tabular } from "../../lib/resultExport";
+
+it("does not duplicate a protected date or sample on the graphic and keeps unmatched caveats", () => {
+  const details = ["Data through Jun 1, 2026", "8 wins", "Partial coverage"];
+  expect(
+    remainingContext("8\u00a0wins Data through Jun\u00a01,\u00a02026", details),
+  ).toBe("Partial coverage");
+  expect(remainingContext("", details)).toBe(details.join(" · "));
+});
 
 it("paginates both dimensions while preserving original rank, sample and every selected cell exactly once", () => {
   const grid = {

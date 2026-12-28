@@ -94,3 +94,10 @@ it("keeps a threshold together with a break before its number when space runs ou
     "3 games with exactly 10 rebounds and at least 5 assists.",
   );
 });
+
+it("allows a long per-unit phrase to wrap before the number at high zoom", () => {
+  const { container } = render(
+    <p>{cardText("Teams ranked by fewest points per 100 possessions.")}</p>,
+  );
+  expect(container.textContent).toContain("per 100\u00a0possessions.");
+});

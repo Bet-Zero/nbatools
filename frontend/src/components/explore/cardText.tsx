@@ -14,7 +14,7 @@ export function keepUnits(text: string) {
       /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?:\d{4}|\d{1,2}(?:, \d{4})?)\b/g,
       (date) => date.replaceAll(" ", "\u00a0"),
     )
-    .replace(/\bper (?=\d+\u00a0(?:minutes?|possessions?)\b)/g, "per\u00a0")
+    .replace(/\bper (?=\d+\u00a0minutes?\b)/g, "per\u00a0")
     .replace(/\b(3PM\/3PA|FGM\/FGA|FTM\/FTA) (?=[\d,]+\/)/g, "$1\u00a0")
     .replace(/(\d) of (\d)/g, "$1\u00a0of\u00a0$2")
     .replace(/([≥≤<>]) (?=\d)/g, "$1\u00a0");

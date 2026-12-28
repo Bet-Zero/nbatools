@@ -1,4 +1,4 @@
-import { shortDate } from "./gameScope";
+import { cutoffLabel } from "./gameScope";
 import { logColumns } from "./logColumns";
 import { routineNote, turnoverDefinition } from "./lineStory";
 import { pairedBox } from "../../lib/gameOrder";
@@ -449,7 +449,7 @@ function Selection({
       scope === "Card" || (splitCard && start === 1 && end === n)
         ? ""
         : description,
-      "Through " + shortDate(data.cutoff),
+      cutoffLabel(data),
       warning,
       interval &&
         scope === "Table" &&

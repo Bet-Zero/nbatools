@@ -41,7 +41,8 @@ import { families } from "./split";
 import Share, { GameListShare } from "./Share";
 import AnswerQuestion from "./AnswerQuestion";
 
-import { lookbackNote, shortDate } from "./gameScope";
+import { cutoffLabel, lookbackNote } from "./gameScope";
+import { cardText } from "./cardText";
 import {
   requestedColumns,
   supportingAverage,
@@ -407,7 +408,7 @@ export default function Board({
           {!coverage?.atCutoff && <CoverageWarning note={coverage?.text} />}
           <footer>
             <small>
-              Through {shortDate(data.cutoff)}
+              {cardText(cutoffLabel(data))}
               {coverage?.atCutoff && (
                 <span role="status" className="leagueUpdate">
                   {" "}

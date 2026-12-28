@@ -412,7 +412,7 @@ export default function SplitHeadline({
           <div className="contextCount">
             {q.calculation === "record"
               ? display(row.value, "win_pct") + " wins"
-              : range}
+              : cardText(range)}
           </div>
         )}
       </div>

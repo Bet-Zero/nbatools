@@ -174,6 +174,17 @@ export function copyCard(card: HTMLElement) {
   copy.style.marginTop = "12px";
   return copy;
 }
+// Layout uses nonbreaking spaces inside dates and units. Compare visible
+// wording independently from whitespace without rewriting the actual text.
+export function remainingContext(content: string, context: string[]) {
+  const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, " ");
+  const shown = normalize(content);
+  return context
+    .filter(
+      (line) => !shown.includes(normalize(line).replace(/^stat lines · /, "")),
+    )
+    .join(" · ");
+}
 export async function snapshot(
   card: HTMLElement,
   grid: Grid,
@@ -219,16 +230,7 @@ export async function snapshot(
   if (copy) root.append(copy);
   // Every table panel must stand alone. When a card is present, its visible
   // scope, cutoff and caveats need to appear only once in the image.
-  const content = root.textContent?.toLowerCase() || "";
-  const info = node(
-    "p",
-    context
-      .filter((line) => {
-        const scope = line.toLowerCase().replace(/^stat lines · /, "");
-        return !content.includes(scope);
-      })
-      .join(" · "),
-  );
+  const info = node("p", remainingContext(root.textContent ?? "", context));
   info.style.margin = "12px 0";
   if (info.textContent) root.append(info);
   if (scope !== "Card") {
