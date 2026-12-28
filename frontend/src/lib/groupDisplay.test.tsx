@@ -475,7 +475,9 @@ it("explains why uncertain scoring can still have a conclusive leader", () => {
     expect(card).toHaveTextContent(/Possible range.*No other player can catch/);
     expect(card).toHaveTextContent(/22 player-game records/);
     expect(card).not.toHaveTextContent("22 rows");
-    expect(card).toHaveTextContent("Other player");
+    expect(card).toHaveTextContent(
+      "Others who may qualify include Other player",
+    );
     expect(card.querySelector(".singleHero .rangeValue")).toHaveTextContent(
       "565–757",
     );

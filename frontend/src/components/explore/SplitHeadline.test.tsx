@@ -128,7 +128,9 @@ it.each(cards)("retains the requested sign and support in %s", (card) => {
   const source = fixture(directed, [15, 18]);
   const cardCopy = copyCard(show(card, source));
   expect(cardCopy.querySelector(".hero")).toHaveTextContent("−3.0 PPG");
-  expect(cardCopy.querySelector(".direction")).toHaveTextContent(/wins/i);
+  expect(cardCopy.querySelector(".direction")).toHaveTextContent(
+    /wins .*With (Jay )?Blue vs\. without him/i,
+  );
   expect(cardCopy).toHaveTextContent(
     card === "Classic"
       ? "Chase averaged 3.0 fewer points per game with Jay Blue."
@@ -136,6 +138,9 @@ it.each(cards)("retains the requested sign and support in %s", (card) => {
   );
   expect(cardCopy).toHaveTextContent(/15\.0.*18\.0/);
   source.request = { ...directed, split_difference: "without_minus_with" };
+  expect(show(card, source).querySelector(".direction")).toHaveTextContent(
+    /Without (Jay )?Blue vs\. with him/i,
+  );
   expect(show(card, source).querySelector(".hero")).toHaveTextContent(
     "+3.0 PPG",
   );

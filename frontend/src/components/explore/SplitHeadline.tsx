@@ -311,7 +311,7 @@ function Difference({ plan, classic }: { plan: SplitPlan; classic: boolean }) {
         <span>
           {first === "with" ? "With" : "Without"} {classic ? plan.last : name}
         </span>{" "}
-        <span>vs. {other}</span>
+        <span>vs. {other} him</span>
       </h4>
       <div className="heroValue">
         {gap ? (

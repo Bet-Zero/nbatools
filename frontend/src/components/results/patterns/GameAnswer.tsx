@@ -1831,7 +1831,9 @@ export function GameHeadline({
         </p>
       ) : r.possible_entrants?.length ? (
         <p className="note">
-          Possible additions include{" "}
+          {profile
+            ? "Others who may qualify include"
+            : "Possible additions include"}{" "}
           {new Intl.ListFormat("en").format(r.possible_entrants)}.
         </p>
       ) : null}
