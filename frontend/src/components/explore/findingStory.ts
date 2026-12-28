@@ -291,8 +291,10 @@ export function findingStory(r: GameResult, plan: Finding) {
         return {
           sentence:
             result.line +
-            (q.end_season ? "." : " during the " + format(season) + "."),
-          scope: q.end_season ? format(season) : "",
+            (q.end_season || result.dates
+              ? "."
+              : " during the " + format(season) + "."),
+          scope: q.end_season || result.dates ? format(season) : "",
           context: result.context,
         };
       }

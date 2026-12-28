@@ -16,33 +16,15 @@ import { name } from "./boardColumns";
 import { gameLabel } from "./logs";
 import { efficiency, efficiencyLabel } from "../../lib/shooting";
 
+import { dateSpan, shortDate } from "../../lib/displayDates";
+export { dateSpan, shortDate } from "../../lib/displayDates";
+
 const together = new Intl.ListFormat("en");
-const day = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
-export const shortDate = (s: string) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s))
-    ? day.format(new Date(s + "T12:00Z"))
-    : s;
 // A requested interval and the data cutoff are different dates.
 export function cutoffLabel(r: SearchResult) {
   const interval =
     !("view" in r) && (r.request.start_date || r.request.end_date);
   return (interval ? "Data through " : "Through ") + shortDate(r.cutoff);
-}
-export function dateSpan(a?: string | null, b?: string | null) {
-  if (a && b && a === b) return shortDate(a);
-  if (!a) return b ? "through " + shortDate(b) : "";
-  if (!b) return "from " + shortDate(a);
-  const from = shortDate(a);
-  return (
-    (a.slice(0, 4) === b.slice(0, 4) ? from.replace(/, \d{4}$/, "") : from) +
-    " – " +
-    shortDate(b)
-  );
 }
 // Tell the reader what was requested. The dates of the first and last
 // matching games can be much closer together than this range.

@@ -979,6 +979,37 @@ function coveredMonths() {
   }
   return r;
 }
+it("shows proven calendar gaps even if only one month has games", () => {
+  const r = coveredMonths();
+  r.request.start_date = "2026-02-01";
+  r.rows = [r.rows.at(-1)!];
+  r.group_count = 1;
+  r.matched = r.qualified = r.rows[0].sample;
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /Feb 2026 · No matching games.*Mar 2026.*2–2.*Apr 2026 · No matching games/,
+    );
+    expect(card.querySelectorAll(".calendar > div")).toHaveLength(1);
+    expect(card).toHaveTextContent(/went 2–2 in 4 road games from Feb 1, 2026/);
+    expect(card).not.toHaveTextContent("2026-02-01");
+  }
+  expect(exportEvidence(r).wording).toContain(
+    "No matching games in Feb 2026 and Apr 2026",
+  );
+  expect(exportEvidence(r).grid.rows).toHaveLength(1);
+  for (const style of ["Minimal", "Context", "Comparison"]) {
+    rerender(<GameHeadline result={r} style={style} />);
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(/from Feb 1, 2026/i);
+      expect(card).toHaveTextContent(/Apr 2026 · No matching games/);
+    }
+  }
+  r.rows[0].game_ids.pop();
+  rerender(<GameHeadline result={r} />);
+  expect(container.querySelector(".calendarGap")).toBeNull();
+  expect(exportEvidence(r).wording).not.toContain("No matching games");
+});
 it("puts gaps in calendar order through the verified cutoff without inserting any statistical rows", () => {
   const r = coveredMonths();
   const { container, rerender } = render(<GameHeadline result={r} />);

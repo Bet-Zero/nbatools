@@ -460,7 +460,8 @@ export function planGame(r: GameResult, performance?: Game) {
     if (group?.kind === "selection") return group;
   }
   const time = chronology(r);
-  if (time && r.rows.length > 1) {
+  const calendar = time && calendarGaps(r, time);
+  if (time && calendar && (r.rows.length > 1 || calendar.gaps?.size)) {
     return {
       kind: "calendar" as const,
       who,
@@ -468,7 +469,7 @@ export function planGame(r: GameResult, performance?: Game) {
       heading: groupHeading(r, true),
       points: time.points,
       period: time.key,
-      ...calendarGaps(r, time),
+      ...calendar,
     };
   }
   if (

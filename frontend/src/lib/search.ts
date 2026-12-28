@@ -1,5 +1,6 @@
 import type { PeriodScope } from "../api/study";
 import { describeLine } from "./statLines";
+import { dateSpan } from "./displayDates";
 import {
   contexts,
   periods,
@@ -391,8 +392,12 @@ export function describeScope(
     request.court_minutes
       ? "Matched rotations"
       : request.basis && request.basis !== "game" && sources[request.basis],
-    request.start_date && "From " + request.start_date,
-    request.end_date && "Through " + request.end_date,
+    ...(featured === "calendar"
+      ? [dateSpan(request.start_date, request.end_date)]
+      : [
+          request.start_date && "From " + request.start_date,
+          request.end_date && "Through " + request.end_date,
+        ]),
     request.court_minutes && request.player_ids?.length === 2
       ? namesFor([request.player_ids[0]], "players", names) +
         (request.court_minutes === "together"

@@ -7,7 +7,13 @@ import {
   plural,
 } from "../../lib/resultDisplay";
 import { timeLabel } from "../../lib/groupDisplay";
-import { clubName, sampleParts, shootingPhrase } from "./gameScope";
+import {
+  clubName,
+  dateCondition,
+  dateSpan,
+  sampleParts,
+  shootingPhrase,
+} from "./gameScope";
 import { boxAverages, boxCount, shot } from "./linePhrase";
 import { sampleCount } from "./split";
 
@@ -189,8 +195,7 @@ export function groupSample(r: GameResult, who: string) {
     (!selected && m.basis ? " (" + m.basis + ")" : "");
   const parts =
     !q.opponent_ids?.length &&
-    !q.start_date &&
-    !q.end_date &&
+    (!selected || (!q.start_date && !q.end_date)) &&
     !q.game_ids?.length &&
     !(team ? q.player_ids : q.team_ids)?.length &&
     sampleParts(q.steps, r);
@@ -218,10 +223,18 @@ export function groupSample(r: GameResult, who: string) {
   );
   if (!selected) {
     const value = m.value + (q.calculation === "record" ? "" : " " + m.unit);
+    const dates = dateCondition(q);
     return {
       kind: "overall" as const,
-      line,
-      context: ["Overall", value + " in " + counted + field, m.basis, season]
+      line: line + (dates ? " " + dates : ""),
+      dates,
+      context: [
+        "Overall",
+        value + " in " + counted + field,
+        m.basis,
+        dateSpan(q.start_date, q.end_date),
+        season,
+      ]
         .filter(Boolean)
         .join(" · "),
     };
