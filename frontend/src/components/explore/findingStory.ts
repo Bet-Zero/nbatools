@@ -204,12 +204,21 @@ function firstPlace(r: GameResult, plan: Extract<Finding, { kind: "leader" }>) {
     step.side !== "opponent"
       ? r.identities?.players.find((x) => x.id === step.player_id)?.name
       : undefined;
-  const suffix = team && missed ? " in games " + missed + " missed" : "";
+  const suffix = team && missed ? " when " + missed + " didn’t play" : "";
   const order =
     q.rank === "asc"
       ? " had the lowest " + metric
       : " led" + (team ? " " + clubName(team) : "") + " in " + metric;
-  const note = possible || !value ? " The exact figure is uncertain." : "";
+  // Only a sole first place with confirmed ties, position and membership
+  // reaches this path. A range for the total doesn't reopen that race.
+  const note =
+    possible && !q.analysis && q.calculation === "total" && q.rank === "desc"
+      ? q.subject === "team"
+        ? " No other team can catch them, even with the unresolved games."
+        : " No other player can catch him, even with the unresolved games."
+      : possible || !value
+        ? " The exact figure is uncertain."
+        : "";
   const specific =
     team &&
     missed &&

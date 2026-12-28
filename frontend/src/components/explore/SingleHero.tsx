@@ -63,6 +63,7 @@ export default function SingleHero({
           <div className="heroValue">
             <strong
               data-rate={first.frequency || undefined}
+              data-short={(first.wide && first.value.length <= 7) || undefined}
               className={
                 first.missing
                   ? "wordValue"

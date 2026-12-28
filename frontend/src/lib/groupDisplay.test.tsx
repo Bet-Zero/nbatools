@@ -455,7 +455,7 @@ it("separates a certain first place from a possible total, the remaining ranks a
   const { container, rerender } = render(<GameHeadline result={r} />);
   for (const card of [container, copyCard(container)]) {
     expect(card).toHaveTextContent(
-      /First place confirmed.*Sample leader.*565–757 PTS.*verified games.*Partial coverage.*Other player/,
+      /Sample leader.*First place confirmed.*565–757 PTS.*Possible range.*verified games.*Partial coverage.*Other player/,
     );
     expect(card).not.toHaveTextContent(/565 PTS|4 groups/);
   }
@@ -466,6 +466,26 @@ it("separates a certain first place from a possible total, the remaining ranks a
   expect(container).toHaveTextContent(/First place confirmed.*PTS unresolved/);
   expect(container).not.toHaveTextContent("565");
 });
+it("explains why uncertain scoring can still have a conclusive leader", () => {
+  const r = partialBoard();
+  r.excluded = 22;
+  r.notes = ["Excluded 22 rows with unresolved appearances or conditions."];
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(/Possible range.*No other player can catch/);
+    expect(card).toHaveTextContent(/22 player-game records/);
+    expect(card).not.toHaveTextContent("22 rows");
+    expect(card).toHaveTextContent("Other player");
+    expect(card.querySelector(".singleHero .rangeValue")).toHaveTextContent(
+      "565–757",
+    );
+  }
+  r.rows[0].evidence!.ties_complete = false;
+  rerender(<GameHeadline result={r} />);
+  expect(container).not.toHaveTextContent(/can catch|first place confirmed/i);
+  expect(container.querySelector(".rangeValue")).toBeNull();
+});
+
 it.each([
   "position_complete",
   "eligibility_complete",
@@ -724,7 +744,7 @@ it("separates a confirmed conditional leader from an uncertain total in prose an
   const { container } = render(<GameHeadline result={r} />);
   for (const card of [container, copyCard(container)]) {
     expect(card).toHaveTextContent(
-      /Sample leader led the Denver Nuggets in total points in games Special Guest missed/,
+      /Sample leader led the Denver Nuggets in total points when Special Guest didn’t play/,
     );
     expect(card).toHaveTextContent(/565–757/);
     expect(card).not.toHaveTextContent(/scored 565/);

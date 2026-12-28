@@ -279,6 +279,54 @@ export function incompleteRanking(r: GameResult) {
   };
 }
 
+// Reuse the ordinary player or team header only for a single, identified
+// result. The ranking plan still owns the proof and any possible range.
+export function partialProfile(
+  r: GameResult,
+  finding: NonNullable<ReturnType<typeof incompleteRanking>>,
+) {
+  const confirmed = finding.kind === "leader";
+  const entry = confirmed
+    ? finding.entries.length === 1 &&
+      !finding.more && {
+        ...finding.entries[0],
+        tag: finding.heading,
+        noun: finding.noun,
+        unit: finding.unit,
+      }
+    : finding.example && {
+        ...finding.example,
+        tag:
+          "No confirmed leader · Provisional rank " +
+          finding.example.range.join("–"),
+        possible: false,
+      };
+  if (!entry || !entry.value) return;
+  const { row, value, tag, noun, unit, possible } = entry;
+  const count = row.sample.performances;
+  const sample = plural(
+    count,
+    (row.evidence?.sample_complete ? "" : "verified ") + noun,
+  );
+  return {
+    row,
+    tag,
+    reading: { value, unit, wide: !!possible },
+    basis: [
+      possible && "Possible range",
+      sample,
+      (r.request.calculation === "average" || !confirmed) &&
+        count < 5 &&
+        "Small sample",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    coverage: confirmed
+      ? "Partial coverage. Other ranks may change."
+      : "Partial coverage. Rank uncertain.",
+  };
+}
+
 export function groupedFinding(r: GameResult, identified: boolean) {
   const q = r.request;
   const first = r.rows[0];

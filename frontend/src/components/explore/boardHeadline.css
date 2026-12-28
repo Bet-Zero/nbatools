@@ -389,10 +389,17 @@
 .singleHero .heroValue:has(+ .shotBasis) strong {
   font-size: clamp(1.9rem, 24cqi, 3rem);
 }
-.singleHero .cardSubject .heroValue > strong.rangeValue {
+.answerCard .singleHero .cardSubject .heroValue > strong.rangeValue {
   font-size: clamp(1.26rem, 12.7cqi, 2.35rem);
   line-height: 1.2;
   letter-spacing: -0.052em;
+}
+.answerCard
+  .singleHero
+  .cardSubject
+  .heroValue
+  > strong.rangeValue:where([data-short]) {
+  font-size: min(2.65rem, 18cqi);
 }
 .singleHero .heroValue > strong[data-rate] {
   font-size: clamp(1.85rem, 11.7cqi, 3rem);
@@ -406,6 +413,7 @@
 .singleHero .cardSubject small.shotBasis {
   margin: 3px 0 0;
   font-size: 0.79rem;
+  text-wrap: balance;
 }
 .answerCard .singleHero .singleStats {
   gap: 7px clamp(8px, 3.5cqi, 16px);

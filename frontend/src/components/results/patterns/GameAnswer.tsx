@@ -13,12 +13,14 @@ import {
   groupColumn,
   dimensionLabel,
   opponentTable,
+  partialProfile,
 } from "../../explore/groupFinding";
 import { shortDate, dateSpan, sampleParts } from "../../explore/gameScope";
 import SingleHero from "../../explore/SingleHero";
 import PeriodHeadline from "../../explore/PeriodHeadline";
 import { periodBounds, creditWarning } from "../../explore/periodBounds";
 import {
+  exclusionNote,
   observedSample,
   namedMark,
   periodSample,
@@ -1259,23 +1261,6 @@ function GameFinding({
 }) {
   const row = r.rows[0];
   if (plan.kind === "selection") return null;
-  if (plan.kind === "provisional" && plan.example) {
-    const { row, value, unit, range, noun } = plan.example;
-    return (
-      <>
-        <h4>Partial coverage · No confirmed leader</h4>
-        <small>Provisional rank {range.join("–")}</small>
-        <h2>{identity(row)}</h2>
-        <div className="heroValue">
-          <strong>{value}</strong> {unit}
-        </div>
-        <small>
-          {plural(row.sample.performances, noun)}
-          {row.sample.performances < 5 && " · Small sample"}
-        </small>
-      </>
-    );
-  }
   if (plan.kind === "provisional")
     return (
       <>
@@ -1312,7 +1297,7 @@ function GameFinding({
           </div>
         ))}
         {plan.more && <small>Only some tied results are shown.</small>}
-        <small>Partial coverage · Other results may change</small>
+        <small>Partial coverage · Other ranks may change</small>
       </>
     );
   }
@@ -1426,6 +1411,10 @@ export function GameHeadline({
   const partial = (r.display_complete ?? r.complete) === false;
   const league = leagueLine(r);
   const finding = planGame(r, performance);
+  const profile =
+    finding?.kind === "leader" || finding?.kind === "provisional"
+      ? partialProfile(r, finding)
+      : undefined;
   const narrative =
     finding &&
     (style === "Classic" || style === "Context" || finding.kind === "streak")
@@ -1570,6 +1559,14 @@ export function GameHeadline({
       tag="League average"
       readings={[{ value: league.value, unit: league.unit }]}
       basis={league.basis}
+    />
+  ) : profile ? (
+    <SingleHero
+      who={identity(profile.row)}
+      art={rowArt(profile.row, q)}
+      tag={profile.tag}
+      readings={[profile.reading]}
+      basis={profile.basis}
     />
   ) : finding?.kind === "selection" ? (
     <SingleHero
@@ -1819,6 +1816,7 @@ export function GameHeadline({
       ) : header ? (
         <>
           {header}
+          {profile && <p className="note">{profile.coverage}</p>}
           {scopeNote}
         </>
       ) : (
@@ -1846,9 +1844,21 @@ export function GameHeadline({
           </p>
         ) : (
           <p className="note">
-            {r.notes.find((n) =>
-              n.startsWith("Excluded " + r.excluded + " row"),
-            ) ?? plural(r.excluded, "row") + " excluded."}
+            {(finding?.kind === "leader" || finding?.kind === "provisional") &&
+            !q.period &&
+            (!q.basis || q.basis === "game") &&
+            r.notes.includes(exclusionNote(r))
+              ? cardText(
+                  plural(
+                    r.excluded,
+                    q.subject === "team"
+                      ? "team-game record"
+                      : "player-game record",
+                  ) + " excluded for unresolved appearances or conditions.",
+                )
+              : (r.notes.find((n) =>
+                  n.startsWith("Excluded " + r.excluded + " row"),
+                ) ?? plural(r.excluded, "row") + " excluded.")}
             {r.display_complete && " Displayed results confirmed."}
           </p>
         ))}
