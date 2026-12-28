@@ -1003,6 +1003,39 @@ it("puts gaps in calendar order through the verified cutoff without inserting an
   expect(exportEvidence(r).wording).not.toContain("Apr 2026");
 });
 
+it("names the missing appearances only when the month covers the full player or venue sample", () => {
+  const r = coveredMonths();
+  r.request = {
+    ...r.request,
+    subject: "player",
+    player_ids: [22],
+    team_ids: undefined,
+    metric: "pts",
+    group_by: ["player", "month"],
+    calculation: "average",
+    steps: [],
+  };
+  r.unit = "PPG";
+  for (const row of r.rows) {
+    row.group = { player: 22, month: row.group!.month };
+    row.player_id = 22;
+    row.player_name = "Lake West";
+    row.value = 10;
+  }
+  const message = () => exportEvidence(r).wording;
+  expect(message()).toContain("No appearances in Feb 2026 and Apr 2026");
+  r.request.steps = [{ venue: "away" }];
+  const { container } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /Feb 2026 · No road appearances.*Mar 2026.*Apr 2026 · No road appearances/,
+    );
+  }
+  expect(message()).toContain("No road appearances in Feb 2026 and Apr 2026");
+  r.request.steps.push({ wl: "W" });
+  expect(message()).toContain("No matching games in Feb 2026 and Apr 2026");
+  expect(message()).not.toContain("No road appearances");
+});
 it("never treats a filtered-out or unresolved month as a verified absence", () => {
   const r = coveredMonths();
   for (const changed of [
@@ -1010,6 +1043,8 @@ it("never treats a filtered-out or unresolved month as a verified absence", () =
     { ...r, cutoff: "2026-08-31" },
     { ...r, has_more: true },
     { ...r, complete: false },
+    { ...r, membership_complete: false },
+    { ...r, display_complete: false },
     {
       ...r,
       matched: { ...r.matched, performances: r.matched.performances + 1 },
@@ -1131,10 +1166,11 @@ it("uses pooled shooting across groups and declines to report a denominator-free
   const { container, rerender } = render(<GameHeadline result={r} />);
   for (const card of [container, copyCard(container)])
     expect(card).toHaveTextContent(
-      /South Stars shot 45.2% from the field in 22 road games/,
+      /South Stars shot 45.2% from the field \(14 of 31 attempts\) in 22 road games/,
     );
   for (const qualified of [
     { ...r.qualified, denominator: 0 },
+    { ...r.qualified, numerator: 1.5, denominator: 4, average: 0.375 },
     { ...r.qualified, games: 21, performances: 21 },
   ]) {
     rerender(<GameHeadline result={{ ...r, qualified }} />);

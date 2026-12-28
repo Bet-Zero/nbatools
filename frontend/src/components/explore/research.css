@@ -576,6 +576,9 @@
   line-height: 1.35;
   text-wrap: pretty;
 }
+.exportRoot .researchHero .periodValues.calendar small {
+  font-size: 0.86rem;
+}
 .answerCard.researchCard p {
   text-wrap: pretty;
 }

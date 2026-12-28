@@ -78,6 +78,8 @@ function coveredMonths(r: GameResult, points: Series["points"]) {
     ids?.length !== 1 ||
     (q.end_season && q.end_season !== q.season) ||
     !r.complete ||
+    r.display_complete === false ||
+    r.membership_complete === false ||
     r.excluded ||
     r.context_only ||
     q.limit ||
@@ -86,6 +88,8 @@ function coveredMonths(r: GameResult, points: Series["points"]) {
     q.minimum !== 1 ||
     q.period ||
     q.court_minutes ||
+    q.analysis?.having.length ||
+    q.analysis?.minimums.length ||
     (q.basis && q.basis !== "game") ||
     q.steps.some((s) => "last" in s) ||
     r.matched.performances !== r.qualified.performances
@@ -152,8 +156,29 @@ export function calendarGaps(r: GameResult, { key, points }: Series) {
     count += to - from + 1;
   }
   const periods = new Intl.ListFormat("en").format(notes.values());
-  if (covered && count)
-    return { gaps: notes, detail: "No matching games in " + periods };
+  if (covered && count) {
+    const q = r.request;
+    const [step] = q.steps;
+    // Only unconditional samples (or venue alone) establish a lack of
+    // appearances. A loss or points filter could exclude a game played.
+    const player =
+      q.subject !== "team" &&
+      !q.team_ids?.length &&
+      !q.opponent_ids?.length &&
+      !q.start_date &&
+      !q.end_date &&
+      !q.analysis;
+    const gapLabel =
+      player && !q.steps.length
+        ? "No appearances"
+        : player &&
+            q.steps.length === 1 &&
+            "venue" in step &&
+            step.venue !== "neutral"
+          ? "No " + (step.venue === "away" ? "road" : "home") + " appearances"
+          : "No matching games";
+    return { gaps: notes, gapLabel, detail: gapLabel + " in " + periods };
+  }
   return {
     detail: !count
       ? ""

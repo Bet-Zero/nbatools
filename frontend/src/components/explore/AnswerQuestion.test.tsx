@@ -101,3 +101,12 @@ it("allows a long per-unit phrase to wrap before the number at high zoom", () =>
   );
   expect(container.textContent).toContain("per 100\u00a0possessions.");
 });
+
+it("never separates a shooting denominator from its numerator for a line break", () => {
+  const { container } = render(
+    <p>{cardText("from three (179 of 274 attempts) in 17 games")}</p>,
+  );
+  expect(container.querySelector("span")?.textContent).toBe(
+    "179\u00a0of\u00a0274 attempts)",
+  );
+});

@@ -1333,7 +1333,7 @@ function GameFinding({
       return (
         period && (
           <small className="calendarGap">
-            {cardText(period)} · No matching games
+            {cardText(period)} · {plan.kind === "calendar" && plan.gapLabel}
           </small>
         )
       );

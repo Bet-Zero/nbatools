@@ -27,14 +27,16 @@ export function keepUnits(text: string) {
 export function cardText(value: string) {
   const label = keepUnits(value);
   const parts = label.split(
-    /(\b(?!per\b)(?:[A-Za-z]+\u00a0)+\d[\d,+.]*\u00a0[A-Za-z]\S*|\b(?:triple|double)-doubles?\b|\b\d[\d,]*(?:\.\d+)?%?–\d[\d,]*(?:\.\d+)?\b%?)/,
+    /(\b\d[\d,]*\u00a0of\u00a0\d[\d,]*\u00a0[A-Za-z]\S*|\b(?!per\b)(?:[A-Za-z]+\u00a0)+\d[\d,+.]*\u00a0[A-Za-z]\S*|\b(?:triple|double)-doubles?\b|\b\d[\d,]*(?:\.\d+)?%?–\d[\d,]*(?:\.\d+)?\b%?)/,
   );
   return parts.length === 1
     ? label
     : parts.map((part, i) =>
         i % 2 === 1 ? (
           <span key={i} style={{ display: "inline-block", maxWidth: "100%" }}>
-            {part.replace(/\u00a0(?=\d)/, " ")}
+            {part.includes("\u00a0of\u00a0")
+              ? part.replace(/\u00a0(?=[A-Za-z]\S*$)/, " ")
+              : part.replace(/\u00a0(?=\d)/, " ")}
           </span>
         ) : (
           part

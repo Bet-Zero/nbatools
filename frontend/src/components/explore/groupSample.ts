@@ -44,6 +44,8 @@ function measure(r: GameResult, s: GameResult["qualified"]) {
     average != null &&
     numerator != null &&
     denominator != null &&
+    Number.isSafeInteger(numerator) &&
+    Number.isSafeInteger(denominator) &&
     denominator > 0 &&
     numerator >= 0 &&
     numerator <= denominator &&
@@ -182,7 +184,9 @@ export function groupSample(r: GameResult, who: string) {
   const m = measure(r, s);
   if (!m) return;
   const title =
-    (team ? clubName(who).replace(/^the /, "The ") : who) + m.phrase;
+    (team ? clubName(who).replace(/^the /, "The ") : who) +
+    m.phrase +
+    (!selected && m.basis ? " (" + m.basis + ")" : "");
   const parts =
     !q.opponent_ids?.length &&
     !q.start_date &&

@@ -323,6 +323,10 @@
   font-weight: 500;
   color: var(--text-secondary);
 }
+.exportRoot .splitCard .splitSupport .sampleSize {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
 .splitCard .directionUnit,
 .splitCard .direction span {
   display: inline-block;
