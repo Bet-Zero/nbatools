@@ -1,7 +1,7 @@
 import SingleHero from "./SingleHero";
 import { outcomeRange } from "../../lib/studyDisplay";
 import { featured, planBoard } from "./presentation";
-import { shootingRank } from "../../lib/shooting";
+import { efficiency, shootingInputs, shootingRank } from "../../lib/shooting";
 import { rowArt } from "./artwork";
 import { useContext, type CSSProperties } from "react";
 import type { GameResult, ResultRow } from "../../api/search";
@@ -21,11 +21,10 @@ import {
   outsideFranchiseEra,
   lineStory,
   displayNote,
-  shootingLine,
-  supportingStats,
   routineNote,
   turnoverDefinition,
 } from "./lineStory";
+import { shootingLine, supportingStats } from "./linePhrase";
 import { sampleCount } from "./split";
 import { boardLeader, rankAnswer, rankedSample } from "./rankAnswer";
 import Art, { HeroArt } from "./Art";
@@ -167,10 +166,19 @@ export function BoardHeadline({
       : heading;
   function bases(r: ResultRow) {
     if (shooting && !q.analysis) return shooting.inputs(r).basis;
+    // A decimal weighted numerator is not a made basket. Give actual shot
+    // volume for efficiency-only lines and keep the math in What counted.
+    const explained = verified && !observed && (solo || canCompare);
+    if (explained && columns.every((c) => c.fraction && efficiency(c.metric)))
+      return shootingInputs(
+        r,
+        columns.some((c) => c.metric === "ts_pct") ? "ts_pct" : "efg_pct",
+      ).volume;
     const formatBasis = (num?: number | null, den?: number | null) =>
       amount(num) + "/" + amount(den);
     const basis = q.analysis
       ? columns.flatMap((c) => {
+          if (explained && c.fraction && efficiency(c.metric)) return [];
           if (shooting && shooting.key === c.key) {
             const label = columns.length === 1 ? "" : c.title + " ";
             return [label + shooting.inputs(r).basis];

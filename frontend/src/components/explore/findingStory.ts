@@ -17,7 +17,7 @@ import {
 import type { planGame } from "./presentation";
 import { groupSample } from "./groupSample";
 import { missedLeaderScope } from "./rankAnswer";
-import { shot } from "./lineStory";
+import { shot } from "./linePhrase";
 
 type Finding = NonNullable<ReturnType<typeof planGame>>;
 const named = (who: string, team: boolean) =>

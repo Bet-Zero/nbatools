@@ -1157,6 +1157,32 @@ it("keeps the data cutoff separate from the question's calendar interval", async
   );
 });
 
+it("keeps weighted shooting math available behind the real attempt totals without another search", async () => {
+  const r = answer("rate");
+  r.request.metric = "ts_pct";
+  r.unit = "TS%";
+  const row = r.rows[0];
+  row.value = 138 / 230.8;
+  Object.assign(row.sample, {
+    total: null,
+    average: row.value,
+    numerator: 138,
+    denominator: 230.8,
+    totals: { ...sample.totals, fga: 100, fta: 35 },
+  });
+  const { ui, sent } = open(r);
+  await screen.findByText("5 of 6 games");
+  const card = ui.container.querySelector(".answerCard");
+  expect(card).toHaveTextContent(/59.8%.*100 FGA · 35 FTA/);
+  expect(card).not.toHaveTextContent("230.8");
+  fireEvent.click(screen.getByRole("button", { name: "What counted?" }));
+  fireEvent.click(screen.getByText("Calculation details"));
+  expect(ui.container.querySelector(".measureBasis")).toHaveTextContent(
+    /TS% · Points .*0.44 × FTA.*138 ÷ 230.8 = 59.8%/,
+  );
+  expect(sent).toHaveLength(2);
+});
+
 it("explains that a filter after a window does not establish how many games entered it", async () => {
   const r = answer("average");
   r.request.steps = [{ last: 10 }, { wl: "W" }];

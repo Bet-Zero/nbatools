@@ -7,6 +7,8 @@ import { display, splitKeys, titleFor, withMeasures } from "./split";
 import { primary, keyFor } from "../../lib/statLines";
 import { canUseLine, singleMeasure, supported } from "./measureChanges";
 import { gameLabel } from "./logs";
+import { efficiency } from "../../lib/shooting";
+import { rateBasis } from "../../lib/search";
 
 // Prefix shortcuts target one column only. All other measures, including
 // a separate ranking column or a qualifying floor, stay in the draft.
@@ -231,7 +233,14 @@ function explanation(q: GameRequest, c: Column, row: ResultRow) {
       ? (row.rate_inputs?.[key] ?? [])
       : [sample.numerator, sample.denominator];
     return (
-      c.title + " · " + (n ?? "—") + " ÷ " + (d ?? "—") + " = " + c.show(row)
+      c.title +
+      " · " +
+      (efficiency(c.metric) ? rateBasis[c.metric] + " · " : "") +
+      (n ?? "—") +
+      " ÷ " +
+      (d ?? "—") +
+      " = " +
+      c.show(row)
     );
   }
   const total = q.analysis ? sample.totals?.[c.metric] : sample.total;

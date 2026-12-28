@@ -14,6 +14,7 @@ import { competition, sampleCount } from "./split";
 import type { SearchResult } from "../../api/study";
 import { name } from "./boardColumns";
 import { gameLabel } from "./logs";
+import { efficiency, efficiencyLabel } from "../../lib/shooting";
 
 const together = new Intl.ListFormat("en");
 const day = new Intl.DateTimeFormat("en-US", {
@@ -97,12 +98,9 @@ export function shootingPhrase(
   basis: "average" | "total" | "rate",
 ) {
   if (basis === "rate") {
-    if (metric === "ts_pct" || metric === "efg_pct")
+    if (efficiency(metric))
       return {
-        verb:
-          metric === "ts_pct"
-            ? " had a true shooting percentage of "
-            : " had an effective field goal percentage of ",
+        verb: " had " + efficiencyLabel(metric) + " of ",
         figure: value,
       };
     return;

@@ -1454,6 +1454,60 @@ it("keeps made shots and attempts with the corresponding percentage in a shootin
   );
 });
 
+it("names efficiency measures without presenting weighted inputs as made shots", () => {
+  const r = scoring([0.625]);
+  r.request.analysis = {
+    ...data.request.analysis!,
+    measures: ["ts_pct", "fg3_pct", "efg_pct"],
+  };
+  r.rows[0].values = {
+    ts_pct: 250 / 408.8,
+    fg3_pct: 0.375,
+    efg_pct: 100.5 / 200,
+  };
+  r.rows[0].sample.totals = { fga: 200, fta: 10 };
+  r.rows[0].rate_inputs = {
+    ts_pct: [250, 408.8],
+    fg3_pct: [9, 24],
+    efg_pct: [100.5, 200],
+  };
+  const { container } = headline(r);
+  for (const el of [container, copyCard(container)]) {
+    expect(el).not.toHaveTextContent(/100.5\/|408.8/);
+    expect(el.querySelector(".singleStats b:nth-child(2)")).toHaveTextContent(
+      "37.5% 3P% 9/24",
+    );
+    expect(el.querySelector(".matchSummary")).toHaveTextContent(
+      /shot 37.5% from three.*true shooting percentage of 61.2%.*effective field goal percentage of 50.3% in 70 games/,
+    );
+  }
+  r.request.analysis.measures = ["avg_pts", "ts_pct"];
+  r.rows[0].values.avg_pts = 250 / 70;
+  expect(
+    headline(r).container.querySelector(".matchSummary"),
+  ).toHaveTextContent(
+    /averaged 3.6 points with a true shooting percentage of 61.2% in 70 games/,
+  );
+});
+
+it("uses field goal attempts on both sides of a verified eFG% comparison", () => {
+  const r = scoring([108.5 / 198, 91 / 174], 108.5 / 198 - 91 / 174);
+  r.request.metric = "efg_pct";
+  r.request.calculation = "rate";
+  r.unit = "eFG%";
+  r.rows.forEach((row, i) =>
+    Object.assign(row.sample, {
+      numerator: i ? 91 : 108.5,
+      denominator: i ? 174 : 198,
+    }),
+  );
+  const { container } = headline(r);
+  for (const el of [container, copyCard(container)]) {
+    expect(el).toHaveTextContent(/198 FGA.*174 FGA/);
+    expect(el).not.toHaveTextContent(/108.5\/|91\//);
+  }
+});
+
 it("names the action when a game count filters the games after the lookback", () => {
   const r = scoring([2]);
   r.request.calculation = "count";

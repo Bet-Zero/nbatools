@@ -1,5 +1,5 @@
 import { cardText } from "./cardText";
-import { linePhrase, shot, shotVolume } from "./lineStory";
+import { linePhrase, shot, shotVolume } from "./linePhrase";
 import { clubName, dateSpan } from "./gameScope";
 import { artSeason } from "../../lib/artwork";
 import type { Metric, ResultRow } from "../../api/search";

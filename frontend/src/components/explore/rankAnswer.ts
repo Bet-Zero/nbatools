@@ -1,5 +1,5 @@
 import type { Column } from "./boardColumns";
-import { shot } from "./lineStory";
+import { shot } from "./linePhrase";
 import { clubName } from "./gameScope";
 import type { GameResult, Metric } from "../../api/search";
 import { metricLabels } from "../../api/search";

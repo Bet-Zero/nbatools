@@ -10,7 +10,7 @@ import { rowArt } from "./artwork";
 import { clubName, gameScope } from "./gameScope";
 import { cardText } from "./cardText";
 import { periodBounds } from "./periodBounds";
-import { shot } from "./lineStory";
+import { shot } from "./linePhrase";
 import { name } from "./boardColumns";
 import { sampleCount } from "./split";
 import SingleHero from "./SingleHero";

@@ -7,7 +7,7 @@ import {
 } from "../../lib/resultDisplay";
 import { seasonSpan } from "../../lib/search";
 import { dateSpan, sampleParts, shootingPhrase } from "./gameScope";
-import { shot } from "./lineStory";
+import { shot } from "./linePhrase";
 
 // A pooled result can cover many appearances in the same final. A player's
 // average gives each appearance equal weight. A shot rate pools attempts.

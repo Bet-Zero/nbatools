@@ -8,6 +8,16 @@ const labels = { fga: "FGA", fg3a: "3PA", fta: "FTA" };
 type Row = ResultRow | StudyRow;
 type Shot = "fg_pct" | "fg3_pct" | "ft_pct" | "efg_pct" | "ts_pct" | "fta_rate";
 
+export function efficiency(key: string): key is "ts_pct" | "efg_pct" {
+  return key === "ts_pct" || key === "efg_pct";
+}
+
+export function efficiencyLabel(key: "ts_pct" | "efg_pct") {
+  return key === "ts_pct"
+    ? "a true shooting percentage"
+    : "an effective field goal percentage";
+}
+
 function isShooting(key: string | undefined): key is Shot {
   return key === "ts_pct" || !!(key && attemptField(key));
 }
@@ -49,7 +59,7 @@ function volumeFilter(
   );
 }
 
-function inputs(row: Row, key: Shot) {
+export function shootingInputs(row: Row, key: Shot) {
   const simple = "sample" in row && !row.rate_inputs;
   const pair = simple
     ? [row.sample.numerator, row.sample.denominator]
@@ -140,5 +150,10 @@ export function shootingRank(data: SearchResult) {
     !minimum && !volumeFilter(fields, plan.steps, plan.having)
       ? "No minimum attempts for " + catalog[key].label
       : "";
-  return { key, minimum, absence, inputs: (row: Row) => inputs(row, key) };
+  return {
+    key,
+    minimum,
+    absence,
+    inputs: (row: Row) => shootingInputs(row, key),
+  };
 }

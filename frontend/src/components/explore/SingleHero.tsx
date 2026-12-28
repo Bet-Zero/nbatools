@@ -86,7 +86,7 @@ export default function SingleHero({
           <div
             className="multi singleStats"
             data-size={readings.length}
-            data-shots={!!first.makes || undefined}
+            data-shots={readings.some((r) => r.makes) || undefined}
           >
             {readings.map(({ value, unit, makes }, i) => (
               <b key={unit + i}>

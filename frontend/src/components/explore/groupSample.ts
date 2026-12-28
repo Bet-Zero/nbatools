@@ -8,7 +8,7 @@ import {
 } from "../../lib/resultDisplay";
 import { timeLabel } from "../../lib/groupDisplay";
 import { clubName, sampleParts, shootingPhrase } from "./gameScope";
-import { boxAverages, boxCount, shot } from "./lineStory";
+import { boxAverages, boxCount, shot } from "./linePhrase";
 import { sampleCount } from "./split";
 
 // A breakdown describes the entire qualified sample. After selecting a

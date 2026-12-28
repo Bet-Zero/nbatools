@@ -1,6 +1,7 @@
 import { singleSample } from "./singleSample";
 import SingleLog from "./SingleLog";
-import { shootingRank } from "../../lib/shooting";
+import { efficiency, shootingRank } from "../../lib/shooting";
+import { SplitBasis } from "./SplitMeasures";
 import useDetailHistory from "../../hooks/useDetailHistory";
 import { useAnswerPending, type SearchStep } from "../../hooks/useSearch";
 import { CoverageWarning } from "./CoverageNote";
@@ -347,9 +348,13 @@ export default function Board({
   };
   const opponent = boardOpponent(data, total);
   const comparison =
-    data.comparison && requested.length > 1
+    !ranked && (data.comparison || canCompare)
       ? planBoard(data, total)
       : undefined;
+  const formulas =
+    single || comparison?.canCompare
+      ? requested.filter((c) => c.fraction && efficiency(c.metric))
+      : [];
   const heading = ranked
     ? q.rank === "asc"
       ? "Lowest " + primary.title
@@ -852,6 +857,13 @@ export default function Board({
                 )}
               <details>
                 <summary>Calculation details</summary>
+                {!!formulas.length &&
+                  pool.map(({ row, label, key }) => (
+                    <p key={key}>
+                      {!single && <b>{label}</b>}
+                      <SplitBasis q={q} row={row} columns={formulas} />
+                    </p>
+                  ))}
                 {data.notes
                   .filter((n) => n !== "Regular season by default.")
                   .map((note) => (
@@ -882,16 +894,18 @@ export default function Board({
                   </p>
                 )}
                 {data.comparison && <p>Differences use unrounded results.</p>}
-                {comparison?.canCompare && (
-                  <>
-                    <h4>Differences</h4>
-                    <BoardDifference
-                      result={data}
-                      rows={comparison.shown}
-                      columns={requested}
-                    />
-                  </>
-                )}
+                {data.comparison &&
+                  requested.length > 1 &&
+                  comparison?.canCompare && (
+                    <>
+                      <h4>Differences</h4>
+                      <BoardDifference
+                        result={data}
+                        rows={comparison.shown}
+                        columns={requested}
+                      />
+                    </>
+                  )}
                 {data.comparison && (
                   <>
                     <h4>Relative change</h4>
