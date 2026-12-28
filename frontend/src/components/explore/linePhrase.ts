@@ -29,6 +29,12 @@ export function verifiedShots(
   );
 }
 
+export function shotPair(row: ResultRow, c: Column) {
+  const pair = row.rate_inputs?.[c.key as keyof typeof row.rate_inputs];
+  if (c.fraction && shot[c.metric] && verifiedShots(pair, c.get(row)))
+    return amount(pair[0]) + "/" + amount(pair[1]);
+}
+
 // Preserve each shot's own denominator. Partial or mixed bases use the
 // ordinary labeled detail instead of borrowing from the leading measure.
 export function shootingLine(row: ResultRow, readings: Column[]) {
@@ -40,11 +46,9 @@ export function shootingLine(row: ResultRow, readings: Column[]) {
       pairs.push(undefined);
       continue;
     }
-    const pair = row.rate_inputs?.[c.key as keyof typeof row.rate_inputs];
-    if (!c.fraction || !shot[c.metric] || !verifiedShots(pair, c.get(row)))
-      return;
-    const [made, attempts] = pair;
-    pairs.push(amount(made) + "/" + amount(attempts));
+    const pair = shotPair(row, c);
+    if (!pair) return;
+    pairs.push(pair);
   }
   return pairs.some(Boolean) ? pairs : undefined;
 }
@@ -56,7 +60,8 @@ export function supportingStats(row: ResultRow, remaining: Column[]) {
   return remaining.map((c) => {
     if (!Number.isFinite(c.get(row))) return c.title + " unavailable";
     const label = (c.fraction && shot[c.metric]) || c.title;
-    return cardValue(row, c) + " " + label;
+    const pair = shotPair(row, c);
+    return cardValue(row, c) + " " + label + (pair ? " (" + pair + ")" : "");
   });
 }
 const list = new Intl.ListFormat("en");

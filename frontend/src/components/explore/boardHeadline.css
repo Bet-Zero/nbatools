@@ -433,6 +433,9 @@
   font-weight: 550;
   gap: 0.2rem 0.8rem;
 }
+.answerCard .supportingStats > span {
+  text-wrap: balance;
+}
 .answerCard .singleHero:not(.stacked, .paired) .singleStats b span {
   font-size: clamp(1.2rem, 8.55cqi, 1.85rem);
   letter-spacing: -0.065em;

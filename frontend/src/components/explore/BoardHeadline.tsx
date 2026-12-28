@@ -1,4 +1,4 @@
-import SingleHero from "./SingleHero";
+import SingleHero, { SupportingStats } from "./SingleHero";
 import { outcomeRange } from "../../lib/studyDisplay";
 import { featured, planBoard } from "./presentation";
 import { efficiency, shootingInputs, shootingRank } from "../../lib/shooting";
@@ -496,13 +496,7 @@ export function BoardHeadline({
               ))}
             </p>
           )}
-          {remaining && (
-            <p className="note supportingStats">
-              {remaining.map((part, i) => (
-                <span key={i}>{cardText(part)}</span>
-              ))}
-            </p>
-          )}
+          <SupportingStats items={remaining} />
           {observed && (
             <p className="note">
               {cardText(

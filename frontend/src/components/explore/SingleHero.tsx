@@ -12,6 +12,17 @@ type Reading = {
   makes?: string;
 };
 
+export function SupportingStats({ items }: { items?: string[] }) {
+  if (!items?.length) return null;
+  return (
+    <p className="note supportingStats">
+      {items.map((part, i) => (
+        <span key={i}>{cardText(part)}</span>
+      ))}
+    </p>
+  );
+}
+
 // Identity and spacing survive a change of evidence provider. The caller
 // selects and formats the readings and supplies only verified club context.
 export default function SingleHero({

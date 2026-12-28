@@ -1496,6 +1496,7 @@ it("tells the core of a broad line in requested order without listing every fiel
     avg_stl: 2,
     fg_pct: 0.43,
   };
+  r.rows[0].rate_inputs = { fg_pct: [86, 200] };
   const { container } = headline(r);
   for (const el of [container, copyCard(container)]) {
     const sentence = el.querySelector(".matchSummary");
@@ -1505,9 +1506,13 @@ it("tells the core of a broad line in requested order without listing every fiel
     expect(sentence).not.toHaveTextContent(/steals|43.0%/);
     expect(el.querySelector(".singleStats")?.children).toHaveLength(3);
     expect(el.querySelector(".supportingStats")).toHaveTextContent(
-      /2.0 SPG.*43.0% from the field/,
+      /2.0 SPG.*43.0% from the field \(86\/200\)/,
     );
   }
+  r.rows[0].rate_inputs.fg_pct = [86, 201];
+  expect(
+    headline(r).container.querySelector(".supportingStats"),
+  ).not.toHaveTextContent("86/201");
   r.request.analysis.measures.push("avg_blk", "avg_tov", "ft_pct", "fg3_pct");
   Object.assign(r.rows[0].values!, {
     avg_blk: 2,

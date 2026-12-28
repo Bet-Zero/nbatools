@@ -1,5 +1,13 @@
 import { cardText } from "./cardText";
-import { linePhrase, shot, shotVolume } from "./linePhrase";
+import {
+  linePhrase,
+  shot,
+  shotPair,
+  shotVolume,
+  supportingStats,
+  verifiedShots,
+} from "./linePhrase";
+import { SupportingStats } from "./SingleHero";
 import { clubName, dateSpan } from "./gameScope";
 import { artSeason } from "../../lib/artwork";
 import type { Metric, ResultRow } from "../../api/search";
@@ -16,7 +24,15 @@ function condition(label: string, info: SplitPlan) {
     ? label.slice(0, -info.last.length) + info.name
     : label;
 }
-function Values({ row, columns }: { row: ResultRow; columns: Column[] }) {
+function Values({
+  row,
+  columns,
+  showInputs,
+}: {
+  row: ResultRow;
+  columns: Column[];
+  showInputs: boolean;
+}) {
   const [c] = columns;
   const value = c.show(row);
   const pair = columns.length === 2;
@@ -39,14 +55,23 @@ function Values({ row, columns }: { row: ResultRow; columns: Column[] }) {
           data-count={columns.length}
           data-compact={compact || undefined}
         >
-          {columns.map((col) => (
-            <span key={col.key} title={col.description}>
-              <strong data-wide={col.show(row).length > 6 || undefined}>
-                {col.show(row)}
-              </strong>{" "}
-              {col.title}
-            </span>
-          ))}
+          {columns.map((col) => {
+            const inputs = showInputs && shotPair(row, col);
+            return (
+              <span key={col.key} title={col.description}>
+                <strong data-wide={col.show(row).length > 6 || undefined}>
+                  {col.show(row)}
+                </strong>{" "}
+                {col.title}
+                {inputs && (
+                  <>
+                    {" "}
+                    <small title="Made / attempted">{inputs}</small>
+                  </>
+                )}
+              </span>
+            );
+          })}
         </div>
       )}
     </div>
@@ -370,6 +395,10 @@ export default function SplitHeadline({
   const minimal = card === "Minimal";
   const classic = card === "Classic";
   const columns = featured(plan.requested, !one, minimal);
+  const showLine = one && !observed && !minimal && !!q.analysis;
+  const remaining = showLine
+    ? supportingStats(primary[0].row, plan.requested.slice(columns.length))
+    : undefined;
   const team = sampleTeam(primary);
   const season = artSeason(q);
   const samples = primary.map((s) => {
@@ -388,7 +417,8 @@ export default function SplitHeadline({
       c.fraction &&
       shot[c.metric] &&
       attempts[0] != null &&
-      attempts[1] != null;
+      attempts[1] != null &&
+      (observed || c.get(row) == null || verifiedShots(attempts, c.get(row)));
     return (
       <div key={label} className={minimal ? "minimalSample" : "headlineSample"}>
         {one && classic ? (
@@ -404,7 +434,7 @@ export default function SplitHeadline({
             <span className="sampleSize">{count}</span>
           </div>
         )}
-        <Values row={row} columns={columns} />
+        <Values row={row} columns={columns} showInputs={showLine && !overall} />
         {overall && <span className="contextCount">{cardText(overall)}</span>}
         {shooting && !minimal && (
           <span className="contextCount">
@@ -471,6 +501,7 @@ export default function SplitHeadline({
         )
       )}
       {one && card === "Classic" && <Sentence plan={plan} />}
+      <SupportingStats items={remaining} />
       {!one &&
         (classic || (purpose === "compare" && !minimal && !!plan.gap)) && (
           <Explanation plan={plan} column={columns[0]} />

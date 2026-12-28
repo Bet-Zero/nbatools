@@ -395,6 +395,14 @@
   flex: 0 0 auto;
   max-width: 100%;
 }
+.splitCard .hero .measureList > span small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--text-secondary);
+}
 .splitCard:not(.Minimal)
   .hero[data-side="single"]
   .measureList[data-count="3"]

@@ -83,6 +83,41 @@ function show(card: string, r = fixture()) {
   return container.querySelector("article")!;
 }
 const cards = ["Classic", "Context", "Comparison", "Minimal"];
+it("keeps supporting shots with a short requested line without borrowing from the complementary sample", () => {
+  const r = fixture(
+    withMeasures(q, ["avg_pts", "avg_ast", "avg_reb", "fg_pct", "fg3_pct"]),
+  );
+  Object.assign(r.rows[0].values!, { fg_pct: 6 / 11, fg3_pct: 2 / 3 });
+  r.rows[0].rate_inputs = { fg_pct: [6, 11], fg3_pct: [2, 3] };
+  r.counterpart!.rows[0].rate_inputs = { fg_pct: [16, 26], fg3_pct: [4, 12] };
+  for (const style of cards) {
+    const view = show(style, r);
+    for (const card of [view, copyCard(view)]) {
+      expect(card).not.toHaveTextContent(/16\/26|4\/12/);
+      if (style !== "Minimal")
+        expect(card).toHaveTextContent(
+          /54.5% from the field \(6\/11\).*66.7% from three \(2\/3\)/,
+        );
+      else expect(card.querySelector(".supportingStats")).toBeNull();
+    }
+  }
+});
+it("shows verified denominators for featured shooting measures when the split has one requested side", () => {
+  const r = fixture(withMeasures(q, ["fg3_pct", "ft_pct"]));
+  r.rows[0].values = { fg3_pct: 1 / 4, ft_pct: 6 / 7 };
+  r.rows[0].rate_inputs = { fg3_pct: [1, 4], ft_pct: [6, 7] };
+  for (const style of ["Classic", "Context", "Comparison"]) {
+    const view = show(style, r);
+    for (const card of [view, copyCard(view)])
+      expect(card.querySelector(".heroValue")).toHaveTextContent(
+        /25.0% 3P% 1\/4.*85.7% FT% 6\/7/,
+      );
+  }
+  r.rows[0].rate_inputs.ft_pct = [3, 5];
+  const view = show("Classic", r);
+  expect(view).not.toHaveTextContent("3/5");
+  expect(view).toHaveTextContent("1/4");
+});
 it("uses the selected sample for shooting volume and the verified rate", () => {
   const r = fixture(withMeasures(q, ["avg_fgm", "avg_fga", "fg_pct"]));
   const row = r.rows[0];
