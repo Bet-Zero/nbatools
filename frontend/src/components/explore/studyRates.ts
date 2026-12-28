@@ -243,8 +243,11 @@ export function rankedRate(
     games < 5 && "Small sample",
   ].filter(Boolean);
   const { top, order } = s.rank;
-  const position =
-    top === 1
+  const position = partial
+    ? top === 1
+      ? ""
+      : (order === "asc" ? "Bottom " : "Top ") + top + " provisional"
+    : top === 1
       ? "First place including ties"
       : (order === "asc" ? "Lowest " : "Top ") + top + " including ties";
   const count = sampleCount(games, scope.noun);
@@ -272,11 +275,9 @@ export function rankedRate(
         ? "Some minutes are unverified. "
         : "Partial coverage. ") +
       (others
-        ? (range && range[1] - range[0] === others
-            ? (others > 1
-                ? "Up to " + plural(others, "other player")
-                : "One other player") + " could rank ahead."
-            : "The range allows for " + plural(others, "other player") + ".") +
+        ? "The conservative range allows for " +
+          plural(others, "other player") +
+          "." +
           (floor
             ? others === 1
               ? " That player may miss the minimum."

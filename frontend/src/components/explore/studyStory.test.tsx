@@ -101,7 +101,21 @@ it("groups every linked qualifier by its own count using stage references and th
   expect(container).toHaveTextContent(
     "Against each season’s top 7 defenses (including ties)",
   );
-  expect(container).toHaveTextContent("Minimum 11 games per season");
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      "Minimum 11 games per season against those teams",
+    );
+    expect(card).toHaveTextContent("fewest points allowed per 100 possessions");
+  }
+  const lower = structuredClone(r);
+  const opponents = lower.request.stages[0];
+  if (opponents.kind === "ratings") {
+    opponents.measures = ["off_rating"];
+    opponents.rank = { ...opponents.rank!, column: "off_rating", order: "asc" };
+  }
+  expect(planStudy(lower).standalone).toMatch(
+    /bottom 7 offenses.*fewest points scored per 100 possessions/,
+  );
   expect(container).toHaveTextContent("At least 2 seasons");
   expect(screen.queryByText("This is the question.")).toBeNull();
   expect(studyStory(example(seasons, [{ times: 4 }]))?.unit).toBe(

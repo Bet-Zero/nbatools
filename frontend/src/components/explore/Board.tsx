@@ -812,6 +812,14 @@ export default function Board({
             <section className="sampleNotes">
               <p>{describeScope(q, data.identities)}</p>
               {lookback && <p>{lookback}</p>}
+              {ranked &&
+              (q.calculation === "average" ||
+                q.analysis?.rank_by?.startsWith("avg_")) ? (
+                <p>
+                  Ranks and cutoffs use unrounded values. Two averages can look
+                  the same and still have different ranks.
+                </p>
+              ) : null}
               {single ? (
                 <p>
                   Each row opens the full box score. Sorting uses all qualifying

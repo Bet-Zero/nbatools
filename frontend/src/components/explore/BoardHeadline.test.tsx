@@ -676,6 +676,47 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
   },
 );
 
+it("distinguishes a qualification on averages from a minimum sample", () => {
+  const r: GameResult = {
+    ...data,
+    complete: true,
+    request: {
+      ...newRequest(),
+      rank: "desc",
+      metric: "reb",
+      group_by: "player",
+      calculation: "average",
+      minimum: 1,
+      analysis: {
+        ...data.request.analysis!,
+        measures: ["avg_reb", "avg_pts"],
+        rank_by: "avg_reb",
+        having: [
+          { column: "avg_pts", op: "ge", value: 15 },
+          { column: "avg_reb", op: "ge", value: 5 },
+        ],
+      },
+    },
+    rows: [
+      {
+        ...data.rows[0],
+        rank: 1,
+        tied: 1,
+        value: 8,
+        values: { avg_reb: 8, avg_pts: 20 },
+      },
+    ],
+  };
+  const { container } = headline(r);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /15\+ points per game.*5\+ rebounds per game.*No minimum games/i,
+    );
+  }
+  r.request.minimum = 20;
+  expect(headline(r).container).not.toHaveTextContent(/No minimum games/);
+});
+
 it("keeps the appearance count with a role leaderboard and makes small samples visible", () => {
   const ranked: GameResult = {
     ...data,

@@ -38,15 +38,18 @@ export function ratingOpponents(r: StudyResult, s: GameStage) {
     return;
   const defense = rank.column === "def_rating";
   const top = rank.order === (defense ? "asc" : "desc");
+  const basis =
+    (defense ? "points allowed" : "points scored") + " per 100 possessions";
   return {
     label:
       (top ? "top " : "bottom ") +
       rank.top +
       (defense ? " defenses" : " offenses"),
+    criterion: (rank.order === "asc" ? "fewest" : "most") + " " + basis,
     definition:
       "Final " +
-      (defense ? "points allowed" : "points scored") +
-      " per 100 possessions, " +
+      basis +
+      ", " +
       (rank.order === "asc" ? "lowest" : "highest") +
       " first. Cutoff ties included.",
   };

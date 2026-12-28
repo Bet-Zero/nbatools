@@ -329,7 +329,7 @@ export function rankedSample(result: GameResult) {
       q.minimum === 1 &&
       !q.min_attempts &&
       !line?.minimums.length &&
-      !tests.length,
+      tests.every((t) => t.column.startsWith("avg_")),
     role,
     rookie,
     noun:
