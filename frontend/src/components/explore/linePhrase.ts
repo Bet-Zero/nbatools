@@ -9,6 +9,26 @@ export const shot: Record<string, string> = {
   fg3_pct: "from three",
   ft_pct: "from the line",
 };
+// Only identify makes and attempts for a known literal shooting percentage
+// when its inputs agree at source precision.
+export function verifiedShots(
+  pair: (number | null | undefined)[] | undefined,
+  rate: number | null | undefined,
+): pair is [number, number] {
+  if (!pair) return false;
+  const [made, attempts] = pair;
+  return (
+    made != null &&
+    attempts != null &&
+    Number.isSafeInteger(made) &&
+    Number.isSafeInteger(attempts) &&
+    attempts > 0 &&
+    made >= 0 &&
+    made <= attempts &&
+    made / attempts === rate
+  );
+}
+
 // Preserve each shot's own denominator. Partial or mixed bases use the
 // ordinary labeled detail instead of borrowing from the leading measure.
 export function shootingLine(row: ResultRow, readings: Column[]) {
@@ -21,19 +41,9 @@ export function shootingLine(row: ResultRow, readings: Column[]) {
       continue;
     }
     const pair = row.rate_inputs?.[c.key as keyof typeof row.rate_inputs];
-    if (!c.fraction || !shot[c.metric] || !pair) return;
-    const [made, attempts] = pair;
-    if (
-      made == null ||
-      attempts == null ||
-      !Number.isFinite(c.get(row)) ||
-      !Number.isSafeInteger(made) ||
-      !Number.isSafeInteger(attempts) ||
-      attempts <= 0 ||
-      made < 0 ||
-      made > attempts
-    )
+    if (!c.fraction || !shot[c.metric] || !verifiedShots(pair, c.get(row)))
       return;
+    const [made, attempts] = pair;
     pairs.push(amount(made) + "/" + amount(attempts));
   }
   return pairs.some(Boolean) ? pairs : undefined;
@@ -118,22 +128,11 @@ export function shotVolume(row: ResultRow, columns: Column[]) {
     return null;
   let overall;
   if (rate) {
-    const [hits, shots] =
-      row.rate_inputs?.[rate.key as keyof typeof row.rate_inputs] ?? [];
+    const pair = row.rate_inputs?.[rate.key as keyof typeof row.rate_inputs];
+    if (!verifiedShots(pair, rate.get(row))) return null;
+    const [hits, shots] = pair;
     const divisor = average ? n : 1;
-    if (
-      hits == null ||
-      shots == null ||
-      !Number.isSafeInteger(hits) ||
-      !Number.isSafeInteger(shots) ||
-      shots <= 0 ||
-      hits < 0 ||
-      hits > shots ||
-      hits / divisor !== made ||
-      shots / divisor !== taken ||
-      rate.get(row) !== hits / shots
-    )
-      return null;
+    if (hits / divisor !== made || shots / divisor !== taken) return null;
     if (!single)
       overall = "Total made · " + amount(hits) + " of " + amount(shots);
   }

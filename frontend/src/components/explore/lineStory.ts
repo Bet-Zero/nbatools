@@ -12,7 +12,7 @@ import {
   shootingPhrase,
   thresholdAction,
 } from "./gameScope";
-import { boxCount, linePhrase, shot } from "./linePhrase";
+import { boxCount, linePhrase, shot, verifiedShots } from "./linePhrase";
 import { competition, sampleCount, sampleUnit } from "./split";
 
 import { observedSample, singleSample } from "./singleSample";
@@ -107,7 +107,10 @@ export function lineStory(result: GameResult, columns: Column[]) {
     s.denominator,
   ];
   const shots =
-    made && basis[0] != null && basis[1] != null
+    made &&
+    basis[0] != null &&
+    basis[1] != null &&
+    (observed || c.get(row) == null || verifiedShots(basis, c.get(row)))
       ? amount(basis[0]) + " of " + amount(basis[1])
       : "";
   const record =

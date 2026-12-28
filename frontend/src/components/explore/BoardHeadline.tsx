@@ -24,7 +24,12 @@ import {
   routineNote,
   turnoverDefinition,
 } from "./lineStory";
-import { shootingLine, supportingStats } from "./linePhrase";
+import {
+  shootingLine,
+  shot,
+  supportingStats,
+  verifiedShots,
+} from "./linePhrase";
 import { sampleCount } from "./split";
 import { boardLeader, rankAnswer, rankedSample } from "./rankAnswer";
 import Art, { HeroArt } from "./Art";
@@ -190,6 +195,14 @@ export function BoardHeadline({
           )
             return [];
           const parts = r.rate_inputs?.[c.key as keyof typeof r.rate_inputs];
+          if (
+            explained &&
+            c.fraction &&
+            shot[c.metric] &&
+            c.get(r) != null &&
+            !verifiedShots(parts, c.get(r))
+          )
+            return [];
           const label =
             c.metric === "fg3_pct"
               ? "3PM/3PA"

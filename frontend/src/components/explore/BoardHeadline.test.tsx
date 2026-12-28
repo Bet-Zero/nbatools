@@ -1509,6 +1509,23 @@ it("keeps made shots and attempts with the corresponding percentage in a shootin
   expect(partial.querySelector(".shotBasis")).toHaveTextContent(
     /FTM\/FTA 2\/8.*FGM\/FGA 39\/88/,
   );
+  // A pair must support this precise figure, even if the displayed
+  // percentage happens to round to the same digit.
+  for (const pair of [
+    [1, 2],
+    [31, 82],
+  ] as [number, number][]) {
+    r.rows[0].rate_inputs!.fg3_pct = pair;
+    const mixed = headline(r).container;
+    for (const el of [mixed, copyCard(mixed)]) {
+      expect(el).toHaveTextContent("37.8%");
+      expect(el.querySelector("[data-shots]")).toBeNull();
+      expect(el.querySelector(".shotBasis")).toHaveTextContent(
+        /FTM\/FTA 2\/8.*FGM\/FGA 39\/88/,
+      );
+      expect(el.querySelector(".shotBasis")).not.toHaveTextContent("3PM/3PA");
+    }
+  }
 });
 
 it("names efficiency measures without presenting weighted inputs as made shots", () => {
