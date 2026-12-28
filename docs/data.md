@@ -567,8 +567,7 @@ readings stop the job. These software thresholds cannot limit a provider
 bill. Recheck other projects and [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
 before changes. Use standard public Ubuntu runners and no persistent
 Actions artifacts. After the first independent updater migration, budget
-nine normal website
-requests per monitor (108 per day), plus publication boundary checks,
+nine normal website requests per monitor (108 per day), plus publication boundary checks,
 monthly checks and bounded retries. Also allow GitHub API reads for main,
 protection and both releases. Missing permissions or exhausted quotas
 stop qualification.
@@ -579,7 +578,8 @@ Read the [release gates and evidence policy](development.md#independent-releases
 Keep the website and its data pointer in place. Use the proposed updater's
 clean, full-history main checkout, with the installed predecessor registration.
 Check the current website against that exact successor before requesting
-the protected window.
+the protected window. Resolve the [daily role activation
+hold](development.md#independent-releases) before installing anything.
 
 ```sh
 git fetch origin main
@@ -590,14 +590,15 @@ Verify the current alias, generation, manifest, cutoff, known answers,
 capacity and rollback options independently. The eligibility command
 uses GitHub and public freshness only. It cannot approve a private checkpoint
 or install anything. The installation below repeats the check against the
-verified predecessor before staging private bytes and checks the same website
-and snapshot again before switching the head. No website release is needed
+verified predecessor before staging private bytes. It repeats qualification
+and checks the same website and snapshot again before switching the head. No website release is needed
 if compatible. For a website-only change leave this workflow untouched.
 
 **After activation.** The worker SHA continues to identify code, claims,
 checkpoint history and publication receipts. The website SHA is fixed for
 each operation. Before acquisition and at both pointer writes the updater
-checks that website against the expected generation and manifest. A failed
+checks that website against the expected generation and manifest. It
+rechecks the release evidence after staging, before any pointer change. A failed
 candidate probe or changed site while pending triggers conditional recovery.
 The journal resolves interrupted switches before new release approval,
 even during a website outage. A lost final acknowledgement can already

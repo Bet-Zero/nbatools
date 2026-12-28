@@ -71,6 +71,8 @@ def test_compatibility_is_directional():
         ),
         ("daily_update.py", b"previous_generation_id=parent.name", b"previous=parent.name"),
         ("daily_publication.py", b"pending_publication=", b"pending="),
+        ("validation_control.py", b'"datasets"', b'"tables"'),
+        ("validation_control.py", b'"key_columns"', b'"keys"'),
         ("validation_control.py", b'"home_team_id"', b'"host_team"'),
         ("schemas.py", b'"starter_position_raw"', b'"role"'),
         ("generation_manifest.py", b"REUSE_SCHEMA = 2", b"REUSE_SCHEMA = 3"),
@@ -174,6 +176,14 @@ def evidence(monkeypatch):
     )
 
     def api(path):
+        if path.startswith("commits/"):
+            return [
+                dict(
+                    merged_at="2026-12-28T00:00:00Z",
+                    merge_commit_sha=path.split("/")[1],
+                    base=dict(repo=repo, ref="main"),
+                )
+            ]
         if path == "rulesets/30681507":
             return rules
         if path == "git/ref/heads/main":
@@ -384,6 +394,8 @@ def test_only_exact_legacy_can_lack_contract(monkeypatch):
     )
     with pytest.raises(ValueError, match="legacy"):
         gate.qualify("a" * 40, None)
+    with pytest.raises(ValueError, match="legacy"):
+        gate.qualify("a" * 40, "b" * 40, migration=True)
 
 
 @pytest.mark.parametrize("count", [0, 2])
@@ -487,3 +499,82 @@ def test_compatible_reader_can_be_requalified_independently(history, evidence):
         model.CONTRACT, RAW.replace(pin, digest.encode()).replace(b"[1]", b"[1, 2]")
     )
     assert gate.qualify(evidence.main, None) == history.worker
+
+
+@pytest.mark.parametrize("change", ["unmerged", "different sha", "foreign", "side branch", "none"])
+def test_direct_push_or_unrelated_pr_cannot_authorize_website(history, monkeypatch, change):
+    api = gate.api
+
+    def altered(path):
+        evidence = api(path)
+        if path.startswith(f"commits/{history.site}/pulls"):
+            if change == "none":
+                return []
+            pull = evidence[0]
+            if change == "unmerged":
+                pull["merged_at"] = None
+            if change == "different sha":
+                pull["merge_commit_sha"] = history.worker
+            if change == "foreign":
+                pull["base"]["repo"] = dict(id=111, full_name="other/nbatools")
+            if change == "side branch":
+                pull["base"]["ref"] = "dev"
+        return evidence
+
+    monkeypatch.setattr(gate, "api", altered)
+    with pytest.raises(gate.EvidenceError, match="merged main"):
+        gate.qualify(history.site, None)
+
+
+def test_reenable_on_main_blocks_even_old_website_and_updater(history, evidence):
+    evidence.main = history.commit("vercel.json", b'{"git":{"deploymentEnabled":true}}')
+    with pytest.raises(ValueError, match="Automatic deployments"):
+        gate.qualify(history.old, None)
+
+
+def test_first_transition_then_website_only_and_rollback(history, evidence, monkeypatch):
+    """Use a synthetic exact legacy object and a new, separately registered updater."""
+    assert gate.LEGACY == model.LEGACY == "e1aee1a1f03a52a462ee367bae4a2e8894854862"
+    legacy = history.commit(model.CONTRACT, None)
+    monkeypatch.setattr(model, "LEGACY", legacy)
+    monkeypatch.setattr(gate, "LEGACY", legacy)
+    binding = replace(gate.registered(history.site), revision=legacy)
+    history.commit(schedule.WORKFLOW_PATH, binding.render().encode())
+    successor = history.commit(model.CONTRACT, RAW)
+    evidence.main = successor
+    assert gate.qualify(legacy, None) == legacy
+    assert gate.qualify(legacy, successor, migration=True, expected=binding) == successor
+    with pytest.raises(ValueError, match="legacy"):
+        gate.qualify(successor, None)
+    migrated = replace(binding, revision=successor, lineage_sha256="9" * 64)
+    history.commit(schedule.WORKFLOW_PATH, migrated.render().encode())
+    evidence.main = history.commit("app", b"web only")
+    assert gate.qualify(evidence.main, None) == successor
+    assert gate.qualify(legacy, None) == successor
+
+
+def test_deployment_command_uses_registered_verifier(history, monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["release_eligibility", "--website", history.site])
+    monkeypatch.setattr(gate.daily_store, "code_revision", lambda: history.site)
+    with pytest.raises(SystemExit, match="registered"):
+        gate.main()
+    monkeypatch.setattr(gate.daily_store, "code_revision", lambda: history.worker)
+    gate.main()
+    output = capsys.readouterr().out
+    assert history.site in output and history.worker in output and "approval required" in output
+
+
+@pytest.mark.parametrize("status", [301, 403, 404, 429, 503])
+def test_github_errors_and_redirects_never_supply_evidence(monkeypatch, status):
+    from contextlib import nullcontext
+
+    def denied(url, **kwargs):
+        assert kwargs["allow_redirects"] is False
+        assert kwargs["headers"]["Cache-Control"] == "no-cache"
+        return nullcontext(SimpleNamespace(status_code=status))
+
+    monkeypatch.setattr(gate.requests, "get", denied)
+    with pytest.raises(ValueError, match="unavailable"):
+        gate.main_tip()

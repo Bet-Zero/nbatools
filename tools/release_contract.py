@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY = "e1aee1a1f03a52a462ee367bae4a2e8894854862"
-LEGACY_STORAGE_SHA256 = "0aac48ccc13d0fd9f24254019f71e63d7e67aab3a0884028ca6309ecc2d76665"
+LEGACY_STORAGE_SHA256 = "d989ee5b40858e800fbe083c1ac4d5eeceb3cddcb154d2f7f5730a94ccf61d24"
 CONTRACT = "contracts/release.json"
 # Review format changes against existing generations and both directions of rollout.
 # Deliberately exclude presentation, search, data caching and transport internals.
@@ -54,6 +54,8 @@ SURFACE = {
         "safe_season_type",
         "dataset_path",
         "manifest_path",
+        "_record",
+        "build_slice_manifest",
         "validate_manifest_document",
     ),
     "src/nbatools/data/qualified_slices.py": (
@@ -92,7 +94,7 @@ SURFACE = {
         "_parse_pointer",
     ),
     "tools/daily_update.py": ("_advance.pointer",),
-    "tools/daily_store.py": ("TREES", "publication_pointer"),
+    "tools/daily_store.py": ("TREES", "encode", "publication_pointer"),
     "tools/daily_publication.py": ("_pending",),
 }
 

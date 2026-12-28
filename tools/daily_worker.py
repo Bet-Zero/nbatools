@@ -55,6 +55,7 @@ class Scheduled:
         event = self.event
         if (
             not publication.admits(self.client, self.bucket)
+            or (self.binding is not None and self.binding.revision != code)
             or event.get("repository") != REPOSITORY
             or event.get("workflow_ref") != f"{REPOSITORY}/{WORKFLOW_PATH}@refs/heads/main"
             or event.get("event_name") != "schedule"

@@ -76,6 +76,19 @@ def protection():
         raise ValueError("Main protection missing, changed or not fully visible")
 
 
+def merged(sha):
+    pulls = api(f"commits/{revision(sha)}/pulls?per_page=20")
+    if not any(
+        pull["merged_at"]
+        and pull["merge_commit_sha"] == sha
+        and pull["base"]["ref"] == "main"
+        and pull["base"]["repo"]["id"] == REPO_ID
+        and pull["base"]["repo"]["full_name"] == REPOSITORY
+        for pull in pulls
+    ):
+        raise EvidenceError("Expected the exact revision of a merged main pull request")
+
+
 def foundation(sha):
     """Only an actual main push of these bytes and a successful Actions job qualify."""
     if hashlib.sha256(blob(sha, CI)).hexdigest() != CI_DIGEST:
@@ -165,7 +178,7 @@ def qualify(website, updater, *, migration=False, expected=None):
     revision(updater)
     if not migration and installed != updater:
         raise ValueError("The updater registration changed")
-    if updater == LEGACY and website != LEGACY:
+    if LEGACY in (installed, updater) and website != LEGACY:
         raise ValueError("Migrate the legacy updater before replacing the website")
     if migration and (updater == installed or registered(updater) != registration):
         raise ValueError("Expected a successor carrying the installed registration")
@@ -174,16 +187,24 @@ def qualify(website, updater, *, migration=False, expected=None):
         raise ValueError("Release outside main history")
     if migration and history.index(updater) >= history.index(installed):
         raise ValueError("Migration requires a newer updater")
-    for sha in dict.fromkeys((website, updater)):
+    for sha in dict.fromkeys((tip, website, updater)):
         if document(blob(sha, "vercel.json"))["git"]["deploymentEnabled"] is not False:
             raise ValueError("Automatic deployments must remain disabled")
+    for sha in dict.fromkeys((website, updater)):
+        try:
+            merged(sha)
+        except Exception:
+            raise EvidenceError("Missing or inaccessible merged main pull request") from None
         try:
             foundation(sha)
         except Exception:
             raise EvidenceError(
                 "Exact Foundation run or job missing, inaccessible or unsuccessful"
             ) from None
-    compatible(contract(website), contract(updater))
+    web = contract(website)
+    compatible(web, contract(updater))
+    if migration:
+        compatible(web, contract(installed))
     if main_tip() != tip:
         raise ValueError("Main changed during release verification")
     return updater
@@ -192,6 +213,7 @@ def qualify(website, updater, *, migration=False, expected=None):
 @dataclass(frozen=True)
 class Website:
     revision: str
+    binding: object | None = None
 
     @classmethod
     def observe(cls):
@@ -205,8 +227,14 @@ class Website:
     @classmethod
     def approved(cls, binding):
         site, _, _ = cls.observe()
-        qualify(site.revision, binding.revision, expected=binding)
+        site = cls(site.revision, binding)
+        site.reconfirm()
         return site
+
+    def reconfirm(self):
+        if self.binding is None:
+            raise EvidenceError("Missing approved scheduler registration")
+        qualify(self.revision, self.binding.revision, expected=self.binding)
 
     def check(self, generation, manifest):
         live_service.identity(live_service.status(), self.revision, generation, manifest)

@@ -208,7 +208,8 @@ def apply(private, work, binding, account, approval, *, action="check"):
             if _head(private) != observed or store.code_revision() != plan["current"]:
                 raise Refused("Checkpoint or checkout changed before installation")
             if not reverting:
-                site.check(head["generation_id"], head["manifest_sha256"])
+                if migration_site(plan["current"], binding=binding, head=head) != site:
+                    raise Refused("Website changed during staging")
             private._write(recovery.HEAD, store.encode(dict(index=target)), IfMatch=observed[1])
         # Also covers a lost write response. Reassemble from storage, never the local copy.
         if _head(private)[0] != target:

@@ -246,11 +246,12 @@ git fetch origin main
 
 Stop if either fails. The gate reads the live main ref twice and uses its
 registration even for older rollback targets. Fetch again if main advanced.
-It checks first-parent membership, the sealed schedule, protected main,
-disabled Git deployment and exact Foundation evidence for both commits.
-GitHub reads use the public API or an existing read-only `GH_TOKEN`.
-An eligible pair still needs independent review, capacity checks and
-explicit approval. Choose a quiet window and verify there are no queued or
+It checks first-parent membership, the exact merged main PR for each
+release, the sealed schedule, protected main, disabled Git deployment
+on main and both releases, and exact Foundation evidence. Use an existing
+authorized GitHub connection for the read-only API requests. An eligible
+pair still needs independent review, capacity checks and explicit approval.
+Choose a quiet window and verify there are no queued or
 active publication, recovery or monitoring jobs. Never deliberately overlap
 an alias switch with a data operation. The providers cannot switch atomically.
 If a safe window is unavailable obtain separate authorization to pause and
@@ -293,8 +294,20 @@ separately authorized coordinated transition.
 **Evidence unavailable.** Ruleset 30681507 must be active on main with no
 exclusions or bypass actors, PRs with zero additional approvals, strict
 `checks` from GitHub Actions app 15368, and deletion and force pushes blocked.
-An omitted bypass list is unknown. Verify visibility under the actual
-daily token before activation. Do not broaden permissions to make a check pass.
+An omitted bypass list is unknown. GitHub [restricts visibility of bypass
+actors](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset)
+to callers with ruleset write access. The current daily token grants only
+Actions and contents read access. An operator's successful check cannot
+prove the daily role will pass.
+
+**Activation hold.** Before migrating, separately qualify the exact daily
+role with read-only requests for the ruleset, main ref, merged PRs and
+Foundation runs and jobs. Require an explicit empty bypass list and
+`current_user_can_bypass` of `never`. If evidence is hidden or denied,
+keep the existing updater installed. Obtain separate review of a way to
+prove the policy before proceeding. Do not grant administration access
+to the updater or substitute an operator token.
+
 The verifier requires the exact reviewed Foundation workflow and successful
 main push run and job with all required steps. Workflow changes need prior
 verifier review. A green PR, branch badge, cached log or different SHA

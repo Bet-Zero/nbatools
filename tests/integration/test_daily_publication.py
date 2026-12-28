@@ -563,7 +563,18 @@ def test_publication_checks_same_website_at_each_pointer_boundary(
     client, args, when = protected_transaction
     original = client.objects[POINTER]
     authority = args["authority"]
-    site = Website("8" * 40)
+    from types import SimpleNamespace
+
+    from tools import release_eligibility as gate
+
+    site = Website("8" * 40, SimpleNamespace(revision=authority.code_sha))
+
+    def qualify(website, updater, *, expected):
+        assert (
+            website == site.revision and updater == authority.code_sha and expected == site.binding
+        )
+
+    monkeypatch.setattr(gate, "qualify", qualify)
     assert authority.code_sha != site.revision
     checks = []
 
@@ -691,3 +702,27 @@ def test_monitor_after_migration_binds_old_receipt_new_worker_and_rollback_site(
         pytest.raises(ValueError, match="publication code"),
     ):
         watch.monitor(reader, tmp_path / "wrong", binding)
+
+
+def test_lost_eligibility_during_staging_prevents_pointer_writes(
+    protected_transaction, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from tools import release_eligibility as gate
+
+    client, args, _ = protected_transaction
+    before = client.objects[POINTER]
+    site = gate.Website("9" * 40, SimpleNamespace(revision=args["authority"].code_sha))
+
+    def revoked(website, updater, *, expected):
+        assert website == site.revision and expected == site.binding
+        assert CHANGED in client.objects
+        raise gate.EvidenceError("protection changed")
+
+    monkeypatch.setattr(gate, "qualify", revoked)
+    with pytest.raises(gate.EvidenceError, match="protection changed"):
+        release.publish(client, "dummy", site=site, **args)
+    assert client.objects[POINTER] == before
+    assert POINTER not in client.put_order
+    assert not (args["journal"] / "intent.json").exists()

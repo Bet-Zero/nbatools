@@ -312,6 +312,8 @@ def publish(
             pointer["published_at"] = datetime.now(UTC).isoformat()
             verify_daily_receipt(dict(receipt, verified_pointer=pointer), authority, rehearsal=True)
         puts = _stage(client, bucket, stage, receipt, authority)
+        if site is not None:
+            site.reconfirm()
         if _expect(client, bucket, raw) != prior["ETag"]:
             raise GenerationConflictError("Predecessor changed during staging")
         if not isolated:

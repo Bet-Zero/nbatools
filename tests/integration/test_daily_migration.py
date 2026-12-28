@@ -404,15 +404,10 @@ ACCOUNT = "1" * 32
 
 @pytest.fixture
 def reviewed(vault, tmp_path, monkeypatch):
-    from types import SimpleNamespace
-
     def eligible(updater, *, binding, head):
         assert updater == store.code_revision() and binding.revision == head["code_sha"]
 
-        def check(generation, manifest):
-            assert (generation, manifest) == (head["generation_id"], head["manifest_sha256"])
-
-        return SimpleNamespace(check=check)
+        return "pinned website"
 
     monkeypatch.setattr(install, "migration_site", eligible)
     storage = PrivateStorage()
@@ -672,25 +667,22 @@ def test_install_registration_requires_exact_committed_scheduler(monkeypatch, li
         install._registration()
 
 
-@pytest.mark.parametrize("stage", ["preflight", "staged"])
+@pytest.mark.parametrize("stage", ["preflight", "staged", "replacement"])
 def test_failed_release_gate_cannot_install_even_with_private_approval(
     reviewed, monkeypatch, stage
 ):
-    from types import SimpleNamespace
-
     private = reviewed[0]
     before = install._head(private)
-
-    def refuse(*args, **kwargs):
-        raise ValueError("unapproved website")
+    attempts = []
 
     def eligibility(*args, **kwargs):
-        if stage == "preflight":
-            refuse()
-        return SimpleNamespace(check=refuse)
+        attempts.append(1)
+        if stage == "preflight" or (stage == "staged" and len(attempts) > 1):
+            raise ValueError("unapproved website")
+        return len(attempts)
 
     monkeypatch.setattr(install, "migration_site", eligibility)
-    with pytest.raises(ValueError, match="unapproved website"):
+    with pytest.raises(ValueError, match="unapproved website|Website changed"):
         install.apply(*reviewed, action="install")
     assert install._head(private) == before
     assert recovery.HEAD not in private.client.writes
