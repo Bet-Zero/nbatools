@@ -37,6 +37,12 @@ return from a box score to the same row with keyboard focus. Splits keep
 both logs one tap away. Rankings, comparisons, periods and linked studies
 retain their own evidence. Explain gaps. Never summarize from a visible page.
 
+Change the requested stat on a game log and a quarter log. The named stat
+should lead both. For a breakdown by game, check the dates, opponent when
+available and original game ID after sorting, opening a row and exporting.
+Keep period credits distinct from final scores and zero makes distinct
+from zero attempts.
+
 Use one decimal for ordinary averages and shooting percentages across the
 card, table, charts and sharing. Keep counts whole, preserve small nonzero
 differences and special units, and use source precision for calculations,
