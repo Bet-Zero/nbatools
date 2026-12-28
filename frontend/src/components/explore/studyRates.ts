@@ -324,11 +324,14 @@ export function rankedRate(
           .join(" · ")
       : undefined;
   const others = r.additional_possible_groups;
+  const clocks = r.notes.some((n) =>
+    n.endsWith("Unverified rounded zeros cannot supply playing time."),
+  );
   const coverage = partial
     ? "Partial coverage. " +
       (others
         ? (rates
-            ? "The rank ranges account for "
+            ? "Conservative rank ranges allow for "
             : "The conservative range allows for ") +
           plural(others, "other player") +
           "." +
@@ -338,7 +341,11 @@ export function rankedRate(
               : " Some may miss the minimum."
             : "")
         : "The field could change.") +
-      (rates ? " The list and ties can change." : "")
+      (clocks
+        ? " Unverified minutes can change the order and ties."
+        : rates
+          ? " The list and ties can change."
+          : "")
     : undefined;
   return {
     identity: row,

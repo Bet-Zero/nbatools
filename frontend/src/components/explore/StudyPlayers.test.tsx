@@ -330,6 +330,7 @@ it("distinguishes a verified rate from the uncertain position of that player at 
     );
     expect(el).toHaveTextContent(/5 other players.*may miss the minimum/i);
     expect(el).toHaveTextContent(/conservative range/i);
+    expect(el).toHaveTextContent("Unverified minutes");
     expect(el).toHaveTextContent("Top 2 provisional");
     expect(el).not.toHaveTextContent(/could rank ahead|Top 2 including ties/);
     expect(el).toHaveTextContent(/75 steals.*1,200 minutes.*46 games/);
@@ -397,6 +398,7 @@ it.each(["Classic", "Context", "Minimal", "Comparison"])(
   (style) => {
     const r = provisionalRates();
     r.rows.reverse();
+    r.notes.push("Unverified rounded zeros cannot supply playing time.");
     const { container } = render(
       <StudyHeadline result={r} style={style} wording="private" />,
     );
@@ -413,16 +415,18 @@ it.each(["Classic", "Context", "Minimal", "Comparison"])(
         /Minimum 20 games/,
       );
       expect(card).toHaveTextContent(
-        /rank ranges account for 8 other players.*list and ties can change/i,
+        /conservative rank ranges.*8 other players.*unverified minutes.*ties/i,
       );
       expect(card).not.toHaveTextContent(/#1|could rank ahead|private/i);
       expect(card.querySelector(".hero img")).toBeNull();
     }
     expect(r.rows[0].labels.player).toBe("Bo Hill");
     expect(planStudy(r).standalone).toMatch(
-      /Provisional top 2.*AST\/min.*Minimum 20 games.*No confirmed leader.*Partial coverage.*8 other players/i,
+      /Provisional top 2.*AST\/min.*Minimum 20 games.*No confirmed leader.*Partial coverage.*8 other players.*Unverified minutes/i,
     );
     const source = evidence(r, undefined, planStudy(r));
+    r.notes = [];
+    expect(planStudy(r).standalone).not.toContain("Unverified minutes");
     expect(source).toMatchObject({
       captionNotes: [
         "Partial coverage",
