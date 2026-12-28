@@ -270,16 +270,16 @@ export function missedLeaderScope(result: GameResult) {
       ? games.games
       : undefined;
   return {
-    condition: club.abbr && club.abbr + " without " + missed,
+    condition: club.abbr && club.abbr + " games missed by " + missed,
     period: seasonSpan(q) + " " + q.season_type.toLowerCase(),
     claim:
       " led " +
       clubName(club.name) +
       " in " +
       measure +
-      " when " +
+      " across the games " +
       missed +
-      " didn’t play.",
+      " missed.",
     teamGames,
   };
 }

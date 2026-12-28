@@ -444,14 +444,14 @@ export function lineStory(result: GameResult, columns: Column[]) {
     !q.analysis &&
     scope &&
     !scope.limit &&
-    !scope.matchup &&
+    (!scope.matchup || (scope.opponent && !q.team_ids?.length)) &&
     c.get(row) === n &&
     !q.period &&
     !event &&
     !simple?.details.length &&
     q.steps.every((step) => "stat" in step || "wl" in step || "venue" in step);
-  // An opponent takes over the tag. Put the outcome in the count's unit
-  // and voice any thresholds separately, without repeating the count.
+  // An opponent takes over the tag. Venue alone fits beside it. With
+  // thresholds or an outcome the unit carries the full game description.
   const against = countShown && scope.opponent && scope.before;
   const context = [
     frequency != null
@@ -479,7 +479,10 @@ export function lineStory(result: GameResult, columns: Column[]) {
     value,
     end,
     condition: facet,
-    countUnit: against && outcome ? sampleUnit(n, against.noun) : undefined,
+    countUnit:
+      against && (outcome || against.stats.length)
+        ? sampleUnit(n, against.noun)
+        : undefined,
     focus: scope?.career || event ? undefined : scope?.focus,
     coverage: (exactDates: boolean, classic: boolean) =>
       range || scope?.career

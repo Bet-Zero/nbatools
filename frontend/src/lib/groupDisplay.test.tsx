@@ -513,7 +513,7 @@ it("distinguishes a player's verified appearances from team games and leaves unp
       /Possible range\n565/,
     );
     expect(card).toHaveTextContent(
-      /First place confirmed.*IND without Bo Hill.*565–757 PTS.*Possible range.*565 confirmed in 3 appearances.*led the Indiana Pacers.*Partial coverage/,
+      /First place confirmed.*IND games missed by Bo Hill.*565–757 PTS.*Possible range.*565 confirmed in 3 appearances.*led the Indiana Pacers.*Partial coverage/,
     );
     expect(card).not.toHaveTextContent("3 team games");
   }
@@ -786,13 +786,15 @@ it("separates a confirmed conditional leader from an uncertain total in prose an
     rerender(<GameHeadline result={r} style={style} />);
     for (const card of [container, copyCard(container)]) {
       expect(card).toHaveTextContent(
-        /DEN without Special Guest.*565–757.*regular season/,
+        /DEN games missed by Special Guest.*565–757.*regular season/,
       );
       if (style === "Classic")
         expect(card).toHaveTextContent(
-          /Sample leader led the Denver Nuggets in total points when Special Guest didn’t play/,
+          /Sample leader led the Denver Nuggets in total points across the games Special Guest missed/,
         );
-      expect(card).not.toHaveTextContent(/scored 565|Highest first/);
+      expect(card).not.toHaveTextContent(
+        /scored 565|Highest first|without Special Guest/,
+      );
     }
   }
   const average = {

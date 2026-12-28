@@ -754,7 +754,7 @@ it("distinguishes player appearances from the games a teammate missed on a club 
   const check = headline(r);
   for (const card of [check.container, copyCard(check.container)]) {
     expect(card).toHaveTextContent(
-      /14 AST.*2 of 3 team games.*Near led the East Comets in total assists when Pat Moon didn’t play.*2025–26 regular season/,
+      /14 AST.*2 of 3 team games.*Near led the East Comets in total assists across the games Pat Moon missed.*2025–26 regular season/,
     );
     expect(card).not.toHaveTextContent(/qualifying players|Team games missed/);
   }
@@ -778,7 +778,7 @@ it("distinguishes player appearances from the games a teammate missed on a club 
   r.request.steps.push({ wl: "W" });
   const card = headline(r).container;
   expect(card).toHaveTextContent(/Team games missed by Pat Moon.*Wins/i);
-  expect(card).not.toHaveTextContent("when Pat Moon didn’t play");
+  expect(card).not.toHaveTextContent("across the games Pat Moon missed");
 });
 it("keeps the appearance count with a role leaderboard and makes small samples visible", () => {
   const ranked: GameResult = {
@@ -1453,6 +1453,18 @@ it.each(["Classic", "Comparison", "Context", "Minimal"])(
           "6 games",
         );
     }
+    r.request.steps.unshift({ venue: "away" });
+    rerender(view());
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(/Red Suns/i);
+      expect(card).toHaveTextContent(/at least 105 points/i);
+      expect(card).toHaveTextContent("6 road games");
+    }
+    r.request.steps.pop();
+    rerender(view());
+    expect(container).toHaveTextContent(/road/i);
+    if (style !== "Classic")
+      expect(container.textContent?.match(/road/gi)).toHaveLength(1);
   },
 );
 
