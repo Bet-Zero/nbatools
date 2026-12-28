@@ -413,7 +413,10 @@ export function gameScope(r: GameResult) {
         leadIn = tag + ", ";
         games = contextGames;
       }
-      focus = after.tag;
+      focus =
+        window === 0 && !origin && !after.suffix && after.tag
+          ? "Recent games · " + after.tag
+          : after.tag;
     } else {
       const from = [
         full

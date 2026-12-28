@@ -420,6 +420,12 @@
   align-items: baseline;
   margin-top: 8px;
 }
+.answerCard .supportingStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-variant-numeric: tabular-nums;
+}
 .answerCard .singleHero:not(.stacked, .paired) .singleStats b span {
   font-size: clamp(1.2rem, 8.55cqi, 1.85rem);
   letter-spacing: -0.065em;
@@ -628,6 +634,43 @@
 }
 .boardHero:is(.paired, .stacked) .matchArt > .teamWatermark {
   opacity: 0.1;
+}
+/* Keep each shooting split with its attempts, even when a third stacked
+   percentage or a season's worth of attempts won't fit across the card. */
+.answerCard .singleHero .singleStats[data-shots] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.3rem;
+  max-width: 12rem;
+}
+.answerCard .singleHero:not(.paired, .stacked) .singleStats[data-shots] b {
+  display: flex;
+  align-items: baseline;
+  flex-flow: row wrap;
+  gap: 0 0.45rem;
+  font-variant-numeric: tabular-nums;
+}
+.answerCard .singleHero:not(.paired, .stacked) .singleStats[data-shots] b span {
+  font-size: clamp(1.2rem, 7cqi, 1.7rem);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.answerCard .singleHero .singleStats[data-shots] b small {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin: 2px 0 0 auto;
+  letter-spacing: -0.02em;
+}
+@container (min-width: 16.01rem) {
+  .answerCard .singleHero:has(> .portrait) .singleStats[data-shots] {
+    max-width: min(11rem, calc(100% - 0.65rem));
+  }
+}
+@container (max-width: 14rem) {
+  .answerCard .singleHero .singleStats[data-shots] b small {
+    margin-left: 0;
+  }
 }
 .boardHero.stacked .cardSubject:has(.singleStats) {
   grid-template-columns: auto minmax(0, 1fr);

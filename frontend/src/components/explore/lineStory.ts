@@ -45,6 +45,41 @@ export const shot: Record<string, string> = {
   fg3_pct: "from three",
   ft_pct: "from the line",
 };
+// Preserve each shot's own denominator. Partial or mixed bases use the
+// ordinary labeled detail instead of borrowing from the leading measure.
+export function shootingLine(row: ResultRow, readings: Column[]) {
+  if (readings.length < 2) return;
+  const pairs: string[] = [];
+  for (const c of readings) {
+    const pair = row.rate_inputs?.[c.key as keyof typeof row.rate_inputs];
+    if (!c.fraction || !shot[c.metric] || !pair) return;
+    const [made, attempts] = pair;
+    if (
+      made == null ||
+      attempts == null ||
+      !Number.isFinite(c.get(row)) ||
+      !Number.isSafeInteger(made) ||
+      !Number.isSafeInteger(attempts) ||
+      attempts <= 0 ||
+      made < 0 ||
+      made > attempts
+    )
+      return;
+    pairs.push(amount(made) + "/" + amount(attempts));
+  }
+  return pairs;
+}
+
+// A short remainder fits on one secondary line. Leave longer sets in
+// the full stat line rather than creating a second headline.
+export function supportingStats(row: ResultRow, remaining: Column[]) {
+  if (!remaining.length || remaining.length > 2) return;
+  return remaining.map((c) => {
+    if (!Number.isFinite(c.get(row))) return c.title + " unavailable";
+    const label = (c.fraction && shot[c.metric]) || c.title;
+    return cardValue(row, c) + " " + label;
+  });
+}
 const list = new Intl.ListFormat("en");
 const start = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const boxAverages = new Set([
@@ -363,11 +398,19 @@ export function lineStory(result: GameResult, columns: Column[]) {
     end = within;
   } else if (counting) {
     const stats = q.steps.filter((step) => "stat" in step);
+    // When the window comes first, leadIn already describes its full
+    // scope. Only voice filters that apply to the selected games.
+    const withinWindow =
+      !!scope?.leadIn &&
+      !scope.matchup &&
+      !q.period &&
+      q.steps.length === stats.length + 1 &&
+      "last" in q.steps[0];
     if (
       simple &&
       stats.length &&
       !simple.details.length &&
-      !scope.limit &&
+      (!scope.limit || withinWindow) &&
       stats.every((t) => !t.owner || t.owner === "subject")
     ) {
       lead = subject + " " + list.format(stats.map(thresholdAction)) + " in ";

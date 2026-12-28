@@ -307,6 +307,7 @@ function Difference({ plan, classic }: { plan: SplitPlan; classic: boolean }) {
         {(gap?.rate || !gap || !gap.delta) && (
           <span className="diffMeasure">{c.title} difference</span>
         )}
+        {plan.outcome !== "games" && <span>{plan.outcome} · </span>}{" "}
         <span>
           {first === "with" ? "With" : "Without"} {classic ? plan.last : name}
         </span>{" "}

@@ -20,6 +20,8 @@ import { cardText } from "./cardText";
 import {
   outsideFranchiseEra,
   lineStory,
+  shootingLine,
+  supportingStats,
   routineNote,
   turnoverDefinition,
 } from "./lineStory";
@@ -85,6 +87,12 @@ export function BoardHeadline({
   const coverage = solo?.coverage(style === "Context");
   const tell = style === "Classic" && solo;
   const observed = solo?.observed;
+  const shotPairs =
+    solo && q.analysis && !observed ? shootingLine(lead, columns) : undefined;
+  const remaining =
+    solo && q.analysis && !observed && style !== "Minimal"
+      ? supportingStats(lead, requested.slice(columns.length))
+      : undefined;
   const possible =
     observed &&
     columns.flatMap((c) => {
@@ -190,7 +198,8 @@ export function BoardHeadline({
           who={name(lead)}
           art={rowArt(lead, q)}
           tag={(tell && tell.focus) || solo.condition}
-          readings={columns.map((c) => ({
+          readings={columns.map((c, i) => ({
+            makes: shotPairs?.[i],
             frequency: !!solo.frequency,
             unit:
               solo.frequency ??
@@ -203,7 +212,7 @@ export function BoardHeadline({
             missing: c.get(lead) == null,
           }))}
           basis={
-            solo.frequency
+            solo.frequency || shotPairs
               ? undefined
               : (columns.length === 1 && solo.shots) || bases(lead)
           }
@@ -439,6 +448,13 @@ export function BoardHeadline({
                   {i ? <i aria-hidden="true"> · </i> : ""}
                   {cardText(part)}
                 </span>
+              ))}
+            </p>
+          )}
+          {remaining && (
+            <p className="note supportingStats">
+              {remaining.map((part, i) => (
+                <span key={i}>{cardText(part)}</span>
               ))}
             </p>
           )}

@@ -9,6 +9,7 @@ type Reading = {
   missing?: boolean;
   wide?: boolean;
   frequency?: boolean;
+  makes?: string;
 };
 
 // Identity and spacing survive a change of evidence provider. The caller
@@ -77,10 +78,20 @@ export default function SingleHero({
             {first.unit && <span>{first.unit}</span>}
           </div>
         ) : (
-          <div className="multi singleStats" data-size={readings.length}>
-            {readings.map(({ value, unit }, i) => (
+          <div
+            className="multi singleStats"
+            data-size={readings.length}
+            data-shots={!!first.makes || undefined}
+          >
+            {readings.map(({ value, unit, makes }, i) => (
               <b key={unit + i}>
                 <span>{value}</span> {unit}
+                {makes && (
+                  <>
+                    {" "}
+                    <small title="Made / attempted">{makes}</small>
+                  </>
+                )}
               </b>
             ))}
           </div>

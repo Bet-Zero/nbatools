@@ -128,6 +128,7 @@ it.each(cards)("retains the requested sign and support in %s", (card) => {
   const source = fixture(directed, [15, 18]);
   const cardCopy = copyCard(show(card, source));
   expect(cardCopy.querySelector(".hero")).toHaveTextContent("−3.0 PPG");
+  expect(cardCopy.querySelector(".direction")).toHaveTextContent(/wins/i);
   expect(cardCopy).toHaveTextContent(
     card === "Classic"
       ? "Chase averaged 3.0 fewer points per game with Jay Blue."

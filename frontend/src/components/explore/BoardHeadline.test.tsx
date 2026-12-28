@@ -810,8 +810,12 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
       expect(el).toHaveTextContent(/4.6\s*APG/);
       expect(el).toHaveTextContent(/5 wins/i);
       expect(el).not.toHaveTextContent(/last 9 wins/);
-      if (style === "Classic")
+      if (style === "Classic") {
+        expect(el.querySelector(".hero")).toHaveTextContent(
+          /recent games.*wins/i,
+        );
         expect(el).toHaveTextContent(/averaged 4.6 assists/);
+      }
     }
     q.steps.reverse();
     r.rows[0].sample.performances = 9;
@@ -1227,6 +1231,64 @@ it("tells the core of a broad line in requested order without listing every fiel
       /averaged 12.3 points, 6.2 assists, and 8.0 rebounds in 70 wins/,
     );
     expect(sentence).not.toHaveTextContent(/steals|43.0%/);
+    expect(el.querySelector(".singleStats")?.children).toHaveLength(3);
+    expect(el.querySelector(".supportingStats")).toHaveTextContent(
+      /2.0 SPG.*43.0% from the field/,
+    );
+  }
+  r.request.analysis.measures.push("avg_blk", "avg_tov", "ft_pct", "fg3_pct");
+  Object.assign(r.rows[0].values!, {
+    avg_blk: 2,
+    avg_tov: 2,
+    ft_pct: 0.85,
+    fg3_pct: 0.4,
+  });
+  const dense = headline(r).container;
+  expect(dense.querySelector(".singleStats")?.children).toHaveLength(3);
+  expect(dense.querySelector(".supportingStats")).toBeNull();
+});
+
+it("keeps made shots and attempts with the corresponding percentage in a shooting line", () => {
+  const r = scoring([0.25]);
+  r.request.analysis = {
+    ...data.request.analysis!,
+    measures: ["ft_pct", "fg3_pct", "fg_pct"],
+  };
+  r.rows[0].values = { ft_pct: 0.25, fg3_pct: 14 / 37, fg_pct: 39 / 88 };
+  r.rows[0].rate_inputs = {
+    ft_pct: [2, 8],
+    fg3_pct: [14, 37],
+    fg_pct: [39, 88],
+  };
+  const { container } = headline(r);
+  for (const el of [container, copyCard(container)]) {
+    const shots = el.querySelectorAll(".singleStats b");
+    expect(shots[0]).toHaveTextContent(/25.0% FT% 2\/8/);
+    expect(shots[1]).toHaveTextContent(/37.8% 3P% 14\/37/);
+    expect(shots[2]).toHaveTextContent(/44.3% FG% 39\/88/);
+    expect(el.querySelector(".matchSummary")).toHaveTextContent(
+      /shot 25.0% from the line, 37.8% from three, and 44.3% from the field/,
+    );
+  }
+  delete r.rows[0].rate_inputs!.fg3_pct;
+  const partial = headline(r).container;
+  expect(partial.querySelector("[data-shots]")).toBeNull();
+  expect(partial.querySelector(".shotBasis")).toHaveTextContent(
+    /FTM\/FTA 2\/8.*FGM\/FGA 39\/88/,
+  );
+});
+
+it("names the action when a game count filters the games after the lookback", () => {
+  const r = scoring([2]);
+  r.request.calculation = "count";
+  r.request.steps = [{ last: 8 }, { stat: "ast", min_value: 10 }];
+  r.rows[0].sample.performances = 2;
+  const { container } = headline(r);
+  for (const el of [container, copyCard(container)]) {
+    expect(el).toHaveTextContent(
+      /Looking back up to 8 games, Tyrese Maxey had at least 10 assists in 2 games/,
+    );
+    expect(el).not.toHaveTextContent(/last 8 qualifying/i);
   }
 });
 
