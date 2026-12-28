@@ -1,4 +1,8 @@
-import { metricLabels, type GameResult } from "../../api/search";
+import {
+  metricLabels,
+  type GameResult,
+  type ResultRow,
+} from "../../api/search";
 import { amount, plural, individualEvent } from "../../lib/resultDisplay";
 import { describeLine, attemptField, floorLabels } from "../../lib/statLines";
 import { describeScope } from "../../lib/search";
@@ -73,6 +77,61 @@ export function boxCount(metric: string, value?: number | null) {
             ? " played "
             : " had ",
     figure: plural(value, metric === "blk" ? "shot" : label.replace(/s$/, "")),
+  };
+}
+
+// Speak the featured measures together only when they have compatible units.
+// A shooting percentage is pooled across the sample, never averaged per game.
+export function linePhrase(row: ResultRow, columns: Column[]) {
+  if (columns.length < 2 || columns.some((c) => !Number.isFinite(c.get(row))))
+    return;
+  const averages = columns.filter(
+    (c) => c.key.startsWith("avg_") && boxAverages.has(c.metric),
+  );
+  const rates = columns.filter((c) => c.fraction && shot[c.metric]);
+  if (
+    columns.every(
+      (c) => c.key.startsWith("total_") && boxAverages.has(c.metric),
+    )
+  ) {
+    return {
+      verb: "totaled",
+      figure: list.format(
+        columns.map((c) => {
+          const label =
+            metricLabels[c.metric as keyof typeof metricLabels].toLowerCase();
+          return (
+            cardValue(row, c) +
+            " " +
+            (c.get(row) === 1 ? label.replace(/s$/, "") : label)
+          );
+        }),
+      ),
+    };
+  }
+  if (averages.length + rates.length !== columns.length) return;
+  const shooting = list.format(
+    rates.map((c) => cardValue(row, c) + " " + shot[c.metric]),
+  );
+  if (!averages.length) return { verb: "shot", figure: shooting };
+  const single =
+    row.sample.performances === 1 &&
+    averages.every((c) => boxCount(c.metric, c.get(row)));
+  const counting = list.format(
+    averages.map((c) => {
+      const label =
+        metricLabels[c.metric as keyof typeof metricLabels].toLowerCase();
+      return single
+        ? plural(c.get(row)!, label.replace(/s$/, ""))
+        : cardValue(row, c) + " " + label;
+    }),
+  );
+  const verb = single ? "had" : "averaged";
+  if (rates[0] === columns[0])
+    return { verb: "shot", figure: shooting + " and " + verb + " " + counting };
+  return {
+    verb,
+    figure: counting + (shooting ? " while shooting " + shooting : ""),
   };
 }
 
@@ -198,25 +257,19 @@ export function lineStory(result: GameResult, columns: Column[]) {
     s.wins <= n &&
     c.get(row) === s.wins / n;
   const frequency = event?.rate ? event.count : won ? s.wins : undefined;
+  const outcome = q.steps.some((step) => "wl" in step);
+  const line = !observed && !gameList && linePhrase(row, columns);
+  // A mix of totals and averages may refer to the same stat twice. In a
+  // complete last-N sample, the record adds context without conflating them.
   const recentLine =
     multi &&
+    !line &&
     !unknown &&
     record &&
     scope?.limit === n &&
     q.steps.length === 1 &&
     !q.analysis?.measures.some(
       (k) => k === "wins" || k === "losses" || k === "win_pct",
-    );
-  const outcome = q.steps.some((step) => "wl" in step);
-  const shortAverages =
-    !gameList &&
-    multi &&
-    columns.length <= 3 &&
-    columns.every(
-      (col) =>
-        col.key.startsWith("avg_") &&
-        boxAverages.has(col.metric) &&
-        Number.isFinite(col.get(row)),
     );
   const performance =
     !observed &&
@@ -303,47 +356,16 @@ export function lineStory(result: GameResult, columns: Column[]) {
     lead = (team ? subject : playerTeam) + " went ";
     value = number;
     end = within;
-  } else if (performance && !shortAverages) {
+  } else if (performance && !line) {
     lead = subject + performance.verb;
     value = performance.figure;
     end = within;
   } else if (
-    shortAverages &&
-    performance &&
-    columns.every((col) => boxCount(col.metric, col.get(row)))
+    line ||
+    (multi && !observed && c.key === "avg_pts" && Number.isFinite(c.get(row)))
   ) {
-    lead = subject + " had ";
-    value = list.format(
-      columns.map((col) =>
-        plural(
-          col.get(row)!,
-          metricLabels[col.metric as keyof typeof metricLabels]
-            .toLowerCase()
-            .replace(/s$/, ""),
-        ),
-      ),
-    );
-    end = within;
-  } else if (shortAverages) {
-    lead = subject + " averaged ";
-    value = list.format(
-      columns.map(
-        (col) =>
-          cardValue(row, col) +
-          " " +
-          metricLabels[col.metric as keyof typeof metricLabels].toLowerCase(),
-      ),
-    );
-    end = within;
-  } else if (
-    multi &&
-    !observed &&
-    c.key === "avg_pts" &&
-    Number.isFinite(c.get(row))
-  ) {
-    // Give a broad line a basketball sentence without repeating the line.
-    lead = subject + " averaged ";
-    value = number + " points";
+    lead = subject + " " + (line ? line.verb : "averaged") + " ";
+    value = line ? line.figure : number + " points";
     end =
       range && scope?.opponent && !q.steps.length && !q.team_ids?.length
         ? " in " +

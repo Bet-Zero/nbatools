@@ -81,7 +81,7 @@ export function BoardHeadline({
   const small = shown.filter((r) => r.sample.performances < 5);
   const few =
     (q.analysis || (ranked && q.calculation === "average")) && small.length > 0;
-  const solo = lineStory(data, requested);
+  const solo = lineStory(data, featured(requested, false));
   const tell = style === "Classic" && solo;
   const observed = solo?.observed;
   const possible =
@@ -158,7 +158,15 @@ export function BoardHeadline({
           )
             return [];
           const parts = r.rate_inputs?.[c.key as keyof typeof r.rate_inputs];
-          return parts ? [c.title + " " + formatBasis(...parts)] : [];
+          const label =
+            c.metric === "fg3_pct"
+              ? "3PM/3PA"
+              : c.metric === "fg_pct"
+                ? "FGM/FGA"
+                : c.metric === "ft_pct"
+                  ? "FTM/FTA"
+                  : c.title;
+          return parts ? [label + " " + formatBasis(...parts)] : [];
         })
       : r.sample.numerator != null && r.sample.denominator != null
         ? [formatBasis(r.sample.numerator, r.sample.denominator)]

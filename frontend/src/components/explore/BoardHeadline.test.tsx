@@ -1133,6 +1133,47 @@ it("keeps a short requested line together in a single basketball sentence", () =
     /averaged 12.3 points, 8.0 rebounds, and 6.2 assists in 70 road games/,
   );
 });
+
+it("tells the core of a broad line in requested order without listing every field", () => {
+  const r = scoring([12.3]);
+  r.request.steps = [{ wl: "W" }];
+  r.request.analysis = {
+    ...data.request.analysis!,
+    measures: ["avg_pts", "avg_ast", "avg_reb", "avg_stl", "fg_pct"],
+  };
+  r.rows[0].values = {
+    avg_pts: 12.3,
+    avg_ast: 6.15,
+    avg_reb: 8,
+    avg_stl: 2,
+    fg_pct: 0.43,
+  };
+  const { container } = headline(r);
+  for (const el of [container, copyCard(container)]) {
+    const sentence = el.querySelector(".matchSummary");
+    expect(sentence).toHaveTextContent(
+      /averaged 12.3 points, 6.2 assists, and 8.0 rebounds in 70 wins/,
+    );
+    expect(sentence).not.toHaveTextContent(/steals|43.0%/);
+  }
+});
+
+it("keeps pooled shooting distinct from averages in a mixed line", () => {
+  const r = scoring([15.3]);
+  r.request.analysis = {
+    ...data.request.analysis!,
+    measures: ["avg_pts", "avg_ast", "fg3_pct"],
+  };
+  r.rows[0].values = { avg_pts: 15.3, avg_ast: 2, fg3_pct: 14 / 37 };
+  r.rows[0].rate_inputs = { fg3_pct: [14, 37] };
+  const { container } = headline(r);
+  for (const el of [container, copyCard(container)]) {
+    expect(el.querySelector(".matchSummary")).toHaveTextContent(
+      /averaged 15.3 points and 2.0 assists while shooting 37.8% from three in 70 games/,
+    );
+    expect(el.querySelector(".shotBasis")).toHaveTextContent("3PM/3PA 14/37");
+  }
+});
 it("names the opponent in a team record, even away from its header", () => {
   const r = scoring([0.75]);
   Object.assign(r.request, {
@@ -1160,6 +1201,24 @@ it("names the opponent in a team record, even away from its header", () => {
   const { container } = headline(r);
   expect(container.querySelector(".matchSummary")).toHaveTextContent(
     /The North Clubs went 3–1 in 4 games against the South Stars/,
+  );
+});
+it("keeps season totals and each shooting percentage in their own units", () => {
+  const r = scoring([35]);
+  r.request.analysis = {
+    ...data.request.analysis!,
+    measures: ["total_ast", "total_blk"],
+  };
+  r.rows[0].values = { total_ast: 35, total_blk: 1 };
+  expect(
+    headline(r).container.querySelector(".matchSummary"),
+  ).toHaveTextContent("totaled 35 assists and 1 block in 70 games");
+  r.request.analysis.measures = ["fg_pct", "ft_pct"];
+  r.rows[0].values = { fg_pct: 0.4, ft_pct: 0.75 };
+  expect(
+    headline(r).container.querySelector(".matchSummary"),
+  ).toHaveTextContent(
+    "shot 40.0% from the field and 75.0% from the line in 70 games",
   );
 });
 
@@ -1297,7 +1356,7 @@ it("describes an observed performance, not an average across games, without chan
     expect(el.querySelector(".hero")).toHaveTextContent(/road.*vs SST/i);
     expect(el.querySelector(".hero")).toHaveTextContent(/33.0.*PPG/);
     expect(el).toHaveTextContent(
-      /Maxey scored 33 points in 1 road game against the South Stars/,
+      /Maxey had 33 points, 8 assists, and 3 rebounds in 1 road game against the South Stars/,
     );
     expect(el).not.toHaveTextContent("averaged 33.0");
   }

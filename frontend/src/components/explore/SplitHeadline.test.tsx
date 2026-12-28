@@ -232,7 +232,7 @@ it("requires the exact key, original operands, complete samples and known identi
       } as GameResult).gap,
     ).toBeUndefined();
 });
-it("keeps a coordinated line in card and copy without repeating it in prose", () => {
+it("describes the requested line on the card and in copy without claiming absent stats", () => {
   for (const key of ["avg_reb", "total_ast", "avg_stl"] as const) {
     const card = show(
       "Classic",
@@ -243,7 +243,14 @@ it("keeps a coordinated line in card and copy without repeating it in prose", ()
       expect(view.querySelector("p")).toHaveTextContent(
         "1 win without Jay Blue during the 2025–26 regular season.",
       );
-      expect(view.querySelector("p")).not.toHaveTextContent(/18\.0|averaged/);
+      if (key === "avg_reb")
+        expect(view.querySelector("p")).toHaveTextContent(
+          "Lee Chase had 18 points, 6 rebounds, and 4 assists in 1 win",
+        );
+      else
+        expect(view.querySelector("p")).not.toHaveTextContent(
+          /Undefined|18\.0|averaged/,
+        );
       expect(view).toHaveTextContent(
         key === "avg_stl"
           ? "Undefined"
@@ -256,6 +263,18 @@ it("keeps a coordinated line in card and copy without repeating it in prose", ()
           "data-compact",
         );
     }
+  }
+});
+
+it("states both averages for the requested sample without importing the complementary row", () => {
+  const result = fixture(withMeasures(q, ["avg_pts", "avg_ast"]));
+  result.rows[0].sample.performances = 9;
+  const card = show("Classic", result);
+  for (const el of [card, copyCard(card)]) {
+    expect(el.querySelector("p")).toHaveTextContent(
+      "Lee Chase averaged 18.0 points and 4.0 assists in 9 wins without Jay Blue during the 2025–26 regular season.",
+    );
+    expect(el).not.toHaveTextContent(/15.0|5.0 APG/);
   }
 });
 

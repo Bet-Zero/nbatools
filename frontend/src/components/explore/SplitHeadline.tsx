@@ -1,5 +1,5 @@
 import { cardText } from "./cardText";
-import { shot } from "./lineStory";
+import { linePhrase, shot } from "./lineStory";
 import { clubName, dateSpan } from "./gameScope";
 import { artSeason } from "../../lib/artwork";
 import type { Metric, ResultRow } from "../../api/search";
@@ -244,6 +244,9 @@ function Sentence({ plan }: { plan: SplitPlan }) {
     requested: [c],
   } = plan;
   const { row } = plan.primary[0];
+  const line =
+    plan.primary[0].result.complete !== false &&
+    linePhrase(row, featured(plan.requested, false));
   const describe = plan.requested.length === 1 && Number.isFinite(c.get(row));
   const shotType = c.fraction && shot[c.metric];
   const record = c.title === "W–L";
@@ -270,7 +273,11 @@ function Sentence({ plan }: { plan: SplitPlan }) {
   return (
     <p>
       <span className="playerName">{subject(plan)}</span>{" "}
-      {describe ? (
+      {line ? (
+        <>
+          {line.verb} <b>{cardText(line.figure)}</b> in
+        </>
+      ) : describe ? (
         <>
           {verb} <b>{cardText(c.show(row) + unit)}</b>
           {shotType && " " + shotType} in
