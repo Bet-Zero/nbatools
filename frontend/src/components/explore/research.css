@@ -543,6 +543,36 @@
 .researchHero .periodValues.calendar small {
   white-space: nowrap;
 }
+.researchHero .periodValues.calendar > .calendarGap {
+  display: block;
+  grid-column: 1 / -1;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.answerCard.researchCard p {
+  text-wrap: pretty;
+}
+/* Share column widths across compact month rows. An enlarged card
+   keeps the wrapping, two-line groups above. */
+@container research (min-width: 17rem) {
+  .researchHero .periodValues.calendar:has(> :nth-child(4)) {
+    display: grid;
+    width: fit-content;
+    grid-template-columns: max-content 1fr max-content;
+    align-items: baseline;
+    gap: 0.28rem 0.45rem;
+    margin-block: 0.45rem;
+  }
+  .researchHero .periodValues.calendar:has(> :nth-child(4)) div {
+    display: contents;
+  }
+  .researchHero .periodValues.calendar:has(> :nth-child(4)) b {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
 @container research (min-width: 14.01rem) {
   .researchCard .researchHero:has(> .portrait) > .portrait {
     width: 50%;

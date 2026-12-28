@@ -935,6 +935,68 @@ it("keeps the location and verified overall record with the ordered months, not 
   );
   expect(container).not.toHaveTextContent("went 8–14");
 });
+function coveredMonths() {
+  const r = byMonth();
+  r.request.season = "2025-26";
+  r.request.minimum = 1;
+  r.cutoff = "2026-04-13";
+  for (const [i, row] of r.rows.entries()) {
+    const month = i === 4 ? "2026-03" : String(row.group!.month);
+    row.group = { ...row.group, month };
+    row.sample.start_date = month + "-07";
+    row.sample.end_date = month + "-11";
+    row.game_ids = Array.from(
+      { length: row.sample.performances },
+      (_, n) => i + "-" + n,
+    );
+  }
+  return r;
+}
+it("puts gaps in calendar order through the verified cutoff without inserting any statistical rows", () => {
+  const r = coveredMonths();
+  const { container, rerender } = render(<GameHeadline result={r} />);
+  for (const card of [container, copyCard(container)]) {
+    expect(card).toHaveTextContent(
+      /Jan 2026.*Feb 2026.*No matching games.*Mar 2026.*Apr 2026.*No matching games/,
+    );
+    expect(card).not.toHaveTextContent(
+      /Feb 2026 (?:0|missed)|Apr 2026 0|Sep 2025|injury/i,
+    );
+    expect(card.querySelectorAll(".calendar > div")).toHaveLength(5);
+  }
+  const file = exportEvidence(r);
+  expect(file.grid.rows).toHaveLength(5);
+  expect(file.wording).toContain("No matching games in Feb 2026 and Apr 2026");
+  rerender(<GameHeadline result={r} style="Minimal" />);
+  expect(container).toHaveTextContent(
+    "No matching games in Feb 2026 and Apr 2026",
+  );
+  r.request.end_date = "2026-03-19";
+  expect(exportEvidence(r).wording).toContain("No matching games in Feb 2026");
+  expect(exportEvidence(r).wording).not.toContain("Apr 2026");
+});
+
+it("never treats a filtered-out or unresolved month as a verified absence", () => {
+  const r = coveredMonths();
+  for (const changed of [
+    { ...r, excluded: 1 },
+    { ...r, cutoff: "2026-08-31" },
+    { ...r, has_more: true },
+    { ...r, complete: false },
+    {
+      ...r,
+      matched: { ...r.matched, performances: r.matched.performances + 1 },
+    },
+    { ...r, request: { ...r.request, minimum: 3 } },
+    { ...r, request: { ...r.request, min_attempts: 40 } },
+    { ...r, rows: r.rows.map((x) => ({ ...x, game_ids: ["dup"] })) },
+  ]) {
+    expect(exportEvidence(changed).wording).not.toMatch(
+      /No matching games|Apr 2026/,
+    );
+  }
+});
+
 it("names only the real gaps even if the graphic shortens a long run of months", () => {
   const r = byMonth();
   r.rows = [

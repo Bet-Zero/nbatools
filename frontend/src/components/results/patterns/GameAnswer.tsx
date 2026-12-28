@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { groupIdentity as identity } from "../../../lib/groupDisplay";
 import { sortableColumns, type Sorting } from "./sortableColumns";
 import { countData } from "../../../lib/collection";
@@ -1326,25 +1326,40 @@ function GameFinding({
         ? "First and last of " + points.length + " " + plan.period + "s"
         : "";
     const shown = summary ? [points[0], points.at(-1)!] : points;
-    const detail = [summary, plan.detail].filter(Boolean).join(" · ");
+    const gaps = plan.kind === "calendar" && !summary ? plan.gaps : undefined;
+    const detail = [summary, !gaps && plan.detail].filter(Boolean).join(" · ");
+    const gapBefore = (index: number) => {
+      const period = gaps?.get(index);
+      return (
+        period && (
+          <small className="calendarGap">
+            {cardText(period)} · No matching games
+          </small>
+        )
+      );
+    };
     return (
       <>
         <h4>{plan.heading}</h4>
         {plan.who && <h2>{plan.who}</h2>}
         <div className={"periodValues " + plan.kind}>
           {shown.map(({ row, label }, i) => (
-            <div key={i}>
-              <span>{label}</span>{" "}
+            <Fragment key={i}>
+              {gapBefore(i)}
               <div>
-                <b>{valueText(r, row)}</b>{" "}
-                <small>
-                  {rowNoun(r, row.sample) === "game"
-                    ? amount(row.sample.performances) + " GP"
-                    : plural(row.sample.performances, rowNoun(r, row.sample))}
-                </small>
+                <span>{label}</span>{" "}
+                <div>
+                  <b>{valueText(r, row)}</b>{" "}
+                  <small>
+                    {rowNoun(r, row.sample) === "game"
+                      ? amount(row.sample.performances) + " GP"
+                      : plural(row.sample.performances, rowNoun(r, row.sample))}
+                  </small>
+                </div>
               </div>
-            </div>
+            </Fragment>
           ))}
+          {gapBefore(shown.length)}
         </div>
         {detail && <small>{cardText(detail)}</small>}
       </>

@@ -466,7 +466,7 @@ export function planGame(r: GameResult, performance?: Game) {
       heading: groupHeading(r, true),
       points: time.points,
       period: time.key,
-      detail: calendarGaps(time),
+      ...calendarGaps(r, time),
     };
   }
   if (

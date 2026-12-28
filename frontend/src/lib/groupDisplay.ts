@@ -66,12 +66,70 @@ export function chronology(r: GameResult) {
   return { key, points };
 }
 
-// Describe only holes between verified groups. An absent result does not
-// establish a missed game, an injury, a zero value or a data outage.
-export function calendarGaps({
-  key,
-  points,
-}: NonNullable<ReturnType<typeof chronology>>) {
+type Series = NonNullable<ReturnType<typeof chronology>>;
+
+// A month without a row can also mean a failed qualification. Account
+// for the entire single-subject sample before calling it an empty month.
+function coveredMonths(r: GameResult, points: Series["points"]) {
+  const q = r.request;
+  const subject = q.subject ?? "player";
+  const ids = subject === "team" ? q.team_ids : q.player_ids;
+  if (
+    ids?.length !== 1 ||
+    (q.end_season && q.end_season !== q.season) ||
+    !r.complete ||
+    r.excluded ||
+    r.context_only ||
+    q.limit ||
+    q.game_ids?.length ||
+    q.min_attempts ||
+    q.minimum !== 1 ||
+    q.period ||
+    q.court_minutes ||
+    (q.basis && q.basis !== "game") ||
+    q.steps.some((s) => "last" in s) ||
+    r.matched.performances !== r.qualified.performances
+  )
+    return;
+  const games = new Set<string>();
+  for (const { row } of points) {
+    if (
+      (subject === "team" ? row.team_id : row.player_id) !== ids[0] ||
+      !row.game_ids.length ||
+      row.game_ids.length !== row.sample.performances ||
+      row.sample.start_date?.slice(0, 7) !== row.group?.month ||
+      row.sample.end_date?.slice(0, 7) !== row.group?.month
+    )
+      return;
+    for (const id of row.game_ids) games.add(id);
+  }
+  if (games.size !== r.matched.performances) return;
+  // There is no general season opening date on the response. Only extend
+  // before the first matching game when the question supplies that bound.
+  const month = (date: string) => {
+    if (!/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(date)) return;
+    return Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+  };
+  const july = Number(q.season.slice(0, 4)) * 12 + 7;
+  const first = q.start_date ? month(q.start_date) : points[0].order;
+  const end = month(
+    q.end_date && q.end_date < r.cutoff ? q.end_date : r.cutoff,
+  );
+  if (
+    !first ||
+    !end ||
+    first < july ||
+    end >= july + 12 ||
+    first > points[0].order ||
+    end < points.at(-1)!.order
+  )
+    return;
+  return { first, end };
+}
+
+// Gap notes never become rows, drills, games or zero values. Keep a
+// missing result distinct from no games matching the resolved request.
+export function calendarGaps(r: GameResult, { key, points }: Series) {
   const label = (order: number) => {
     if (key === "season") return order + "–" + String(order + 1).slice(-2);
     const month = new Date(
@@ -79,24 +137,30 @@ export function calendarGaps({
     );
     return monthName.format(month);
   };
-  const gaps: string[] = [];
+  const covered = key === "month" ? coveredMonths(r, points) : undefined;
+  const notes = new Map<number, string>();
   let count = 0;
-  for (let i = 1; i < points.length; i++) {
-    const from = points[i - 1].order + 1;
-    const to = points[i].order - 1;
+  for (let i = 0; i <= points.length; i++) {
+    const from = i ? points[i - 1].order + 1 : covered?.first;
+    const to = i < points.length ? points[i].order - 1 : covered?.end;
+    if (from == null || to == null) continue;
     if (to < from) continue;
-    gaps.push(
+    notes.set(
+      i,
       from === to ? label(from) : label(from) + " through " + label(to),
     );
     count += to - from + 1;
   }
-  if (!count) return "";
-  if (gaps.length > 2)
-    return count + " intervening " + key + "s without results";
-  return (
-    (count === 1 ? "No result for " : "No results for ") +
-    new Intl.ListFormat("en").format(gaps)
-  );
+  const periods = new Intl.ListFormat("en").format(notes.values());
+  if (covered && count)
+    return { gaps: notes, detail: "No matching games in " + periods };
+  return {
+    detail: !count
+      ? ""
+      : notes.size > 2
+        ? count + " intervening " + key + "s without results"
+        : (count === 1 ? "No result for " : "No results for ") + periods,
+  };
 }
 
 export function teammateSplit(q: GameResult["request"]) {
