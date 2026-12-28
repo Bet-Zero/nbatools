@@ -26,6 +26,9 @@ from tools import release_contract as model
         ("incompatible", None, ("failed", "failed", "failed"), 0),
         ("format2", None, ("failed", "failed", "failed"), 0),
         ("legacy2", None, ("failed", "failed", "failed"), 0),
+        ("wrong_generation", None, ("healthy", "failed", "unchanged"), 1),
+        ("wrong_manifest", None, ("healthy", "failed", "unchanged"), 1),
+        ("invalid_pair", None, ("healthy", "failed", "unchanged"), 1),
         ("site", "fix", ("healthy", "failed", "unchanged"), 2),
         ("fix", "site", ("healthy", "failed", "unchanged"), 2),
         ("site", "legacy", ("healthy", "failed", "unchanged"), 2),
@@ -41,6 +44,7 @@ def test_scheduled_day(history, evidence, start, then, expected, calls, tmp_path
     h.unmerged = h.commit("app", b"open PR")
     h.format2 = h.site
     h.legacy2 = h.legacy
+    h.wrong_generation = h.wrong_manifest = h.invalid_pair = h.site
     code = h.incompatible if start in {"format2", "legacy2"} else h.worker
     evidence.live = getattr(h, start)
     monkeypatch.setattr(store, "code_revision", lambda: code)
@@ -131,9 +135,27 @@ def test_scheduled_day(history, evidence, start, then, expected, calls, tmp_path
         with pytest.raises(ValueError):
             watch.monitor(None, None, SimpleNamespace(revision=code))
         state = "failed"
-    assert (state, slot(14), slot(18)) == expected
+    bad = {
+        "wrong_generation": dict(active_generation="daily-current-" + "3" * 24),
+        "wrong_manifest": dict(manifest_sha256="e" * 64),
+        "invalid_pair": dict(active_generation=None, manifest_sha256=42),
+    }.get(start)
+    if bad:
+        # The first morning reply conflicts with the durable snapshot. All later replies agree.
+        status = live_service.status
+        replies = [bad]
+        monkeypatch.setattr(
+            live_service, "status", lambda: status() | (replies.pop() if replies else {})
+        )
+    morning = slot(14)
+    if bad:
+        assert not contacted
+    assert (state, morning, slot(18)) == expected
     assert len(contacted) == calls
-    assert evidence.checked == ([getattr(h, start), *contacted] if calls else [])
+    approvals = [getattr(h, start), *contacted] if calls else []
+    if start in ("wrong_generation", "wrong_manifest"):
+        approvals.insert(1, h.site)
+    assert evidence.checked == approvals
     assert (
         store.read(root / store.POINTER) == pointer and (vault / worker.HEAD).read_bytes() == before
     )

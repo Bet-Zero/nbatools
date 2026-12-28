@@ -133,6 +133,7 @@ def evidence(monkeypatch):
     state.paths = []
     state.head = None
     state.pending = {}
+    state.recent = {}
     state.effective = None
     state.live = None
 
@@ -163,6 +164,11 @@ def evidence(monkeypatch):
         if path.startswith("actions/runs?status="):
             status = path.split("=")[1].split("&")[0]
             runs = state.pending.get(status, [])
+            return dict(workflow_runs=runs, total_count=len(runs))
+        if path.startswith("actions/workflows/") and path.endswith("/runs?per_page=20"):
+            workflow = ".github/workflows/" + path.split("/")[2]
+            assert workflow in operator.PUBLISHERS
+            runs = state.recent.get(workflow, [dict(status="completed", path=workflow)])
             return dict(workflow_runs=runs, total_count=len(runs))
         if path == "rulesets/30681507":
             return rules
@@ -613,6 +619,22 @@ def test_active_runs_must_be_complete(evidence, monkeypatch):
         operator.quiet()
 
 
+@pytest.mark.parametrize("malformed", [{}, "", None])
+def test_empty_runs_must_be_a_list(evidence, malformed, monkeypatch):
+    monkeypatch.setattr(operator, "api", lambda path: dict(total_count=0, workflow_runs=malformed))
+    with pytest.raises(gate.EvidenceError, match="maintenance"):
+        operator.quiet()
+
+
+@pytest.mark.parametrize("workflow", sorted(operator.PUBLISHERS))
+@pytest.mark.parametrize("status", ["pending", "waiting", "unknown"])
+def test_recent_job_changed_state_between_status_queries(evidence, workflow, status):
+    # The run was queued during the pending query and pending during the queued query.
+    evidence.recent[workflow] = [dict(path=workflow, status=status)]
+    with pytest.raises(gate.EvidenceError, match="recent maintenance"):
+        operator.quiet()
+
+
 def test_competing_runs_can_include_a_ref(evidence):
     evidence.pending["waiting"] = [dict(status="waiting", path="unrelated.yml")]
     operator.quiet()
@@ -748,6 +770,7 @@ def test_github_errors_and_redirects_never_supply_evidence(monkeypatch, status):
         "wrong checkout",
         "failed probe",
         "untrusted source",
+        "missing source",
         "wrong git sha",
         "wrong git repo",
         "different provider",
@@ -768,6 +791,7 @@ def test_preview_uses_registered_updater_on_independently_bound_deployment(
     record = dict(
         id="dpl_123abc",
         name="nbatools",
+        source="git",
         url="nbatools-abc123def-zeros-projects-686e97fc.vercel.app",
         readyState="READY",
         project=dict(id="prj_luTVKSLCFRQP3BYwk93XETz9WwCy"),
@@ -792,6 +816,8 @@ def test_preview_uses_registered_updater_on_independently_bound_deployment(
         record["teamId"] = "team_other"
     if change == "untrusted source":
         record["source"] = "cli"
+    if change == "missing source":
+        del record["source"]
     if change in (None, "wrong git sha", "wrong git repo", "different provider"):
         record["gitSource"] = dict(
             type="gitlab" if change == "different provider" else "github",
@@ -845,6 +871,33 @@ def test_preview_uses_registered_updater_on_independently_bound_deployment(
         assert seen == ["prompt", (session, origin, "fixture"), (session, origin, root, "f" * 64)]
     else:
         assert not seen
+
+
+@pytest.mark.parametrize("change", [None, "commit", "branch", "repo", "time", "type", "ambiguous"])
+def test_connector_requires_matching_provider_clone_event(history, tmp_path, change, monkeypatch):
+    import json
+
+    record = dict(createdAt=100, ready=500, meta=dict(githubCommitRef="main"))
+    short = (history.reviewed if change == "commit" else history.site)[:7]
+    repo = "Bet-Zero/other" if change == "repo" else "Bet-Zero/nbatools"
+    ref = "unrelated" if change == "branch" else "main"
+    event = dict(
+        text=f"Cloning github.com/{repo} (Branch: {ref}, Commit: {short})",
+        created=99 if change == "time" else 120,
+        type="stdout",
+        info=dict(type="runtime" if change == "type" else "build"),
+    )
+    if change == "ambiguous":
+        monkeypatch.setattr(
+            model, "git", lambda *args: f"{history.site}\n{history.reviewed}\n".encode()
+        )
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps(event))
+    if change:
+        with pytest.raises(gate.EvidenceError, match="clone event"):
+            operator.git_preview(record, history.site, path)
+    else:
+        operator.git_preview(record, history.site, path)
 
 
 def test_cli_distinguishes_eligibility_from_preview_and_approval(history, monkeypatch, capsys):

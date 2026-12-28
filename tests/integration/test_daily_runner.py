@@ -352,7 +352,7 @@ def test_only_exact_scheduler_definition_can_approve_lineage(main, monkeypatch):
 
 
 @pytest.mark.parametrize("operation", ["monitor", "restore"])
-@pytest.mark.parametrize("replacement", [False, True])
+@pytest.mark.parametrize("replacement", [None, "website", "initial generation", "initial manifest"])
 def test_live_checks_bind_website_separately_from_backup(
     operation, replacement, tmp_path, monkeypatch, main
 ):
@@ -366,10 +366,14 @@ def test_live_checks_bind_website_separately_from_backup(
 
     def status():
         return dict(
-            application_revision="8" * 40 if replacement and len(calls) > 1 else site,
+            application_revision="8" * 40 if replacement == "website" and len(calls) > 1 else site,
             checked_at=datetime.now(UTC).isoformat(),
-            active_generation=BIND.generation,
-            manifest_sha256=BIND.manifest,
+            active_generation="daily-current-" + "b" * 24
+            if not calls and replacement == "initial generation"
+            else BIND.generation,
+            manifest_sha256="c" * 64
+            if not calls and replacement == "initial manifest"
+            else BIND.manifest,
         )
 
     def verify(sha, generation, manifest, answers, *, observation):
@@ -400,6 +404,13 @@ def test_live_checks_bind_website_separately_from_backup(
 
     reader = SimpleNamespace(restore=restore)
     check = getattr(watch, operation)
+    if replacement in ("initial generation", "initial manifest"):
+        with pytest.raises(gate.EvidenceError, match="Initial website snapshot"):
+            check(reader, tmp_path, BIND)
+        assert calls == [(site, CODE, HEAD)]
+        if operation == "restore":
+            assert (tmp_path / "restored" / watch.worker.HEAD).is_file()
+        return
     if replacement:
         with pytest.raises(ValueError, match="Incorrect production"):
             check(reader, tmp_path, BIND)

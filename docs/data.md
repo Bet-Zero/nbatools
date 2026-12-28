@@ -616,6 +616,8 @@ replace independent review of the fresh production migration digest.
 
 **During operation.** The updater SHA still identifies the claims, receipts
 and private lineage. Approval pins one website before source acquisition.
+The first observed generation and manifest must match the protected
+snapshot even if a later status response would have matched it.
 On a changed generation the updater checks the old snapshot before staging
 and the candidate through the pending switch. It checks the same website
 again after the last answer, including on unchanged days, monitoring and

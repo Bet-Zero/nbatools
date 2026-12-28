@@ -95,12 +95,16 @@ def website(restored_data, monkeypatch):
     from nbatools.http.api import app
 
     checked = datetime.fromisoformat(instant(restored_data))
-    site = Website(model.git("rev-parse", "HEAD").decode().strip())
     pins = SimpleNamespace(
         prepared_manifest_sha256=store.digest(restored_data / store.MANIFEST_PATH),
         answers_sha256=probe.answer_fingerprint(
             probe.answer_hashes(probe.reference_samples(restored_data))
         ),
+    )
+    site = Website(
+        model.git("rev-parse", "HEAD").decode().strip(),
+        restored_data.name,
+        pins.prepared_manifest_sha256,
     )
 
     class Clock(datetime):

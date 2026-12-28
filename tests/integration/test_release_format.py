@@ -3,6 +3,7 @@
 import ast
 import hashlib
 import json
+import shutil
 
 import pytest
 
@@ -10,7 +11,7 @@ from tools import release_contract as model
 
 ROOT = model.ROOT
 # Each new writer format needs its own independently reviewed layout and reader tests.
-LAYOUTS = {1: "856bea3b3a73aa5627295ec4a4086c7012d62954e034720f2caaf71036378017"}
+LAYOUTS = {1: "ccccead6b1bde14320c9c48b80a955c512d750203fefe6e0b5e48cf74ec3fe11"}
 # Review format changes against existing generations and both directions of rollout.
 # Deliberately exclude presentation, search, data caching and transport internals.
 SURFACE = {
@@ -67,6 +68,7 @@ SURFACE = {
         "_specs",
         "_validate_receipt",
         "_all_files",
+        "read_slice",
         "_SLICE_DIR",
         "logical_slice_paths",
         "build_receipt",
@@ -74,6 +76,7 @@ SURFACE = {
     "src/nbatools/data/data_source.py": (
         "ACTIVE_GENERATION_PATH",
         "GENERATION_MANIFEST_PATH",
+        "PLAYER_NAMES_PATH",
         "_GENERATION_PATTERN",
         "_SHA256_PATTERN",
         "_Generation",
@@ -88,13 +91,21 @@ SURFACE = {
         "_R2DataSource._generation_prefix",
     ),
     "src/nbatools/pipeline/generation_publication.py": (
+        "GENERATION_MANIFEST_PATH",
+        "GENERATION_MANIFEST_SCHEMA_VERSION",
+        "POINTER_SCHEMA_VERSION",
+        "SHA256_METADATA_KEY",
+        "_write_player_names",
         "_write_generation_manifest",
+        "_publish_r2_files",
         "_pointer_payload",
         "_parse_pointer",
     ),
     "src/nbatools/operations/daily_evidence.py": (
+        "SLICE",
         "RAW",
         "PROCESSED",
+        "CURRENT_INPUTS",
         "DAILY_DATASETS",
         "FILES",
         "CONTEXT_FILES",
@@ -108,7 +119,41 @@ SURFACE = {
     "tools/daily_update.py": ("_advance.pointer",),
     "tools/daily_store.py": ("TREES", "encode", "publication_pointer"),
     "tools/daily_publication.py": ("_pending",),
+    "tools/daily_supplements.py": ("Renewal.apply.binding",),
+    "tools/daily_reconciliation.py": (
+        "Recovery.__init__.self.ledger",
+        "Recovery.__init__.self.binding",
+    ),
+    "tools/daily_data_trial.py": ("require_daily_schema",),
+    "src/nbatools/pipeline/build_league_season_stats.py": ("run",),
+    "src/nbatools/pipeline/build_schedule_context_features.py": ("run.out_dir", "run.out_path"),
+    "src/nbatools/pipeline/build_team_game_features.py": (
+        "run.out_dir",
+        "run.out_path",
+        "run.keep",
+    ),
+    "src/nbatools/pipeline/build_game_features.py": ("run.out_dir", "run.out_path", "run.keep"),
+    "src/nbatools/pipeline/build_player_game_features.py": (
+        "run.out_dir",
+        "run.out_path",
+        "run.keep_cols",
+    ),
+    "src/nbatools/pipeline/pull_player_game_stats.py": (
+        "run.out_dir",
+        "run.out_path",
+        "run.keep_cols",
+    ),
+    "src/nbatools/pipeline/pull_team_game_stats.py": (
+        "run.out_dir",
+        "run.out_path",
+        "run.keep_cols",
+    ),
+    "src/nbatools/pipeline/pull_games.py": ("run.out_dir", "run.out_path", "run.keep_cols"),
+    "src/nbatools/pipeline/pull_schedule.py": ("run.out_dir", "run.out_path", "run.keep_cols"),
+    "src/nbatools/pipeline/official_schedule.py": ("normalize_official_schedule",),
     "tools/qualify_team_turnovers.py": (
+        "SUFFIX",
+        "SLICE",
         "SOURCE",
         "TABLE",
         "PROOF",
@@ -125,6 +170,8 @@ SURFACE = {
     "tools/qualify_current_context.py": ("_context_paths", "qualify_context"),
     "src/nbatools/data/team_turnovers.py": ("_counts", "approved_turnovers"),
     "src/nbatools/data/participation/rosters.py": (
+        "SLICE",
+        "SUFFIX",
         "RECEIPT",
         "ROSTER",
         "SERVICE",
@@ -149,7 +196,9 @@ def _surface(source, names):
                     visit(node.body, scope)
             if isinstance(node, ast.Assign):
                 keys = [
-                    prefix + target.id for target in node.targets if isinstance(target, ast.Name)
+                    prefix + ast.unparse(target)
+                    for target in node.targets
+                    if isinstance(target, (ast.Name, ast.Attribute))
                 ]
             elif isinstance(node, (ast.FunctionDef, ast.ClassDef)):
                 keys = [prefix + node.name]
@@ -163,7 +212,7 @@ def _surface(source, names):
 
     visit(tree.body)
     if selected.keys() != set(names):
-        raise ValueError("Missing stored-format definition")
+        raise ValueError(f"Missing stored-format definition {set(names) - selected.keys()}")
     return ast.Module(body=[selected[name] for name in names], type_ignores=[])
 
 
@@ -208,6 +257,44 @@ def test_committed_format_matches_qualified_layout():
     layout(lambda path: (ROOT / path).read_bytes())
 
 
+@pytest.mark.needs_data
+def test_daily_builders_preserve_published_column_layout(restored_data, tmp_path, monkeypatch):
+    """Exercise actual output paths and headers independently of the source fingerprint."""
+    from nbatools.operations.daily_evidence import KIND, PROCESSED, RAW, SEASON, SLICE
+    from nbatools.pipeline import (
+        build_game_features,
+        build_league_season_stats,
+        build_player_game_features,
+        build_schedule_context_features,
+        build_team_game_features,
+    )
+
+    parent = restored_data / SLICE
+    for table in RAW:
+        path = parent / "raw" / table / f"{SLICE.name}.csv"
+        dest = tmp_path / "data" / path.relative_to(parent)
+        dest.parent.mkdir(parents=True)
+        shutil.copyfile(path, dest)
+    monkeypatch.chdir(tmp_path)
+    for builder in (
+        build_team_game_features,
+        build_game_features,
+        build_schedule_context_features,
+        build_player_game_features,
+        build_league_season_stats,
+    ):
+        builder.run(SEASON, KIND)
+    output = tmp_path / "data/processed"
+    expected = {f"{name}/{SLICE.name}.csv" for name in PROCESSED}
+    assert {p.relative_to(output).as_posix() for p in output.rglob("*.csv")} == expected
+    for path in expected:
+        with (
+            (parent / "processed" / path).open("rb") as baseline,
+            (output / path).open("rb") as new,
+        ):
+            assert new.readline().strip() == baseline.readline().strip(), path
+
+
 @pytest.mark.parametrize(
     "file,old,new",
     [
@@ -219,6 +306,29 @@ def test_committed_format_matches_qualified_layout():
         ("daily_evidence.py", b"raw/team_game_turnovers/", b"raw/other/"),
         ("daily_update.py", b"previous_generation_id=parent.name", b"previous=parent.name"),
         ("daily_publication.py", b"pending_publication=", b"pending="),
+        ("daily_supplements.py", b"files={name: self.files", b"inputs={name: self.files"),
+        ("daily_reconciliation.py", b"dict(digest=fingerprint", b"dict(hash=fingerprint"),
+        ("build_player_game_features.py", b'"pts_last_5"', b'"points_last_5"'),
+        ("pull_team_game_stats.py", b'"team_abbr"', b'"abbr"'),
+        ("data_source.py", b'"metadata/player_names.csv"', b'"metadata/players.csv"'),
+        ("generation_publication.py", b'"first_seen"', b'"row"'),
+        (
+            "generation_publication.py",
+            b"GENERATION_MANIFEST_SCHEMA_VERSION = 1",
+            b"GENERATION_MANIFEST_SCHEMA_VERSION = 3",
+        ),
+        ("generation_publication.py", b"POINTER_SCHEMA_VERSION = 1", b"POINTER_SCHEMA_VERSION = 5"),
+        ("generation_publication.py", b"nbatools-sha256", b"stored-sha256"),
+        (
+            "generation_publication.py",
+            b"{GENERATIONS_DIR}/{generation}/{relative}",
+            b"{GENERATIONS_DIR}/v2/{generation}/{relative}",
+        ),
+        (
+            "qualified_slices.py",
+            b"receipt = json.loads(data_read_text(path))",
+            b'receipt = json.loads(data_read_text(path))["v2"]',
+        ),
         ("qualify_team_turnovers.py", b"schema_version=1", b"schema_version=2"),
         ("qualify_team_turnovers.py", b'proof["recovery"]', b'proof["ledger"]'),
         ("qualify_team_turnovers.py", b"total_tov=", b"total="),
@@ -229,6 +339,7 @@ def test_committed_format_matches_qualified_layout():
             b'service.rename(columns={"experience_years":"years"}).to_csv(index=False)',
         ),
         ("rosters.py", b"raw/player_service/", b"raw/service/"),
+        ("rosters.py", b"qualified_slices/{SUFFIX}", b"slices/{SUFFIX}"),
         ("qualify_current_context.py", b'updated["current_inputs"]', b'updated["inputs"]'),
         ("validation_control.py", b'"datasets"', b'"tables"'),
         ("validation_control.py", b'"key_columns"', b'"keys"'),

@@ -399,7 +399,11 @@ def test_scheduled_retry_reopens_real_checkpoint_and_preserves_alerts(job, monke
         lambda *a, **k: dict(ready=True, monitor=True, missing_due_games=[]),
     )
     monkeypatch.setattr(worker.publication, "SCHEDULED_BUCKET", "isolated")
-    monkeypatch.setattr(worker.Website, "approved", lambda code, event: worker.Website(CODE))
+    monkeypatch.setattr(
+        worker.Website,
+        "approved",
+        lambda code, event: worker.Website(CODE, seed["generation_id"], seed["manifest_sha256"]),
+    )
     monkeypatch.setattr(worker.Website, "check", lambda *args: None)
     monkeypatch.setattr(worker, "_publish", lambda *a: pytest.fail("unqualified publication"))
     calls = []

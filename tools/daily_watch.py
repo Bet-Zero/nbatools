@@ -143,6 +143,7 @@ def gaps(work, head, now):
 def monitor(reader, work, binding):
     site = Website.approved(binding.revision, os.environ["GITHUB_SHA"])
     head, index = inspect(reader, work)
+    site.require_snapshot(head)
     answers = _expected(reader, work, head, index, binding)
     observed = {}
     result = site.verify(
@@ -188,6 +189,7 @@ def restore(reader, work, binding):
         raise ValueError("Clean restoration differs from its published samples")
     if site is None:
         raise failure
+    site.require_snapshot(pointer)
     if not site.verify(pointer["generation_id"], pointer["manifest_sha256"], expected)["ok"]:
         raise ValueError("Recovered snapshot and hosted application differ")
     return dict(state="restored", cutoff=probe["probe"]["cutoff"], website=site.revision)

@@ -387,6 +387,7 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             if scheduled:
                 phase = "eligibility"
                 site = Website.approved(head["code_sha"], scheduled.workflow_revision)
+                site.require_snapshot(previous)
                 site.check(previous["generation_id"], previous["manifest_sha256"])
             phase = "acquisition"
             ledger = root / "cache/ledger.json"
@@ -446,6 +447,7 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             nonlocal site
             if scheduled and site is None:
                 site = Website.approved(head["code_sha"], scheduled.workflow_revision)
+                site.require_snapshot(previous)
             local = update.monitor(root, checked=checked)
             if scheduled:
                 if pins is None:

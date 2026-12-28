@@ -11,7 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from nbatools.operations.daily_evidence import SWITCH
-from tools import daily_store, live_service, preview_verification, published_data, schedule_release
+from tools import daily_store, preview_verification, published_data, schedule_release
 from tools import release_contract as releases
 from tools import release_eligibility as gate
 from tools.r2_publication import REPOSITORY
@@ -158,29 +158,66 @@ def quiet():
         data = api(f"actions/runs?status={status}&per_page=20")
         runs = data["workflow_runs"]
         if (
-            type(data["total_count"]) is not int
+            not isinstance(runs, list)
+            or type(data["total_count"]) is not int
             or data["total_count"] != len(runs)
             or any(
                 run["status"] != status or run["path"].split("@")[0] in PUBLISHERS for run in runs
             )
         ):
             raise EvidenceError("Cannot exclude queued or active maintenance or publication")
+    # A run can change state between the filtered queries. Check recent work in
+    # one unfiltered view per workflow as well, including new provider states.
+    for path in sorted(PUBLISHERS):
+        data = api(f"actions/workflows/{Path(path).name}/runs?per_page=20")
+        runs = data["workflow_runs"]
+        if (
+            not isinstance(runs, list)
+            or type(data["total_count"]) is not int
+            or min(data["total_count"], 20) != len(runs)
+            or any(
+                run["status"] != "completed" or run["path"].split("@")[0] != path for run in runs
+            )
+        ):
+            raise EvidenceError("Cannot exclude recent maintenance or publication")
     window(datetime.now(UTC))
 
 
-def snapshot():
-    fresh = live_service.status()
-    site = gate.Website(releases.revision(fresh["application_revision"]))
-    generation, manifest = fresh["active_generation"], fresh["manifest_sha256"]
-    if not re.fullmatch("daily-current-[0-9a-f]{24}", generation) or not re.fullmatch(
-        "[0-9a-f]{64}", manifest
+def git_preview(record, target, clone_event):
+    """Require provider evidence of Git origin in addition to the full SHA in metadata."""
+    if (
+        record.get("source", "git") != "git"
+        or "gitSource" in record
+        and (
+            not isinstance(record["gitSource"], dict)
+            or record["gitSource"]["type"] != "github"
+            or record["gitSource"]["sha"] != target
+            or str(record["gitSource"]["repoId"]) != str(gate.REPO_ID)
+        )
     ):
-        raise EvidenceError("Unexpected live generation or manifest")
-    live_service.identity(fresh, site.revision, generation, manifest)
-    return site, generation, manifest
+        raise EvidenceError("Conflicting preview source")
+    if clone_event is None:
+        if "source" not in record and "gitSource" not in record:
+            raise EvidenceError("Obtain the initial Vercel Git clone event for this deployment")
+        return
+    # The Vercel connector omits source and gitSource. Its initial build event
+    # carries the repository, ref and an abbreviated commit. Require a unique
+    # match in the full clone and the exact provider build interval.
+    event = releases.document(clone_event.read_bytes())
+    ref = record["meta"]["githubCommitRef"]
+    prefix = f"Cloning github.com/{REPOSITORY} (Branch: {ref}, Commit: "
+    match = re.fullmatch(re.escape(prefix) + r"([0-9a-f]{7,40})\)", event["text"])
+    if (
+        not match
+        or event["type"] != "stdout"
+        or event["info"]["type"] != "build"
+        or not record["createdAt"] <= event["created"] <= record["ready"]
+        or releases.git("rev-parse", "--disambiguate=" + match[1]).decode().splitlines() != [target]
+    ):
+        raise EvidenceError("Unverified Vercel Git clone event")
 
 
-def preview(deployment, target, root, manifest):
+def preview(deployment, target, root, manifest, clone_event):
     """Bind a separately obtained Vercel deployment record before asking for a share."""
     record = releases.document(deployment.read_bytes())
     meta = record["meta"]
@@ -195,19 +232,12 @@ def preview(deployment, target, root, manifest):
         or record["target"] not in (None, "preview")
         or f"{meta['githubOrg']}/{meta['githubRepo']}" != REPOSITORY
         or meta["githubCommitSha"] != target
-        or record.get("source", "git") != "git"
-        or "gitSource" in record
-        and (
-            not isinstance(record["gitSource"], dict)
-            or record["gitSource"]["type"] != "github"
-            or record["gitSource"]["sha"] != target
-            or str(record["gitSource"]["repoId"]) != str(gate.REPO_ID)
-        )
         or not re.fullmatch(
             r"nbatools-[a-z0-9]{9}-zeros-projects-686e97fc\.vercel\.app", record["url"]
         )
     ):
         raise EvidenceError("Expected the approved immutable Git preview in this Vercel project")
+    git_preview(record, target, clone_event)
     origin = "https://" + record["url"]
     print(f"Checking {record['id']} at {origin} for {target}")
     with preview_verification.preview_session(origin) as session:
@@ -258,7 +288,9 @@ def require_protection():
         ) from None
 
 
-def qualify(target, reviewed, *, migration=False, deployment=None, root=None, receipt=None):
+def qualify(
+    target, reviewed, *, migration=False, deployment=None, root=None, receipt=None, clone_event=None
+):
     """Never infer approval from a local tracking ref, a running website or its data."""
     releases.revision(target)
     releases.revision(reviewed)
@@ -272,7 +304,8 @@ def qualify(target, reviewed, *, migration=False, deployment=None, root=None, re
     updater = target if migration else installed
     if daily_store.code_revision() != updater:
         raise EvidenceError("Use the clean proposed updater or registered verifier checkout")
-    site, generation, manifest = snapshot()
+    site = gate.Website.observe()
+    generation, manifest = site.generation, site.manifest
     website = site.revision if migration else target
     history = releases.history(tip, target, installed, site.revision)
     if installed == releases.PREDECESSOR and (not migration or site.revision != installed):
@@ -292,10 +325,10 @@ def qualify(target, reviewed, *, migration=False, deployment=None, root=None, re
     checks(gate.qualify(website, updater, tip))
     if migration:
         checks(gate.foundation(updater))
-    if deployment or root:
+    if deployment or root or clone_event:
         if migration or not deployment or not root or root.name != generation:
             raise EvidenceError("A website preview requires the current verified data tree")
-        preview(deployment, target, root, manifest)
+        preview(deployment, target, root, manifest, clone_event)
         # The interactive preview can take time. Refresh mutable GitHub evidence.
         require_protection()
         checks(gate.foundation(website))
@@ -321,6 +354,11 @@ def main():
     )
     parser.add_argument("--candidate", type=Path, help="Restored generation directory for preview")
     parser.add_argument(
+        "--clone-event",
+        type=Path,
+        help="Initial Vercel clone event JSON when the deployment omits its Git source",
+    )
+    parser.add_argument(
         "--active-receipt", type=Path, help="Restored active receipt if retiring reader support"
     )
     args = parser.parse_args()
@@ -332,6 +370,7 @@ def main():
             deployment=args.preview,
             root=args.candidate,
             receipt=args.active_receipt,
+            clone_event=args.clone_event,
         )
     except EvidenceError as error:
         sys.exit(str(error))

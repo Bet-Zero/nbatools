@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 from dataclasses import dataclass
 
 import requests
@@ -91,19 +92,40 @@ def qualify(website, updater, event):
 @dataclass(frozen=True)
 class Website:
     revision: str
+    generation: str
+    manifest: str
+
+    @classmethod
+    def observe(cls):
+        fresh = live_service.status()
+        generation, manifest = fresh["active_generation"], fresh["manifest_sha256"]
+        if (
+            not isinstance(generation, str)
+            or not re.fullmatch("daily-current-[0-9a-f]{24}", generation)
+            or not isinstance(manifest, str)
+            or not re.fullmatch("[0-9a-f]{64}", manifest)
+        ):
+            raise EvidenceError("Unexpected live generation or manifest")
+        site = cls(releases.revision(fresh["application_revision"]), generation, manifest)
+        live_service.identity(fresh, site.revision, generation, manifest)
+        return site
 
     @classmethod
     def approved(cls, updater, event):
-        fresh = live_service.status()
-        site = cls(releases.revision(fresh["application_revision"]))
-        live_service.identity(
-            fresh, site.revision, fresh["active_generation"], fresh["manifest_sha256"]
-        )
+        site = cls.observe()
         try:
             qualify(site.revision, updater, event)
         except Exception:
             raise EvidenceError("Website history, contract or Foundation run unverified") from None
         return site
+
+    def require_snapshot(self, protected):
+        # A later good reply cannot repair a mismatch in the first observation.
+        if (self.generation, self.manifest) != (
+            protected["generation_id"],
+            protected["manifest_sha256"],
+        ):
+            raise EvidenceError("Initial website snapshot differs from the protected publication")
 
     def check(self, generation, manifest):
         live_service.identity(live_service.status(), self.revision, generation, manifest)

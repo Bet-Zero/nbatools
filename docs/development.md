@@ -256,10 +256,15 @@ main and obtain a fresh verdict on its resulting head before merging it.
    Obtain the deployment object as JSON directly from the trusted Vercel
    control plane. Confirm Git provenance, repository, SHA, project, READY
    state, deployment ID and exact immutable URL independently. A supplied file
-   cannot authenticate its origin. Some API views omit Git source details.
-   Stop if provenance is unclear. Use the current restored generation and
-   the registered updater checkout. Enter only an existing deployment-scoped
-   share at the hidden prompt after comparing the printed ID and URL. Keep
+   cannot authenticate its origin. When the connector omits both `source`
+   and `gitSource`, obtain the initial `Cloning github.com/Bet-Zero/nbatools`
+   build event directly from the same deployment's build logs. Save that
+   event object privately as JSON and add `--clone-event "$event_json"`
+   to the preview command. The abbreviated commit must uniquely resolve
+   to the approved full SHA. Stop if provenance is unclear. Use the current
+   restored generation and the registered updater checkout. Enter only an
+   existing deployment-scoped share at the hidden prompt after comparing
+   the printed ID and URL. Keep
    credentials out of shell history, files and logs. Follow the owner's
    procedure for closing preview access.
 
@@ -301,7 +306,9 @@ layout. Other missing, malformed or incompatible contracts stop the operation.
 
 The [Foundation storage test](../tests/integration/test_release_format.py)
 fingerprints selected pointer, manifest, reuse, slice, column, roster, context
-and turnover definitions on both sides. Comments, presentation, search and
+and turnover definitions on both sides. The restored-data suite also rebuilds
+the five daily processed tables and compares the files and column headers
+with the published slice. Comments, presentation, search and
 unrelated cache changes stay outside this check. The updater does not compare
 source hashes between releases. Inspect a changed layout with
 

@@ -578,7 +578,7 @@ def test_site_change_during_publication_restores_original_then_retries(
     original = client.objects[POINTER]
     authority = args["authority"]
     live = start
-    site = Website(start)
+    site = Website(start, BASE, authority.base_manifest_sha256)
     assert site.revision != authority.code_sha
     stage = client.paginate
 
@@ -619,7 +619,7 @@ def test_site_change_during_publication_restores_original_then_retries(
         assert client.put_order.count(POINTER) == 2
         assert store.read(args["journal"] / "result.json")["state"] == "restored"
         args["journal"].rename(tmp_path / "first-attempt")
-        site = Website(then)
+        site = Website(then, BASE, authority.base_manifest_sha256)
     final = release.publish(client, "dummy", **args)
     assert store.read(args["journal"] / "result.json")["state"] == "verified"
     assert client.objects[POINTER] == store.encode(store.publication_pointer(final))
