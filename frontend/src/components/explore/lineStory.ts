@@ -13,7 +13,7 @@ import {
   thresholdAction,
 } from "./gameScope";
 import { boxCount, linePhrase, shot } from "./linePhrase";
-import { competition } from "./split";
+import { competition, sampleCount, sampleUnit } from "./split";
 
 import { observedSample, singleSample } from "./singleSample";
 
@@ -219,7 +219,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     s.wins <= n &&
     c.get(row) === s.wins / n;
   const frequency = event?.rate ? event.count : won ? s.wins : undefined;
-  const outcome = q.steps.some((step) => "wl" in step);
+  const outcome = q.steps.find((step) => "wl" in step);
   const line = !observed && !gameList && linePhrase(row, columns);
   // A mix of totals and averages may refer to the same stat twice. In a
   // complete last-N sample, the record adds context without conflating them.
@@ -324,6 +324,20 @@ export function lineStory(result: GameResult, columns: Column[]) {
       end =
         (scope.matchup ? " " + scope.matchup : "") +
         (spokenRange ? " from " + range + "." : includeSeason ? "." : time);
+    } else if (
+      team &&
+      outcome &&
+      simple &&
+      !scope.limit &&
+      !q.period &&
+      q.steps.every((step) => "wl" in step || "venue" in step)
+    ) {
+      lead = subject + (outcome.wl === "W" ? " won " : " lost ");
+      value = label(
+        sampleCount(n, simple.noun.replace(/(wins|losses)$/, "games")),
+      );
+      end =
+        (scope.opponent ? " against " + clubName(scope.opponent) : "") + time;
     } else {
       lead = subject + (team ? " played " : " appeared in ");
       value = games;
@@ -428,14 +442,20 @@ export function lineStory(result: GameResult, columns: Column[]) {
     scope &&
     !scope.limit &&
     !scope.matchup &&
+    c.get(row) === n &&
     !q.period &&
     !event &&
     !simple?.details.length &&
     q.steps.every((step) => "stat" in step || "wl" in step || "venue" in step);
+  // An opponent takes over the tag. Put the outcome in the count's unit
+  // and voice any thresholds separately, without repeating the count.
+  const against = countShown && scope.opponent && scope.before;
   const context = [
     frequency != null
       ? amount(frequency) + " of " + selection.replace(/^Last /, "the last ")
-      : !countShown && selection !== facet && selection,
+      : against
+        ? start(list.format(against.stats))
+        : !countShown && selection !== facet && selection,
     gameList && !outcome && record && record + " record",
     scope && (dated.startsWith("during ") && !scope.limit ? "" : span),
     !range && !scope?.career && recorded.trim(),
@@ -456,6 +476,7 @@ export function lineStory(result: GameResult, columns: Column[]) {
     value,
     end,
     condition: facet,
+    countUnit: against && outcome ? sampleUnit(n, against.noun) : undefined,
     focus: scope?.career || event ? undefined : scope?.focus,
     coverage: (exactDates: boolean, classic: boolean) =>
       range || scope?.career
@@ -464,6 +485,11 @@ export function lineStory(result: GameResult, columns: Column[]) {
               "For " +
                 (teams.length === 2 ? list.format(teams) : teams.join(", ")),
             !exactDates && sampleSpan,
+            // A late first match says nothing about whether earlier
+            // seasons were played. Keep the league boundary explicit.
+            scope?.career &&
+              !boundary &&
+              "League data since " + q.season.replace("-", "–"),
             !scope?.career &&
               !(classic && spokenRange) &&
               (sampleSpan ? "Searched " + range : range),

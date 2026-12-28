@@ -122,13 +122,12 @@ export function splitOutcome(q: GameRequest) {
   );
 }
 export function sampleCount(n: number, outcome: string) {
-  return (
-    n +
-    " " +
-    (n === 1
-      ? outcome.replace(/losses$/, "loss").replace(/(win|game)s$/, "$1")
-      : outcome)
-  );
+  return n + " " + sampleUnit(n, outcome);
+}
+export function sampleUnit(n: number, outcome: string) {
+  return n === 1
+    ? outcome.replace(/losses$/, "loss").replace(/(win|game)s$/, "$1")
+    : outcome;
 }
 
 export function competition(q: GameRequest) {

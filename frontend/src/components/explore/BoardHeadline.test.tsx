@@ -1242,7 +1242,8 @@ it.each(["Classic", "Comparison", "Minimal", "Context"])(
       expect(card.querySelector(".hero")).toHaveTextContent(
         /Career search.*vs STR/,
       );
-      expect(card).not.toHaveTextContent(/1999|earlier games|debut/i);
+      expect(card).toHaveTextContent("League data since 1999–00");
+      expect(card).not.toHaveTextContent(/earlier games|debut/i);
     }
     r.notes = [];
     rerender(renderLine());
@@ -1368,6 +1369,62 @@ it.each(["Comparison", "Context", "Minimal"])(
       expect(el.querySelector(".matchScope")).not.toHaveTextContent(
         /6 (games|wins)/,
       );
+    }
+  },
+);
+
+it.each(["Classic", "Comparison", "Context", "Minimal"])(
+  "keeps outcome and scoring conditions when the opponent occupies the tag in %s",
+  (style) => {
+    const r = answer("count");
+    Object.assign(r.request, {
+      subject: "team",
+      group_by: "team",
+      player_ids: undefined,
+      team_ids: [1],
+      opponent_ids: [2],
+      steps: [{ wl: "L" }, { venue: "away" }],
+    });
+    Object.assign(r.rows[0], {
+      player_id: null,
+      player_name: null,
+      team_id: 1,
+      team_name: "Green Stars",
+      sample: { ...r.rows[0].sample, wins: 0, losses: 6 },
+    });
+    r.identities = {
+      players: [],
+      teams: [
+        { id: 1, name: "Green Stars", abbr: "GST" },
+        { id: 2, name: "Red Suns", abbr: "RSN" },
+      ],
+    };
+    const view = () => (
+      <BoardHeadline
+        result={r}
+        style={style}
+        columns={requestedColumns(r)}
+        heading=""
+        total={1}
+      />
+    );
+    const { container, rerender } = render(view());
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(/Green Stars.*Red Suns/i);
+      expect(card).toHaveTextContent(
+        style === "Classic" ? /lost 6 road games/ : /6 road losses/,
+      );
+      expect(card).not.toHaveTextContent(/played 6 road losses/i);
+    }
+    r.request.steps = [{ stat: "pts", min_value: 105 }];
+    rerender(view());
+    for (const card of [container, copyCard(container)]) {
+      expect(card).toHaveTextContent(/Red Suns/i);
+      expect(card).toHaveTextContent(/at least 105 points/i);
+      if (style !== "Classic")
+        expect(card.querySelector(".matchScope")).not.toHaveTextContent(
+          "6 games",
+        );
     }
   },
 );

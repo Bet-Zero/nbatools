@@ -226,6 +226,7 @@ export function BoardHeadline({
             frequency: !!solo.frequency,
             unit:
               solo.frequency ??
+              solo.countUnit ??
               (["games", "count"].includes(q.calculation) &&
               lead.sample.performances === 1 &&
               c.title === "games"
