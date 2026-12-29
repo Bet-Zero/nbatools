@@ -261,10 +261,11 @@ resulting head before merging.
    and `gitSource`, obtain the initial `Cloning github.com/Bet-Zero/nbatools`
    build event directly from the same deployment's build logs. Save that
    event object privately as JSON and add `--clone-event "$event_json"`
-   to the preview command. The ref and build interval must match and the
-   abbreviated commit must uniquely resolve to the approved full SHA.
-   Both retained Git previews checked in December 2026 used this connector
-   path. Fetch the deployment by ID with Git details requested. Preserve
+   to the preview command. Match the ref, require
+   `createdAt <= event.created <= ready` and resolve the abbreviated commit
+   uniquely to the approved full SHA. Both retained Git previews checked in
+   December 2026 logged the clone before `buildingAt`. Use `createdAt` as
+   the lower bound. Fetch the deployment by ID with Git details requested. Preserve
    every field returned. An explicit source other than `git`, including
    `api-trigger-git-deploy` or `git-deploy-hook`, stops verification even
    with a clone event. Never strip a conflicting field. Bring the provider
