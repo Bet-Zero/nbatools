@@ -455,6 +455,46 @@ def test_runner_cannot_report_success_without_independent_private_readback(day, 
     assert len(day.acquired) == 1 and len(day.public.put_order) == 4
 
 
+@pytest.mark.parametrize("pin", ["base_receipt_sha256", "base_manifest_sha256", "base_generation"])
+def test_wrong_parent_never_enters_the_private_journal(day, tmp_path, monkeypatch, pin):
+    """A public refusal alone cannot protect a runner that already saved a bad transaction."""
+    before = day.public.objects[POINTER]
+    previous = watch.latest(day.private)
+    head = json.loads(day.private.fetch(previous))["files"][worker.HEAD]
+    verified = store.verified_state
+    injected = []
+
+    def other_parent(*args, **kwargs):
+        pointer, receipt, pins = verified(*args, **kwargs)
+        if pointer["generation_id"] == NEXT:
+            # Model a staged candidate that was verified against a different parent.
+            other = "daily-current-" + "f" * 24 if pin == "base_generation" else "f" * 64
+            assert getattr(pins, pin) != other
+            pins = replace(pins, **{pin: other})
+            injected.append(pins)
+        return pointer, receipt, pins
+
+    with monkeypatch.context() as fault:
+        fault.setattr(store, "verified_state", other_parent)
+        result = day.run("morning")
+    assert injected and result["state"] == "failed" and result["failure_stage"] == "publication"
+    assert not day.public.put_order and day.public.objects[POINTER] == before
+    assert (tmp_path / "morning/worker" / store.POINTER).read_bytes() == before
+
+    # The slot claim changes. Every durable version, even one later superseded,
+    # must still point at the exact original worker head without a transaction.
+    current = watch.latest(day.private)
+    seen = set()
+    while current != previous:
+        assert current not in seen
+        seen.add(current)
+        index = json.loads(day.private.fetch(current))
+        assert index["files"][worker.HEAD] == head
+        current = index["previous"]
+    assert seen
+    assert day.run("afternoon", retry=True)["state"] == "verified"
+
+
 @pytest.mark.parametrize(
     "change",
     ["acquisition", "allowance", "last_answer", "answer", "verdict", "timestamp", "stale", "late"],

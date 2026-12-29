@@ -503,16 +503,16 @@ def test_context_renewal_writes_all_four_installed_tables(tmp_path, monkeypatch,
     def read_csv(path, **kw):
         return pd.read_csv(stage / path, **kw)
 
-    # Feed players in reverse roster order to distinguish an ID join from row alignment.
+    # Reverse roster order and repeat a player in another game. The join must use player IDs.
     monkeypatch.setenv("DATA_SOURCE", "local")
     monkeypatch.setattr(rosters, "read_csv", read_csv)
     monkeypatch.setattr(rosters, "_prior_players", lambda ids, season: set())
-    population, _ = rosters.attach_population(
-        players.iloc[::-1].reset_index(drop=True), SEASON, {"position", "rookie"}
-    )
-    assert population.player_id.tolist() == [20, 10]
-    assert population.position.tolist() == ["C", "G"]
-    assert population.rookie.tolist() == ["yes", "yes"]
+    appearances = players.iloc[[1, 0, 1]].reset_index(drop=True)
+    appearances.loc[2, "game_id"] = "0022600002"
+    population, _ = rosters.attach_population(appearances, SEASON, {"position", "rookie"})
+    assert population.player_id.tolist() == [20, 10, 20]
+    assert population.position.tolist() == ["C", "G", "C"]
+    assert population.rookie.tolist() == ["yes", "yes", "yes"]
 
     sides = boxes.assign(
         opponent_team_id=list(reversed(boxes.team_id.tolist())),
