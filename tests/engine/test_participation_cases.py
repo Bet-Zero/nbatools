@@ -12,6 +12,7 @@ import pytest
 
 from nbatools.data.player_games import EvidenceUnavailable
 from nbatools.engine import PlayerGameRequest, execute
+from tests.data.test_membership import raw_membership
 
 pytestmark = pytest.mark.needs_data
 LAL, BOS, NYK, SEA, PHI = 1610612747, 1610612738, 1610612752, 1610612760, 1610612755
@@ -82,12 +83,13 @@ class Boxes:
         assert result.cutoff.isoformat() == self.cutoff
         return result
 
-    def check(self, ids, steps, player=None, calculation="record", **scope):
+    def check(self, ids, steps, player=None, calculation="record", *, excluded=0, **scope):
         result = self.run(steps, player, calculation, **scope)
         rows = self.played[self.team, player] if player else self.box
         n, wins = len(ids), len(ids & self.wins)
         sample = result.matched
-        assert result.complete and not result.excluded and result.qualified == sample
+        assert result.excluded == excluded and result.complete == (excluded == 0)
+        assert result.qualified == sample
         assert sample.games == sample.performances == sample.team_games == n
         assert (sample.wins, sample.losses) == (wins, n - wins)
         for stat in ("pts", "reb", "ast"):
@@ -245,10 +247,15 @@ def test_moving_season_separate_from_dated_examples(restored_data):
     assert not lal.played[LAL, DAVIS] and not phi.played[PHI, DAVIS]
     lal.context_only(lal.ids)
     played = set(phi.played[PHI, JAMES])
-    dates = [phi.box[i]["game_date"] for i in played]
-    missed = phi.ids - played
-    assert all(min(dates) < phi.box[i]["game_date"] < max(dates) for i in missed)
-    phi.check(missed, [presence(JAMES, "missed")], calculation="count")
+    without = phi.ids - played
+    phi.check(without, [presence(JAMES)], calculation="count")
+    # The newest game can precede the next appearance that confirms membership.
+    # Count only absences bracketed on this team and require every unknown to be disclosed.
+    on_team = raw_membership(restored_data, JAMES)
+    membership = {i: on_team(phi.box[i]["game_date"], PHI) for i in without}
+    missed = {i for i in without if membership[i]}
+    unknown = sum(value is None for value in membership.values())
+    phi.check(missed, [presence(JAMES, "missed")], calculation="count", excluded=unknown)
     phi.context_only(played, player=JAMES)
     phi.check(played, [presence(DAVIS)], JAMES, "average")
 
