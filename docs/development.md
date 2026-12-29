@@ -318,8 +318,9 @@ fingerprints selected pointer, manifest, reuse, slice, column, roster, context
 and turnover definitions on both sides. It also exercises the core and context
 writers against the [format 1 paths and ordered headers](../tests/integration/release_format_1.json).
 It checks raw player precision, missing history, rest categories and the
-standings reader on generated rows. The restored-data suite checks all 16 daily
-CSVs on a fully qualified generation and rebuilds the five processed tables.
+standings, ratings and roster readers on generated rows. The restored-data
+suite checks all 16 daily CSVs on a fully qualified generation and rebuilds
+the five processed tables.
 Comments, presentation, search and separate cache helpers stay outside the
 fingerprint. Editing a selected method such as `_fetch` still triggers review,
 even for a cache-only change. A compatible refactor does not require migration.
@@ -375,11 +376,12 @@ both the website and its rollback target have contracts.
   the unconditional one-job workflow bytes. Review changes to CI, Makefile
   and skipped tests. Qualify any new CI digest in an updater migration first
   and retain the previously approved digest for rollback.
-- **Never rerun an old Foundation run on main.** The latest attempt replaces
-  the evidence for that SHA. A pending or failed rerun can make the live
-  website or rollback target ineligible. Reproduce failures locally or on
-  an isolated branch. Renew evidence through a reviewed merge and successful
-  Foundation push on the new main commit.
+- **Never rerun an old Foundation run on main.** The updater uses the
+  Foundation push with the highest run ID for each SHA. Rerunning it
+  can make the live website or rollback target ineligible while the run
+  is pending or if it fails. Reproduce failures locally or on an isolated
+  branch. Renew evidence through a reviewed merge and successful Foundation
+  push on the new main commit.
 - This split trusts protected main, Git-only deployment and the owner's
   control over the alias. A privileged change outside the process could
   substitute another eligible main build or weaken protection between releases.

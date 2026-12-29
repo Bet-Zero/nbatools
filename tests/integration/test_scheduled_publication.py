@@ -151,6 +151,7 @@ def day(tmp_path, history, evidence, monkeypatch):  # noqa: F811
         history=history,
         github=evidence,
         acquired=[],
+        roles=[],
         change=None,
     )
 
@@ -204,8 +205,11 @@ def day(tmp_path, history, evidence, monkeypatch):  # noqa: F811
     monkeypatch.setitem(storage.WRITERS, "DAILY", "dummy")
 
     def connect(role, usage):
-        bucket = {"DAILY": public, "RECOVERY": private.client}[role]
-        config = SimpleNamespace(bucket_name=storage.WRITERS[role], endpoint_url="https://invalid")
+        state.roles.append(role)
+        bucket = {"DAILY": public, "RECOVERY": private.client, "BACKUP": private.client}[role]
+        config = SimpleNamespace(
+            bucket_name=(storage.READ_ONLY | storage.WRITERS)[role], endpoint_url="https://invalid"
+        )
         bucket.meta = SimpleNamespace(events=SimpleNamespace(register_first=lambda *_: None))
         bucket.close = lambda: None
         return storage.BoundedClient(bucket, storage.Guard(config, role, usage))
@@ -292,37 +296,15 @@ def test_scheduled_command_reaches_publication_only_with_the_registered_workflow
     binding = day.binding
     event = day.history.commit(worker.WORKFLOW_PATH, binding.render().encode())
 
-    def run_record(path):
-        assert path == "/actions/runs/321"
-        return dict(
-            id=321,
-            repository=dict(full_name=worker.REPOSITORY),
-            head_branch="main",
-            head_sha=event,
-            path=worker.WORKFLOW_PATH,
-            run_attempt=1,
-            event="schedule",
-        )
-
     # Environment policy and account reporting have separate tests.
-    monkeypatch.setattr(schedule_release.policy, "api", run_record)
     monkeypatch.setattr(schedule_release.daily_access, "check_environment", lambda: None)
     monkeypatch.setattr(
         storage, "account_usage", lambda: storage.Usage(datetime.now(UTC), 1000, 0, 0)
     )
-    monkeypatch.setattr(daily_runner.sys, "argv", ["tools.daily_runner", "update"])
-    summary = tmp_path / "summary"
-    work = tmp_path / "command"
-    work.mkdir()
     for key, value in dict(
-        RUNNER_TEMP=str(work),
-        GITHUB_STEP_SUMMARY=str(summary),
         GITHUB_SHA=event,
         GITHUB_WORKFLOW_SHA=event,
         GITHUB_JOB="maintenance",
-        GITHUB_RUN_ID="321",
-        SLOT="17 9 * * *",
-        OPERATION="",
         REVIEWED_CODE=binding.revision,
         APPROVED_LINEAGE_SHA256=binding.lineage_sha256,
         ACTIVATION=binding.activation,
@@ -333,17 +315,94 @@ def test_scheduled_command_reaches_publication_only_with_the_registered_workflow
     ).items():
         monkeypatch.setenv(key, value)
 
+    def command(mode, run_id, slot):
+        # Each invocation gets a clean runner directory, event and job summary.
+        work = tmp_path / str(run_id)
+        work.mkdir()
+        summary = work / "summary"
+        trigger = "schedule" if slot else "workflow_dispatch"
+
+        def run_record(path):
+            assert path == f"/actions/runs/{run_id}"
+            return dict(
+                id=run_id,
+                repository=dict(full_name=worker.REPOSITORY),
+                head_branch="main",
+                head_sha=event,
+                path=worker.WORKFLOW_PATH,
+                run_attempt=1,
+                event=trigger,
+                actor=dict(id=schedule_release.policy.OWNER_ID),
+            )
+
+        monkeypatch.setattr(schedule_release.policy, "api", run_record)
+        monkeypatch.setattr(daily_runner.sys, "argv", ["tools.daily_runner", mode])
+        monkeypatch.setenv("RUNNER_TEMP", str(work))
+        monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+        monkeypatch.setenv("GITHUB_RUN_ID", str(run_id))
+        monkeypatch.setenv("GITHUB_EVENT_NAME", trigger)
+        monkeypatch.setenv("SLOT", slot)
+        monkeypatch.setenv("OPERATION", "" if slot else "verify")
+        status = daily_runner.main()
+        return status, summary.read_text()
+
     with monkeypatch.context() as fault:
         fault.setenv("APPROVED_LINEAGE_SHA256", "f" * 64)
-        assert daily_runner.main() == 1
-        assert not day.acquired and not day.public.put_order
-    assert daily_runner.main() == 0
-    assert "New statistics are live. Independent checks passed." in summary.read_text()
+        assert command("update", 320, "17 9 * * *")[0] == 1
+        assert not day.roles and not day.acquired and not day.public.put_order
+
+    status, summary = command("update", 321, "17 9 * * *")
+    assert status == 0 and "New statistics are live. Independent checks passed." in summary
     assert day.acquired == day.github.checked == [day.history.site]
     with day.approved():
         head, _ = watch.inspect(day.private, tmp_path / "check")
     assert head["hosted"] and head["generation_id"] == NEXT and "transaction" not in head
     assert head["receipt_sha256"] == json.loads(day.public.objects[POINTER])["receipt_sha256"]
+
+    # The scheduled monitor and the owner's verification must use only the backup reader.
+    monkeypatch.delenv("RECOVERY_ACCESS_KEY_ID")
+    monkeypatch.delenv("DAILY_ACCESS_KEY_ID")
+    before = day.private.client.objects.copy(), day.public.objects.copy()
+    day.clock.instant = datetime.fromisoformat(NOW) + timedelta(minutes=30)
+    for mode, run_id, slot, message in (
+        ("monitor", 322, "47 */2 * * *", "backup records agree"),
+        ("restore", 323, "", "recovered the database and verified it against the website"),
+    ):
+        day.roles.clear()
+        status, summary = command(mode, run_id, slot)
+        assert status == 0 and message in summary
+        assert f"Website release {day.history.site}." in summary
+        assert day.roles == ["BACKUP"]
+        assert (day.private.client.objects, day.public.objects) == before
+
+
+@pytest.mark.parametrize(
+    "fault,reason",
+    [
+        ("answer", "Recovered snapshot and hosted application differ"),
+        ("backup", "Private backup changed during recovery"),
+    ],
+)
+def test_clean_restore_needs_matching_live_answers_and_stable_backup(
+    day, tmp_path, monkeypatch, fault, reason
+):
+    earlier = day.private.client.objects[worker_recovery.HEAD]
+    assert day.run("update")["state"] == "verified"
+    if fault == "answer":
+        day.change = "answer"  # The independent restore still has the correct answers.
+    else:
+        restore = worker.update.clean_restore
+
+        def replaced(*args):
+            probe = restore(*args)
+            assert probe["state"] == "restored"
+            day.private.client.objects[worker_recovery.HEAD] = earlier
+            return probe
+
+        monkeypatch.setattr(worker.update, "clean_restore", replaced)
+    reader = worker_recovery.Recovery(day.private.client)
+    with day.approved(), pytest.raises(ValueError, match=reason):
+        watch.restore(reader, tmp_path, day.binding)
 
 
 def test_runner_refuses_shared_writer_credentials(day, monkeypatch):
@@ -469,8 +528,9 @@ def test_scheduled_failure_retains_prior_then_retries(day, tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize("interrupted", ["intent", "pending", "final"])
+@pytest.mark.parametrize("retry", [False, True], ids=["same-slot", "afternoon"])
 def test_cold_runner_settles_switch_before_any_release_check(
-    day, interrupted, tmp_path, monkeypatch
+    day, interrupted, retry, tmp_path, monkeypatch
 ):
     prior = day.public.objects[POINTER]
     snapshots = {}
@@ -506,15 +566,43 @@ def test_cold_runner_settles_switch_before_any_release_check(
             # The prior generation is still healthy, but a switch is outstanding.
             with pytest.raises(ValueError, match="Unresolved publication"):
                 watch.monitor(day.private, tmp_path / "monitor", day.binding)
+            blocked = tmp_path / "blocked"
+            blocked.mkdir()
+            with pytest.raises(ValueError, match="Interrupted publication needs recovery"):
+                watch.restore(day.private, blocked, day.binding)
 
-    def unavailable(*args):
-        pytest.fail("An interrupted switch must settle without GitHub or the website")
+    expected = final if committed else prior
+    observed = []
+
+    def unavailable(url, *args):
+        if not retry:
+            pytest.fail("A duplicate must settle the interrupted switch without website access")
+        # A fresh afternoon claim may attempt eligibility, but only after the
+        # interrupted morning run is settled in both durable stores.
+        head, _ = watch.inspect(day.private, tmp_path / f"observed-{len(observed)}")
+        observed.append((url, day.public.objects[POINTER], head))
+        raise ConnectionError("Website unavailable")
 
     monkeypatch.setattr(live_service, "fetch", unavailable)
-    monkeypatch.setattr(release_eligibility, "api", unavailable)
+    monkeypatch.setattr(
+        release_eligibility, "api", lambda path: pytest.fail("Unexpected CI lookup")
+    )
     for runner in ("replacement", "duplicate"):
-        assert day.run(runner)["state"] == "pending"  # The original slot remains claimed.
-        expected = final if committed else prior
+        result = day.run(runner, retry=retry)
+        if retry:
+            assert result["state"] == "failed"
+            # Only the first invocation enters eligibility. A duplicate returns the saved claim.
+            if runner == "replacement":
+                assert result["failure_stage"] == "eligibility"
+            ((url, pointer, head),) = observed
+            assert url == live_service.BASE_URL + "/freshness" and pointer == expected
+            assert (
+                "transaction" not in head
+                and head["receipt_sha256"] == json.loads(expected)["receipt_sha256"]
+            )
+        else:
+            # The original morning slot remains claimed.
+            assert result["state"] == "pending" and not observed
         assert day.public.objects[POINTER] == expected
         assert (tmp_path / runner / "worker" / store.POINTER).read_bytes() == expected
         head = store.read(tmp_path / runner / "vault" / worker.HEAD)

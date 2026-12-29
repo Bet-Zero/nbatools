@@ -355,11 +355,13 @@ def test_daily_core_writers_match_installed_format(tmp_path):
     assert calendar.rest_advantage.eq("unknown").equals(missing)
 
 
-def test_context_renewal_writes_all_four_installed_tables(tmp_path, monkeypatch):
+@pytest.mark.parametrize("same_division", [True, False])
+def test_context_renewal_writes_all_four_installed_tables(tmp_path, monkeypatch, same_division):
     """Use two matching sides and a rookie on each. Exercise the actual CSV writers."""
     import pandas as pd
 
-    from nbatools.data import basketball
+    from nbatools.data import basketball, ratings
+    from nbatools.data.participation import rosters
     from nbatools.operations.daily_evidence import CONTEXT_FILES, KIND, RECEIPT, SEASON, SLICE
     from tests.data.test_season_context import inputs
     from tools import qualify_current_context as context
@@ -427,15 +429,16 @@ def test_context_renewal_writes_all_four_installed_tables(tmp_path, monkeypatch)
         MeasureType="Advanced",
         PerMode="PerGame",
     )
+    division_ranks = [1, 2] if same_division else [1, 1]
     source(
         "standings",
         "Standings",
         standings.rename(columns=str.upper).assign(
             TEAM_ABBREVIATION=["A", "B"],
-            DIVISION_RANK=[1, 1],
+            DIVISION_RANK=division_ranks,
             GAMES_BACK=[0, 1],
             Streak=["W 1", "L 1"],
-            DIVISION=["First", "Second"],
+            DIVISION=["First", "First" if same_division else "Second"],
         ),
         SeasonYear=SEASON,
         SeasonType=KIND,
@@ -496,14 +499,36 @@ def test_context_renewal_writes_all_four_installed_tables(tmp_path, monkeypatch)
     assert tables["rosters"].is_rookie.tolist() == [1, 1]
     assert tables["rosters"].experience_years.tolist() == [0, 0]
 
-    # Use the real standings reader on both sides of the game in this slice.
-    monkeypatch.setattr(basketball, "read_csv", lambda path, **kw: pd.read_csv(stage / path, **kw))
-    sides = boxes.assign(opponent_team_id=list(reversed(boxes.team_id.tolist())))
+    traits = rosters._attributes(tables["rosters"], SEASON)
+    assert traits.index.tolist() == [10, 20]
+    assert traits.position.tolist() == ["G", "G"] and traits.rookie.tolist() == [True, True]
+
+    # Bind the application readers to the newly written slice.
+    def read_csv(path, **kw):
+        return pd.read_csv(stage / path, **kw)
+
+    sides = boxes.assign(
+        opponent_team_id=list(reversed(boxes.team_id.tolist())),
+        game_date=pd.to_datetime(boxes.game_date),
+        season=SEASON,
+        season_type=KIND,
+    )
+    monkeypatch.setattr(ratings, "read_csv", read_csv)
+    monkeypatch.setattr(ratings, "data_exists", lambda path: (stage / path).is_file())
+    advanced, _ = ratings.ratings(sides, SEASON, KIND)
+    assert advanced.possessions.tolist() == [100, 99]
+    assert advanced.opp_possessions.tolist() == [99, 100]
+    monkeypatch.setattr(ratings, "data_exists", lambda path: False)
+    fallback, _ = ratings.ratings(sides, SEASON, KIND)
+    assert fallback.season_net_rating.tolist() == [10, -10]
+    assert fallback.season_wins.tolist() == [1, 0]
+
+    monkeypatch.setattr(basketball, "read_csv", read_csv)
     fields = {"conference_rank", "division_rank", "standing_pct"}
     rows, _ = basketball.attach(sides, SEASON, KIND, fields)
     for column, expected in (
         ("conference_rank", [1, 2]),
-        ("division_rank", [1, 1]),
+        ("division_rank", division_ranks),
         ("standing_pct", [1.0, 0.0]),
     ):
         assert rows[column].tolist() == expected

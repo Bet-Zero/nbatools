@@ -573,8 +573,9 @@ adds one GitHub Actions read. A missing record or exhausted quota stops
 approval. No new permissions or workflow edits are needed.
 
 **Protect the live CI record.** Never rerun a past Foundation job on main,
-even to debug an unrelated problem. A pending or failed rerun on the live
-website SHA blocks its next approval by the independent updater. Preserve
+even to debug an unrelated problem. The updater checks the Foundation
+push with the highest run ID for each SHA. Rerunning it can block the live
+website's next approval while the run is pending or if it fails. Preserve
 the last verified data and follow the
 [missing CI procedure](development.md#approval-permissions-and-missing-ci).
 

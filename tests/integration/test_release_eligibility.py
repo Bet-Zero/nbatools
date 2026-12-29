@@ -264,6 +264,10 @@ def test_protection_is_effective_not_just_named(evidence, change):
             required_approving_review_count=1
         ),
     }
+    if change == "duplicate rule":
+        # Keep the effective view valid. A duplicate in the configuration alone
+        # must fail even if collapsing it to a dictionary hides the extra rule.
+        evidence.effective = deepcopy(operator.api("rules/branches/main"))
     actions[change]()
     with pytest.raises((ValueError, KeyError)):
         operator.protection()
@@ -656,7 +660,7 @@ def test_effective_protection_must_match_configured_rules(evidence, missing):
         operator.protection()
 
 
-@pytest.mark.parametrize("change", ["provider", "ruleset", "strict"])
+@pytest.mark.parametrize("change", ["provider", "ruleset", "strict", "duplicate"])
 def test_effective_rules_can_have_the_right_names_but_the_wrong_policy(evidence, change):
     evidence.effective = deepcopy(operator.api("rules/branches/main"))
     rule = evidence.effective[-1]
@@ -664,6 +668,8 @@ def test_effective_rules_can_have_the_right_names_but_the_wrong_policy(evidence,
         rule["parameters"]["required_status_checks"][0]["integration_id"] = 1
     elif change == "ruleset":
         rule["ruleset_id"] = 1
+    elif change == "duplicate":
+        evidence.effective.append(deepcopy(rule))
     else:
         rule["parameters"]["strict_required_status_checks_policy"] = False
     with pytest.raises(gate.EvidenceError, match="protection"):
