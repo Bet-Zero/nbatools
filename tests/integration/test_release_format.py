@@ -432,10 +432,10 @@ def test_context_renewal_writes_all_four_installed_tables(tmp_path, monkeypatch)
         "Standings",
         standings.rename(columns=str.upper).assign(
             TEAM_ABBREVIATION=["A", "B"],
-            DIVISION_RANK=[1, 2],
+            DIVISION_RANK=[1, 1],
             GAMES_BACK=[0, 1],
             Streak=["W 1", "L 1"],
-            DIVISION="D",
+            DIVISION=["First", "Second"],
         ),
         SeasonYear=SEASON,
         SeasonType=KIND,
@@ -481,10 +481,20 @@ def test_context_renewal_writes_all_four_installed_tables(tmp_path, monkeypatch)
         )
     result = context.qualify_context(tmp_path, originals.__getitem__, renew=True)
     assert result["rookies"] == result["teams"] == 2
+    tables = {}
     for name in CONTEXT_FILES:
         path = stage / name
         assert _header(path) == HEADERS[str(SLICE / name)], name
-        assert len(pd.read_csv(path)) == 2
+        frame = pd.read_csv(path, dtype={"jersey_number": str}).sort_values("team_id")
+        assert frame.team_id.tolist() == [3, 5]
+        tables[path.parent.name] = frame
+    for table in ("team_game_advanced", "team_season_advanced"):
+        assert tables[table].possessions.tolist() == [100, 99]
+        assert tables[table].net_rating.tolist() == [10, -10]
+    assert tables["team_season_advanced"].games_played.tolist() == [1, 1]
+    assert tables["rosters"].jersey_number.tolist() == ["00", "00"]
+    assert tables["rosters"].is_rookie.tolist() == [1, 1]
+    assert tables["rosters"].experience_years.tolist() == [0, 0]
 
     # Use the real standings reader on both sides of the game in this slice.
     monkeypatch.setattr(basketball, "read_csv", lambda path, **kw: pd.read_csv(stage / path, **kw))
@@ -493,7 +503,7 @@ def test_context_renewal_writes_all_four_installed_tables(tmp_path, monkeypatch)
     rows, _ = basketball.attach(sides, SEASON, KIND, fields)
     for column, expected in (
         ("conference_rank", [1, 2]),
-        ("division_rank", [1, 2]),
+        ("division_rank", [1, 1]),
         ("standing_pct", [1.0, 0.0]),
     ):
         assert rows[column].tolist() == expected

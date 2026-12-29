@@ -396,7 +396,8 @@ def test_runner_cannot_report_success_without_independent_private_readback(day, 
 
 
 @pytest.mark.parametrize(
-    "change", ["acquisition", "allowance", "last_answer", "answer", "verdict", "timestamp"]
+    "change",
+    ["acquisition", "allowance", "last_answer", "answer", "verdict", "timestamp", "stale", "late"],
 )
 def test_scheduled_failure_retains_prior_then_retries(day, tmp_path, monkeypatch, change):
     day.change = change
@@ -413,7 +414,7 @@ def test_scheduled_failure_retains_prior_then_retries(day, tmp_path, monkeypatch
             return replace(job, check_allowance=allowed)
 
         monkeypatch.setattr(worker, "Scheduled", permit)
-    if change in ("verdict", "timestamp"):
+    if change in ("verdict", "timestamp", "stale", "late"):
         # Exercise both halves of the contract even if the probe fills the answers
         # before returning a failure, or reports success without an observation time.
         verify = live_service.verify
@@ -424,6 +425,10 @@ def test_scheduled_failure_retains_prior_then_retries(day, tmp_path, monkeypatch
                 result["ok"] = False
             if day.change == "timestamp":
                 del observation["served_at"]
+            if day.change == "stale":
+                observation["served_at"] = NOW  # One minute before the pending pointer.
+            if day.change == "late":
+                observation["served_at"] = (day.clock.now(UTC) + timedelta(days=1)).isoformat()
             return result
 
         monkeypatch.setattr(live_service, "verify", incomplete)
@@ -443,11 +448,24 @@ def test_scheduled_failure_retains_prior_then_retries(day, tmp_path, monkeypatch
     assert day.github.checked == day.acquired == [day.history.site]
 
     day.change = None
+    staged = len(day.public.put_order)
     retry = day.run("afternoon", retry=True)
     assert retry["state"] == "verified"
+    # A reverted switch leaves the immutable bodies in place for the next slot.
+    writes = 2 if staged else 4
+    assert len(day.public.put_order) - staged == retry["production_writes"] == writes
+    assert retry["result"]["switch"]["production_writes"] == writes
     assert retry["result"]["switch"]["website"] == day.github.live
     assert day.github.checked == day.acquired == [day.history.site, day.github.live]
     assert day.public.objects[POINTER] == store.encode(retry["result"]["pointer"])
+    cold = tmp_path / "retried"
+    day.private.restore(watch.latest(day.private), cold)
+    head = store.read(cold / worker.HEAD)
+    assert head["hosted"] and head["generation_id"] == NEXT and "transaction" not in head
+    assert store.read(cold / "runs/update-20261212T1817.json") == retry
+    receipt = store.read(cold / head["directory"] / "publication/receipt.json")
+    assert receipt["workflow_run_id"] == "322" and receipt["production_writes"] == writes
+    assert store.publication_pointer(receipt) == retry["result"]["pointer"]
 
 
 @pytest.mark.parametrize("interrupted", ["intent", "pending", "final"])

@@ -64,7 +64,8 @@ def miniature_transaction(tmp_path, monkeypatch, base, *, sample_rows=None):
     def scope(proposal, authority):
         if proposal["workflow_sha"] != authority.code_sha:
             raise ValueError("wrong code")
-        return dict(through="2026-12-10", source_as_of=NOW)
+        # Keep the scheduled receipt's run and hosted-time requirements active.
+        return dict(through="2026-12-10", source_as_of=NOW, current_inputs={})
 
     monkeypatch.setattr(evidence, "verify_transition", scope)
     names = ("historical", "current_record", "current_blocks", "current_assists")
