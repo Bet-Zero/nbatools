@@ -15,6 +15,7 @@ from tools import daily_store as store
 from tools import daily_watch as watch
 from tools import daily_worker as worker
 from tools import operations_storage as storage
+from tools.release_eligibility import EvidenceError
 
 
 def initialize(work, binding, usage):
@@ -161,6 +162,8 @@ def report(mode, outcome, *, warning=False):
             )
         else:
             message = {
+                "eligibility": "Check the website revision against the workflow event, "
+                "the compatibility contract and the exact main Foundation run.",
                 "access": "GitHub access, the release or account limits could not be verified. "
                 "Check the daily environment and Cloudflare usage.",
                 "initialize": "The first worker backup could not be confirmed. "
@@ -222,6 +225,9 @@ def report(mode, outcome, *, warning=False):
             message += f" The site answered. It reports {status} data through {day}."
         except Exception:
             message += " Website availability and freshness are unconfirmed."
+    website = outcome.get("website")
+    if isinstance(website, str) and re.fullmatch("[a-f0-9]{40}", website):
+        message += f" Website release {website}."
     if warning:
         message += (
             " R2 usage is approaching the free limit. Review storage and request totals "
@@ -260,6 +266,8 @@ def main():
                 reader = worker_recovery.Recovery(client)
                 with daily_migration.approved(binding, reader):
                     result = check(reader, work, binding)
+    except EvidenceError:
+        result = dict(state="failed", failure_stage="eligibility")
     except Exception:
         result = dict(state="failed", failure_stage=stage)
     return report(mode, result, warning=warning)

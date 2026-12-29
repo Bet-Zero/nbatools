@@ -1,6 +1,7 @@
 """Read-only production and backup checks on a disposable GitHub runner."""
 
 import json
+import os
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -13,6 +14,7 @@ from tools import daily_worker as worker
 from tools import live_service
 from tools import r2_publication as policy
 from tools import worker_recovery as recovery
+from tools.release_eligibility import Website
 
 
 def latest(reader):
@@ -139,11 +141,12 @@ def gaps(work, head, now):
 
 
 def monitor(reader, work, binding):
+    site = Website.approved(binding.revision, os.environ["GITHUB_SHA"])
     head, index = inspect(reader, work)
+    site.require_snapshot(head)
     answers = _expected(reader, work, head, index, binding)
     observed = {}
-    result = live_service.verify(
-        binding.revision,
+    result = site.verify(
         head["generation_id"],
         head["manifest_sha256"],
         answers,
@@ -153,12 +156,21 @@ def monitor(reader, work, binding):
         raise ValueError("Incorrect production release, readiness or answers")
     missing = gaps(work, head, datetime.now(UTC))
     return dict(
-        state="late" if missing else "healthy", missing=list(missing), cutoff=observed["cutoff"]
+        state="late" if missing else "healthy",
+        missing=list(missing),
+        cutoff=observed["cutoff"],
+        website=site.revision,
     )
 
 
 def restore(reader, work, binding):
     """Independently recover the published worker and a second clean serving tree."""
+    # Even a website outage must not suppress independent recovery of the bytes.
+    try:
+        site = Website.approved(binding.revision, os.environ["GITHUB_SHA"])
+    except Exception as error:
+        failure = error
+        site = None
     vault = work / "restored"
     root = work / "restored-worker"
     pin = latest(reader)
@@ -175,8 +187,9 @@ def restore(reader, work, binding):
     expected = pins.answers_sha256 if pins else head["answers_sha256"]
     if live_service.probe.answer_fingerprint(probe["probe"]["answers"]) != expected:
         raise ValueError("Clean restoration differs from its published samples")
-    if not live_service.verify(
-        binding.revision, pointer["generation_id"], pointer["manifest_sha256"], expected
-    )["ok"]:
+    if site is None:
+        raise failure
+    site.require_snapshot(pointer)
+    if not site.verify(pointer["generation_id"], pointer["manifest_sha256"], expected)["ok"]:
         raise ValueError("Recovered snapshot and hosted application differ")
-    return dict(state="restored", cutoff=probe["probe"]["cutoff"])
+    return dict(state="restored", cutoff=probe["probe"]["cutoff"], website=site.revision)

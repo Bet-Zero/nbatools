@@ -268,6 +268,7 @@ def test_new_worker_resolves_the_protected_journal_after_lost_ack(
 
     client, args, when = protected_transaction
     pins = args["authority"]
+    prior_bytes = client.objects[POINTER]
     vault = tmp_path / "state"
     directory = vault / ("f" * 32)
     directory.mkdir(parents=True)
@@ -329,7 +330,18 @@ def test_new_worker_resolves_the_protected_journal_after_lost_ack(
             dict(head, transaction=dict(head["transaction"], worker_sha256="0" * 64)),
             scheduled,
         )
+    # P2. A replacement website or expired CI cannot strand either journal outcome.
+    from tools import live_service, release_eligibility
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Recovery must use the journal and pointer only")
+
+    monkeypatch.setattr(live_service, "status", forbidden)
+    monkeypatch.setattr(live_service, "fetch", forbidden)
+    monkeypatch.setattr(release_eligibility, "api", forbidden)
     resolved = worker._reconcile(root, vault, head, scheduled)
+    if lost == "pending":
+        assert client.objects[POINTER] == prior_bytes
     assert store.read(vault / worker.HEAD) == resolved
     assert "transaction" not in resolved and not root.exists()
     assert resolved["generation_id"] == (BASE if lost == "pending" else NEXT)
@@ -549,3 +561,154 @@ def test_isolated_r2_runtime_serves_the_restored_manifest_via_active_pointer(
     assert served["answers"] == store.answer_hashes(reference_samples(restored_data))
     assert served["monitor"] and served["ready"] and served["health"] == "ok"
     assert bucket.calls and set(bucket.calls) == {"get"}
+
+
+@pytest.mark.parametrize("change", ["staging", "last_answer", "none"])
+@pytest.mark.parametrize("start,then", [("8" * 40, "9" * 40), ("9" * 40, "8" * 40)])
+def test_site_change_during_publication_restores_original_then_retries(
+    protected_transaction, monkeypatch, tmp_path, change, start, then
+):
+    """P1/P3. Exercise the actual worker callback and conditional publication journal."""
+    from datetime import UTC
+
+    from tools import daily_worker, live_service
+    from tools.release_eligibility import Website
+
+    client, args, when = protected_transaction
+    original = client.objects[POINTER]
+    authority = args["authority"]
+    live = start
+    site = Website(start, BASE, authority.base_manifest_sha256)
+    assert site.revision != authority.code_sha
+    stage = client.paginate
+
+    def staging(**kwargs):
+        nonlocal live
+        if change == "staging":
+            live = then
+        yield from stage(**kwargs)
+
+    def status():
+        pointer = json.loads(client.objects[POINTER])
+        assert "pending_publication" in pointer
+        return dict(
+            application_revision=live,
+            checked_at=datetime.now(UTC).isoformat(),
+            active_generation=pointer["generation_id"],
+            manifest_sha256=pointer["manifest_sha256"],
+        )
+
+    def answers(base, generation, expected, checked, *, observation):
+        nonlocal live
+        assert generation == NEXT and expected == authority.answers_sha256
+        checked(base + "/freshness", "GET", None, 15)
+        if change == "last_answer":
+            live = then
+        observation.update(args["receipt"]["candidate_probe"], served_at=when.isoformat())
+        return dict(ok=True)
+
+    monkeypatch.setattr(client, "paginate", staging)
+    monkeypatch.setattr(live_service, "fetch", lambda *args: (200, {}, store.encode(status())))
+    monkeypatch.setattr(live_service.probe, "verify_service", answers)
+    args["probe"] = lambda generation: daily_worker._hosted_probe(site, generation, authority, NOW)
+
+    if change != "none":
+        with pytest.raises(ValueError, match="Incorrect production application"):
+            release.publish(client, "dummy", **args)
+        assert client.objects[POINTER] == original
+        assert client.put_order.count(POINTER) == 2
+        assert store.read(args["journal"] / "result.json")["state"] == "restored"
+        args["journal"].rename(tmp_path / "first-attempt")
+        site = Website(then, BASE, authority.base_manifest_sha256)
+    final = release.publish(client, "dummy", **args)
+    assert store.read(args["journal"] / "result.json")["state"] == "verified"
+    assert client.objects[POINTER] == store.encode(store.publication_pointer(final))
+    assert final["workflow_sha"] == authority.code_sha and site.revision not in json.dumps(final)
+    assert evidence.verify_daily_receipt(final, authority, rehearsal=False) == NEXT
+
+
+def test_monitor_after_migration_binds_old_receipt_new_worker_and_rollback_site(
+    protected_transaction, tmp_path, monkeypatch
+):
+    from datetime import UTC
+    from types import SimpleNamespace
+
+    from tools import daily_migration as migration
+    from tools import daily_watch as watch
+    from tools import release_eligibility as gate
+
+    client, args, _ = protected_transaction
+    original = args["authority"]
+    final = release.publish(client, "dummy", **args)
+    pointer = store.publication_pointer(final)
+    successor = "7" * 40
+    rollback = gate.releases.PREDECESSOR
+    monkeypatch.setenv("GITHUB_SHA", "f" * 40)
+    assert len({successor, rollback, original.code_sha}) == 3
+    archive = "9" * 64
+    folder = "1" * 32
+    auth = store.encode(asdict(original))
+    head = dict(
+        **pointer,
+        code_sha=successor,
+        hosted=True,
+        worker_sha256=archive,
+        directory=folder,
+        authority_sha256=store.sha(auth),
+    )
+    layout = store.encode(dict(archive=archive, size=1000, frame="2" * 64, history="3" * 64))
+    bodies = {store.sha(raw): raw for raw in (auth, store.encode(final), layout)}
+    index = dict(
+        layouts={archive: store.sha(layout)},
+        files={
+            folder + "/authority.json": store.sha(auth),
+            folder + "/publication/receipt.json": store.sha(store.encode(final)),
+        },
+    )
+    reader = SimpleNamespace(
+        fetch=lambda pin, *args: bodies[pin],
+        client=SimpleNamespace(head_object=lambda **kwargs: dict(ContentLength=100)),
+    )
+    binding = SimpleNamespace(revision=successor)
+    monkeypatch.setattr(store, "code_revision", lambda: successor)
+    monkeypatch.setattr(watch, "inspect", lambda *args: (head, index))
+    monkeypatch.setattr(watch, "gaps", lambda *args: {})
+    monkeypatch.setattr(
+        gate.live_service,
+        "status",
+        lambda: dict(
+            application_revision=rollback,
+            active_generation=NEXT,
+            manifest_sha256=original.prepared_manifest_sha256,
+            checked_at=datetime.now(UTC).isoformat(),
+        ),
+    )
+
+    def qualify(site, worker, event):
+        assert (site, worker, event) == (rollback, successor, "f" * 40)
+
+    def verify(site, generation, manifest, answers, *, observation):
+        assert (site, generation, manifest, answers) == (
+            rollback,
+            NEXT,
+            original.prepared_manifest_sha256,
+            original.answers_sha256,
+        )
+        observation["cutoff"] = "2026-12-10"
+        return {"ok": True}
+
+    monkeypatch.setattr(gate, "qualify", qualify)
+    monkeypatch.setattr(gate.live_service, "verify", verify)
+    with pytest.raises(ValueError, match="publication code"):
+        watch.monitor(reader, tmp_path / "no-lineage", binding)
+    lineage = migration.Lineage(
+        original.code_sha, successor, pointer["receipt_sha256"], "5" * 64, ()
+    )
+    with migration.registered(lineage, lineage.digest):
+        assert watch.monitor(reader, tmp_path / "registered", binding)["state"] == "healthy"
+    wrong = replace(lineage, receipt="6" * 64)
+    with (
+        migration.registered(wrong, wrong.digest),
+        pytest.raises(ValueError, match="publication code"),
+    ):
+        watch.monitor(reader, tmp_path / "wrong", binding)

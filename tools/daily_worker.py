@@ -27,8 +27,9 @@ from tools import daily_jobs as jobs
 from tools import daily_publication as publication
 from tools import daily_store as store
 from tools import daily_update as update
-from tools import live_service, worker_recovery
+from tools import worker_recovery
 from tools.daily_store import COMPLETE_QUALIFICATION as CLOCKS_QUALIFICATION
+from tools.release_eligibility import Website
 
 HEAD = "verified.json"
 SLOTS = {
@@ -135,10 +136,9 @@ def initialize(root, vault, *, initial_answers=None):
     return saved
 
 
-def _hosted_probe(generation, authority, checked):
+def _hosted_probe(site, generation, authority, checked):
     observation = dict(checked_at=checked)
-    result = live_service.verify(
-        authority.code_sha,
+    result = site.verify(
         generation,
         authority.prepared_manifest_sha256,
         authority.answers_sha256,
@@ -210,7 +210,7 @@ def _load(root, vault, head, *, scheduled):
     return pointer, authority
 
 
-def _publish(root, vault, before, directory, scheduled):
+def _publish(root, vault, before, directory, scheduled, site):
     saved = handoff.checkpoint(root, directory / "worker.zip")
     with store.exclusive(root) as code:
         pointer, proposal, pins = store.verified_state(root, code)
@@ -226,6 +226,7 @@ def _publish(root, vault, before, directory, scheduled):
         digest = store.sha(store.encode(asdict(pins)))
         pins = load_daily_authority(path, digest)
         if scheduled:
+            site.check(before["generation_id"], before["manifest_sha256"])
             run_id = scheduled.authorize(code)
             proposal = dict(proposal, workflow_run_id=run_id)
             store._write_once(directory / "proposal.json", store.encode(proposal))
@@ -251,13 +252,16 @@ def _publish(root, vault, before, directory, scheduled):
                 authority=pins,
                 backup=root / "backups" / pointer["generation_id"],
                 journal=directory / "publication",
-                probe=lambda generation: _hosted_probe(generation, pins, proposal["checked_at"]),
+                probe=lambda generation: _hosted_probe(
+                    site, generation, pins, proposal["checked_at"]
+                ),
             )
             _attach(root, final, pins)
             proof = dict(
                 state="verified",
                 generation=final["generation_id"],
                 production_writes=final["production_writes"],
+                website=site.revision,
             )
         else:
             proof = publication.rehearse_switch(root, proposal, pins, directory / "publication")
@@ -373,18 +377,18 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
         if "transaction" in head and task != "update":
             raise ValueError("An interrupted switch requires the protected update worker")
         head = _reconcile(root, vault, head, scheduled)
+        # Never strand an interrupted conditional switch behind a website or CI outage.
+        site = None
         previous, pins = _load(root, vault, head, scheduled=bool(scheduled))
         phase = "state"
 
         def advance(root, **source):
-            nonlocal phase
-            if scheduled and publication._active.get() is scheduled.client:
-                live_service.identity(
-                    live_service.status(),
-                    head["code_sha"],
-                    previous["generation_id"],
-                    previous["manifest_sha256"],
-                )
+            nonlocal phase, site
+            if scheduled:
+                phase = "eligibility"
+                site = Website.approved(head["code_sha"], scheduled.workflow_revision)
+                site.require_snapshot(previous)
+                site.check(previous["generation_id"], previous["manifest_sha256"])
             phase = "acquisition"
             ledger = root / "cache/ledger.json"
             prior_cache = store.digest(ledger) if ledger.exists() else None
@@ -414,6 +418,7 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             if result["state"] == "unchanged":
                 if scheduled:
                     monitor(root, checked=None)
+                    result["website"] = site.revision
                 return result
             if result.get("state") != "verified":
                 raise ValueError("Unexpected daily worker outcome")
@@ -421,7 +426,7 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             directory = vault / uuid4().hex
             try:
                 directory.mkdir(mode=0o700)
-                result.update(_publish(root, vault, head, directory, scheduled))
+                result.update(_publish(root, vault, head, directory, scheduled, site))
                 if scheduled:
                     writes = result["switch"]["production_writes"]
                     result.update(
@@ -439,6 +444,10 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
             return result
 
         def monitor(root, *, checked):
+            nonlocal site
+            if scheduled and site is None:
+                site = Website.approved(head["code_sha"], scheduled.workflow_revision)
+                site.require_snapshot(previous)
             local = update.monitor(root, checked=checked)
             if scheduled:
                 if pins is None:
@@ -448,8 +457,7 @@ def run(root, vault, task, *, at=None, replay=None, exact=None, scheduled=None):
                         _, expected = store.archive_pins(path)
                 else:
                     expected = pins.answers_sha256
-                live = live_service.verify(
-                    head["code_sha"],
+                live = site.verify(
                     previous["generation_id"],
                     previous["manifest_sha256"],
                     expected,

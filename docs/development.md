@@ -208,12 +208,170 @@ repeat 0.28 seconds. The structured worker logged 1.91 seconds of server
 time on first use during activation. Later structured requests took
 0.36 and 0.26 seconds end to end. Peak process memory was 375.34 MiB.
 
-**Daily handoff.** The [daily workflow](../.github/workflows/daily-core-refresh.yml)
-uses the approved release above. Follow [daily operation](data.md#daily-operation).
-Start with **initialize** once on main. Record the independent restore,
-natural schedule and first verified automatic change here. A successful
-manual verification or a day with unchanged data cannot establish that
-a new generation was published automatically.
+**Daily handoff.** Enrollment and Data acceptance are complete. On December 28,
+2026 the production website and registered updater were both
+`e1aee1a1f03a52a462ee367bae4a2e8894854862`. The automatic update served
+465 finals through December 26. Check current status again before acting.
+Never repeat initialization. See [daily operation](data.md#daily-operation).
+
+### Independent releases
+
+A merge changes neither runtime. Keep automatic Git deployments disabled.
+Record the independent verdict naming the full PR head, the merged main SHA,
+the running website deployment ID and SHA, the registered updater and lineage,
+the generation, manifest, cutoff and a tested rollback pair. Release decisions,
+private access and changes to either runtime each require owner approval.
+
+**First transition.** Only the exact live SHA above is a contract-free
+reader of format 1. Its updater still requires that exact website. Recheck
+both at review time. [Migrate the updater first](data.md#updater-only),
+keeping this website live through registration, an independent restore,
+a healthy monitor naming that SHA and a successful scheduled update.
+A different website must wait for all four. Update Search from current
+main and obtain a fresh verdict on its resulting head before merging it.
+
+#### Website only
+
+1. Test the proposed and rollback websites in separate clean checkouts with
+   [restored data](data.md#read-only-development). Run the [release checks](#release-checks).
+   Compare relevant statistics independently with raw rows. The live samples
+   can miss an incorrect unsampled metric such as true shooting percentage.
+   Verify cost headroom and access to the prior working deployment.
+2. Run the [read-only preflight](../tools/website_release.py) from a clean
+   full-history checkout of the **registered updater**, using the exact
+   `REVIEWED_CODE` in the [workflow](../.github/workflows/daily-core-refresh.yml)
+   on current main. Use an already authorized GitHub session on a trusted
+   host (`GH_TOKEN` if required). Use full lowercase SHAs. Set `pr` to the
+   merged PR number, `website` to its main merge and `reviewed` to the
+   independent verdict's PR head. Repeat with the rollback PR and its verdict.
+
+   ```sh
+   git fetch origin main
+   git fetch origin "refs/pull/$pr/head"
+   .venv/bin/python -m tools.website_release "$website" --reviewed "$reviewed"
+   ```
+
+3. Eligibility alone does not test the preview. Under separate authorization,
+   check a protected Git preview of that merge in the existing Vercel project.
+   Obtain the deployment object as JSON directly from the trusted Vercel
+   control plane. Confirm Git provenance, repository, SHA, project, READY
+   state, deployment ID and exact immutable URL independently. A supplied file
+   cannot authenticate its origin. When the connector omits both `source`
+   and `gitSource`, obtain the initial `Cloning github.com/Bet-Zero/nbatools`
+   build event directly from the same deployment's build logs. Save that
+   event object privately as JSON and add `--clone-event "$event_json"`
+   to the preview command. The abbreviated commit must uniquely resolve
+   to the approved full SHA. Stop if provenance is unclear. Use the current
+   restored generation and the registered updater checkout. Enter only an
+   existing deployment-scoped share at the hidden prompt after comparing
+   the printed ID and URL. Keep
+   credentials out of shell history, files and logs. Follow the owner's
+   procedure for closing preview access.
+
+   ```sh
+   candidate="$NBATOOLS_DATA_ROOT/data/generations/$NBATOOLS_DATA_GENERATION"
+   .venv/bin/python -m tools.website_release "$website" --reviewed "$reviewed" \
+     --preview "$deployment_json" --candidate "$candidate"
+   ```
+
+   Require the installed probe to pass, including anonymous blocking, the
+   built shell, pinned cold/warm English and structured replies, readiness,
+   freshness and four answers calculated from raw rows. The check refreshes
+   protection and CI after the preview. Repeat eligibility immediately before
+   deployment. Requalify if any pin, generation or approval changes.
+4. Stay outside **09:02–10:17 and 13:02–14:17 New York time** inclusive.
+   Check that no publication, recovery or maintenance is outstanding, including
+   delayed jobs. The gate checks both windows and active GitHub runs. It cannot
+   lock Vercel and GitHub together. Keep an operator freeze on competing changes.
+   With explicit approval [deploy the same Git revision](#deploy-deliberately)
+   without preview overrides. Leave the updater, registration and data alone.
+   Confirm the alias SHA, unchanged generation and manifest, cutoff, readiness
+   and known answers. Have the owner run **verify** on main. Confirm the
+   independent restore, next monitor's website SHA and next scheduled update.
+
+**Website rollback.** Apply the same eligibility, timing and data checks to
+the previous verified deployment against today's updater. With approval use
+Vercel Instant Rollback, repeat live verification and watch the next runs.
+Never select a website unable to read the active data. If an emergency
+requires intervention during an update, involve the owner, expect a missed
+slot and follow [recovery](data.md#daily-operation). A failed afternoon
+update has no retry until the next morning.
+
+#### Compatibility changes
+
+[The contract](../contracts/website-updater.json) names the updater's
+`format` and the formats `website_accepts` for stored data, status and sample
+answers. Include the writer's own version. Format 1 is the legacy writer's
+layout. Other missing, malformed or incompatible contracts stop the operation.
+
+The [Foundation storage test](../tests/integration/test_release_format.py)
+fingerprints selected pointer, manifest, reuse, slice, column, roster, context
+and turnover definitions on both sides. The restored-data suite also rebuilds
+the five daily processed tables and compares the files and column headers
+with the published slice. Comments, presentation, search and
+unrelated cache changes stay outside this check. The updater does not compare
+source hashes between releases. Inspect a changed layout with
+
+```sh
+.venv/bin/python -c 'from tests.integration.test_release_format import ROOT, fingerprint; print(fingerprint(lambda path: (ROOT / path).read_bytes()))'
+```
+
+Review every new writer, path, type and field meaning even if the digest is
+unchanged. Extend the guard and mutation tests when adding storage surfaces.
+Rebaseline a compatible refactor only after old/new reader and writer tests
+on restored generations, borrowed objects, pending and final pointers, live
+answers and rollback. For cross-version qualification set
+`NBATOOLS_RELEASE_MATRIX` to two space-separated full local commit IDs with
+distinct application trees (for example Search and Search plus Efficiency)
+before `make test-data`. Without these the test uses main-history smoke cases.
+
+For a breaking change add a version and fixtures. Ship and verify the dual
+reader first, then [migrate the writer](data.md#updater-only). Keep both
+formats readable through recovery and rollback testing. Registration can
+precede publication by days. To drop a reader, add
+`--active-receipt "$receipt"` to preflight and preview on an authorized host.
+Use the independently restored, finalized private publication receipt and
+the existing data-only reader. A GET of the active pointer must authenticate
+that receipt, its generation, manifest and writer. An unchanged slot proves
+no format transition. Never upload the receipt to the website or GitHub.
+If evidence is unavailable or there is no overlap, stop for coordinated
+recovery. Retire the legacy exception in a later reviewed migration once
+both the website and its rollback target have contracts.
+
+#### Approval, permissions and missing CI
+
+- The operator reads GitHub's live main ref at both ends and checks ruleset
+  30681507 against effective main rules. Require an active PR rule with zero
+  extra approvals, strict up-to-date `checks` from GitHub Actions app 15368,
+  blocked deletion and force pushes, no exclusions, an explicit empty bypass
+  list and no caller bypass. GitHub [can hide bypass actors](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset).
+  Stop on missing evidence. Compare the unique merged PR head with the written
+  verdict and its entire tree with the merge. GitHub cannot establish independent
+  review in this single-owner repository.
+- Each daily operation checks the website against the event's first-parent
+  history, the registered updater contract and the exact latest successful
+  Foundation push on main. Its only new GitHub read lists workflow runs
+  (`actions: read`). It gets no reviewer token or policy privileges. The
+  operator also checks the actual job and required steps. The updater pins
+  the unconditional one-job workflow bytes. Review changes to CI, Makefile
+  and skipped tests. Qualify any new CI digest in an updater migration first
+  and retain the previously approved digest for rollback.
+- This split trusts protected main, Git-only deployment and the owner's
+  control over the alias. A privileged change outside the process could
+  substitute another eligible main build or weaken protection between releases.
+  Recheck policy and deployment history on unexpected identity changes.
+  Pause releases and escalate any drift. No sampled check can observe a
+  switch away and back entirely between requests.
+- [GitHub retention](https://github.com/github/docs/blob/4810584fb4e8cbac9a162cda0bdcad0b35de0dea/data/reusables/actions/about-artifact-log-retention.md)
+  can remove runs and checks. Verify the actual policy and run dates with
+  the owner. Public repositories can retain as little as one day. Never
+  assume 90 days. Track both website and rollback evidence, check regularly
+  and renew well ahead through reviewed main releases with fresh push CI.
+  A missing, pending, failed or inaccessible record blocks new updates.
+  Preserve verified data, investigate access or outage and qualify a fresh
+  compatible website if a record has expired. A badge, cached log or green
+  PR cannot substitute. If the preview, rollback or legacy transition can
+  no longer qualify, escalate for separately approved coordinated recovery.
 
 ### Deploy deliberately
 
@@ -237,19 +395,23 @@ a new generation was published automatically.
   pointer conditionally and checked the new answers. Keep the
   [original procedure](https://github.com/Bet-Zero/nbatools/blob/7174bc35e7f38d768aaa8e42532d2291432d1926/docs/development.md#deploy-deliberately)
   for recovery. Never replay that activation for a later release.
-- For a later application change, first exercise a clean restore against the
-  proposed application. The daily workflow verifies the deployed revision,
-  and the worker archive records the commit that created it. A new deployment
-  needs a reviewed handoff preserving those checks and prior state. Verify the
-  live pair, both search paths, recovery and the next scheduled job. Editing
-  a pin alone cannot migrate a worker. Main can advance normally in the meantime.
+- For later changes follow [independent releases](#independent-releases).
+  Verify the proposed pair and rollback pair. Never edit a scheduler pin
+  alone to migrate a worker.
 - Measure hosted requests in Vercel logs for that exact deployment. Match
   `public_request_complete` records by request ID and worker sample. Peak RSS
   and CPU time are cumulative per process. Use account usage for quota checks.
 
 ### Rollback
 
-Stop daily publishing before manual intervention. Preserve all versions and
+Use [website rollback](#website-only) for a compatible alias change and
+the [migration procedure](data.md#install-a-reviewed-worker-migration)
+for a worker reversal. Before installation an owner-approved revert PR
+can withdraw a merged change. Returning to the original updater requires
+its exact original website first. Prefer a forward fix after a slot.
+
+For data or coordinated recovery, obtain authorization to stop daily
+publishing before manual intervention. Preserve all versions and
 private evidence. The initial rollback anchor at application revision
 `4868e8bcb171ac11d1542b48340e618e8a39357b` is
 `dpl_GPCV7jZKeBqZyjFsDAzKBQccCjio` with [backup 47599250351](https://github.com/Bet-Zero/nbatools/releases/tag/cloud-backup-47599250351).

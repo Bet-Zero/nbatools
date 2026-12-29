@@ -659,3 +659,42 @@ def test_install_registration_requires_exact_committed_scheduler(monkeypatch, li
     raw += b"\n"
     with pytest.raises(ValueError, match="registration"):
         install._registration()
+
+
+def test_template_change_in_successor_prevents_migration(tmp_path, monkeypatch):
+    """M1. Even one extra read permission must invalidate the unchanged workflow."""
+    template = tmp_path / "successor.yml"
+    raw = install.schedule_release.TEMPLATE.read_text()
+    changed = raw.replace("  contents: read\n", "  contents: read\n  pull-requests: read\n")
+    assert raw != changed
+    template.write_text(changed)
+    monkeypatch.setattr(install.schedule_release, "TEMPLATE", template)
+    with pytest.raises(install.Refused, match="registration"):
+        install._registration()
+
+
+def test_first_new_update_claim_expires_migration_rollback(reviewed, tmp_path):
+    """M3. An update need only claim its slot to put rollback out of date."""
+    private = reviewed[0]
+    assert install.apply(*reviewed, action="install") == "installed"
+    with private.session(tmp_path / "slot"):
+        store._write_once(
+            tmp_path / "slot/runs/update-20261228T1417.json",
+            store.encode(
+                dict(task="update", code=NEW, state="pending", slot="2026-12-28T14:17:00+00:00")
+            ),
+        )
+    after = dict(private.client.objects)
+    with pytest.raises(install.Refused, match="Stale"):
+        install.apply(*reviewed, action="rollback")
+    assert private.client.objects == after
+
+
+def test_rollback_and_lost_ack_readback_do_not_need_release_api(reviewed, monkeypatch):
+    from tools import release_eligibility
+
+    assert install.apply(*reviewed, action="install") == "installed"
+    monkeypatch.setattr(release_eligibility, "api", lambda path: pytest.fail("GitHub unavailable"))
+    assert install.apply(*reviewed, action="install") == "installed"
+    assert install.apply(*reviewed, action="rollback") == "rolled back"
+    assert install.apply(*reviewed) == "rolled back"

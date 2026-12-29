@@ -349,3 +349,110 @@ def test_only_exact_scheduler_definition_can_approve_lineage(main, monkeypatch):
         install.authorize("update")
     with pytest.raises(ValueError, match="lineage approval"):
         replace(BIND, lineage_sha256="unknown").render()
+
+
+@pytest.mark.parametrize("operation", ["monitor", "restore"])
+@pytest.mark.parametrize("replacement", [None, "website", "initial generation", "initial manifest"])
+def test_live_checks_bind_website_separately_from_backup(
+    operation, replacement, tmp_path, monkeypatch, main
+):
+    from tools import release_eligibility as gate
+
+    site = "7" * 40
+    calls = []
+    samples = {"a": "b"}
+    digest = watch.live_service.probe.answer_fingerprint(samples)
+    head = dict(BIND.pointer, code_sha=CODE, answers_sha256=digest)
+
+    def status():
+        return dict(
+            application_revision="8" * 40 if replacement == "website" and len(calls) > 1 else site,
+            checked_at=datetime.now(UTC).isoformat(),
+            active_generation="daily-current-" + "b" * 24
+            if not calls and replacement == "initial generation"
+            else BIND.generation,
+            manifest_sha256="c" * 64
+            if not calls and replacement == "initial manifest"
+            else BIND.manifest,
+        )
+
+    def verify(sha, generation, manifest, answers, *, observation):
+        calls.append((sha, generation, manifest, answers))
+        if observation is not None:
+            observation.update(cutoff="2026-12-21")
+        return dict(ok=True)
+
+    monkeypatch.setattr(
+        gate, "qualify", lambda website, updater, event: calls.append((website, updater, event))
+    )
+    monkeypatch.setattr(watch.live_service, "status", status)
+    monkeypatch.setattr(watch.live_service, "verify", verify)
+    monkeypatch.setattr(watch, "inspect", lambda *args: (head, {}))
+    monkeypatch.setattr(watch, "_expected", lambda *args: digest)
+    monkeypatch.setattr(watch, "gaps", lambda *args: {})
+    monkeypatch.setattr(watch, "latest", lambda *args: "pin")
+    monkeypatch.setattr(watch.worker, "_load", lambda *args, **kw: (BIND.pointer, None))
+    monkeypatch.setattr(
+        watch.worker.update,
+        "clean_restore",
+        lambda *args: dict(state="restored", probe=dict(cutoff="2026-12-21", answers=samples)),
+    )
+
+    def restore(pin, vault):
+        assert pin == "pin"
+        watch.store._write_once(vault / watch.worker.HEAD, watch.store.encode(head))
+
+    reader = SimpleNamespace(restore=restore)
+    check = getattr(watch, operation)
+    if replacement in ("initial generation", "initial manifest"):
+        with pytest.raises(gate.EvidenceError, match="Initial website snapshot"):
+            check(reader, tmp_path, BIND)
+        assert calls == [(site, CODE, HEAD)]
+        if operation == "restore":
+            assert (tmp_path / "restored" / watch.worker.HEAD).is_file()
+        return
+    if replacement:
+        with pytest.raises(ValueError, match="Incorrect production"):
+            check(reader, tmp_path, BIND)
+    else:
+        assert check(reader, tmp_path, BIND)["state"] == (
+            "healthy" if operation == "monitor" else "restored"
+        )
+    assert calls == [(site, CODE, HEAD), (site, BIND.generation, BIND.manifest, digest)]
+
+
+def test_missing_ci_does_not_suppress_independent_recovery(monkeypatch, tmp_path, main):
+    samples = {"a": "b"}
+    digest = watch.live_service.probe.answer_fingerprint(samples)
+    head = dict(BIND.pointer, code_sha=CODE, answers_sha256=digest)
+    calls = []
+
+    def restore(pin, vault):
+        calls.append("worker")
+        watch.store._write_once(vault / watch.worker.HEAD, watch.store.encode(head))
+
+    def clean(*args):
+        calls.append("serving")
+        return dict(state="restored", probe=dict(cutoff="2026-12-21", answers=samples))
+
+    def offline(updater, event):
+        assert (updater, event) == (CODE, HEAD)
+        raise runner.EvidenceError("CI unavailable")
+
+    monkeypatch.setattr(watch.Website, "approved", offline)
+    monkeypatch.setattr(watch, "latest", lambda *args: "pin")
+    monkeypatch.setattr(watch.worker, "_load", lambda *args, **kw: (BIND.pointer, None))
+    monkeypatch.setattr(watch.worker.update, "clean_restore", clean)
+    with pytest.raises(runner.EvidenceError, match="CI unavailable"):
+        watch.restore(SimpleNamespace(restore=restore), tmp_path, BIND)
+    assert calls == ["worker", "serving"]
+
+
+def test_monitor_reports_only_a_complete_verified_website_sha(tmp_path, monkeypatch):
+    summary = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    for site in (HEAD, HEAD + "\nprivate details", HEAD[:8], None):
+        assert runner.report("monitor", dict(state="healthy", website=site)) == 0
+    assert summary.read_text().count("Website release") == 1
+    assert HEAD in summary.read_text() and "private" not in summary.read_text()

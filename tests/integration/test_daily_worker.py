@@ -399,6 +399,12 @@ def test_scheduled_retry_reopens_real_checkpoint_and_preserves_alerts(job, monke
         lambda *a, **k: dict(ready=True, monitor=True, missing_due_games=[]),
     )
     monkeypatch.setattr(worker.publication, "SCHEDULED_BUCKET", "isolated")
+    monkeypatch.setattr(
+        worker.Website,
+        "approved",
+        lambda code, event: worker.Website(CODE, seed["generation_id"], seed["manifest_sha256"]),
+    )
+    monkeypatch.setattr(worker.Website, "check", lambda *args: None)
     monkeypatch.setattr(worker, "_publish", lambda *a: pytest.fail("unqualified publication"))
     calls = []
     failures = [fault, fault]
@@ -482,3 +488,31 @@ def test_scheduled_retry_reopens_real_checkpoint_and_preserves_alerts(job, monke
     else:
         assert third["result"]["evidence_reason"] == "qualification"
         assert calls == paths + [paths[1], paths[1]]
+
+
+def test_invalid_site_cannot_start_acquisition_or_strand_pending_journal(job, monkeypatch):
+    root, vault, _ = job
+    before = store.read(vault / worker.HEAD)
+    pending = dict(before, transaction={"directory": "f" * 32})
+    worker._commit(vault, before, pending)
+
+    def reconcile(root, vault, head, scheduled):
+        assert head == pending
+        worker._commit(vault, pending, before)
+        return before
+
+    def refuse(code, event):
+        assert store.read(vault / worker.HEAD) == before
+        raise ValueError("release evidence unavailable")
+
+    monkeypatch.setattr(worker, "_reconcile", reconcile)
+    monkeypatch.setattr(worker.Website, "approved", refuse)
+    monkeypatch.setattr(worker.Scheduled, "authorize", lambda *args: "1")
+    monkeypatch.setattr(worker.update, "advance", lambda *a, **kw: pytest.fail("acquisition"))
+    scheduled = worker.Scheduled(object(), "isolated", {}, lambda: True)
+    monkeypatch.setattr(
+        worker.jobs, "slot", lambda task, now: (datetime(2026, 12, 12, 14, 17, tzinfo=UTC), None)
+    )
+    outcome = worker.run(root, vault, "update", scheduled=scheduled)
+    assert outcome["failure_stage"] == "eligibility" and outcome["state"] == "failed"
+    assert store.read(vault / worker.HEAD) == before
