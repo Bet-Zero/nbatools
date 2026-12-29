@@ -227,8 +227,9 @@ reader of format 1. Its updater still requires that exact website. Recheck
 both at review time. [Migrate the updater first](data.md#updater-only),
 keeping this website live through registration, an independent restore,
 a healthy monitor naming that SHA and a successful scheduled update.
-A different website must wait for all four. Update Search from current
-main and obtain a fresh verdict on its resulting head before merging it.
+A different website must wait for all four. Update Search and Deployment
+Efficiency separately from current main. Obtain fresh verdicts on each
+resulting head before merging.
 
 #### Website only
 
@@ -260,8 +261,15 @@ main and obtain a fresh verdict on its resulting head before merging it.
    and `gitSource`, obtain the initial `Cloning github.com/Bet-Zero/nbatools`
    build event directly from the same deployment's build logs. Save that
    event object privately as JSON and add `--clone-event "$event_json"`
-   to the preview command. The abbreviated commit must uniquely resolve
-   to the approved full SHA. Stop if provenance is unclear. Use the current
+   to the preview command. The ref and build interval must match and the
+   abbreviated commit must uniquely resolve to the approved full SHA.
+   Both retained Git previews checked in December 2026 used this connector
+   path. Fetch the deployment by ID with Git details requested. Preserve
+   every field returned. An explicit source other than `git`, including
+   `api-trigger-git-deploy` or `git-deploy-hook`, stops verification even
+   with a clone event. Never strip a conflicting field. Bring the provider
+   record to review before changing the verifier. Stop if the deployment
+   or required build log has expired. Use the current
    restored generation and the registered updater checkout. Enter only an
    existing deployment-scoped share at the hidden prompt after comparing
    the printed ID and URL. Keep
@@ -306,11 +314,16 @@ layout. Other missing, malformed or incompatible contracts stop the operation.
 
 The [Foundation storage test](../tests/integration/test_release_format.py)
 fingerprints selected pointer, manifest, reuse, slice, column, roster, context
-and turnover definitions on both sides. The restored-data suite also rebuilds
-the five daily processed tables and compares the files and column headers
-with the published slice. Comments, presentation, search and
-unrelated cache changes stay outside this check. The updater does not compare
-source hashes between releases. Inspect a changed layout with
+and turnover definitions on both sides. It also exercises the core and context
+writers against the [format 1 paths and ordered headers](../tests/integration/release_format_1.json).
+It checks raw player precision, missing history, rest categories and the
+standings reader on generated rows. The restored-data suite checks all 16 daily
+CSVs on a fully qualified generation and rebuilds the five processed tables.
+Comments, presentation, search and separate cache helpers stay outside the
+fingerprint. Editing a selected method such as `_fetch` still triggers review,
+even for a cache-only change. A compatible refactor does not require migration.
+The updater does not compare source hashes between releases.
+Inspect a changed layout with
 
 ```sh
 .venv/bin/python -c 'from tests.integration.test_release_format import ROOT, fingerprint; print(fingerprint(lambda path: (ROOT / path).read_bytes()))'
@@ -348,6 +361,11 @@ both the website and its rollback target have contracts.
   Stop on missing evidence. Compare the unique merged PR head with the written
   verdict and its entire tree with the merge. GitHub cannot establish independent
   review in this single-owner repository.
+- **Plan protection changes before editing the ruleset.** Adding a required
+  approval or a second required check to 30681507 makes the release preflight
+  refuse, including the normal updater migration check. First review, test
+  and migrate an updater that verifies the transition and the new policy.
+  Keep every existing protection in force. Never bypass a failed preflight.
 - Each daily operation checks the website against the event's first-parent
   history, the registered updater contract and the exact latest successful
   Foundation push on main. Its only new GitHub read lists workflow runs
@@ -356,6 +374,11 @@ both the website and its rollback target have contracts.
   the unconditional one-job workflow bytes. Review changes to CI, Makefile
   and skipped tests. Qualify any new CI digest in an updater migration first
   and retain the previously approved digest for rollback.
+- **Never rerun an old Foundation run on main.** The latest attempt replaces
+  the evidence for that SHA. A pending or failed rerun can make the live
+  website or rollback target ineligible. Reproduce failures locally or on
+  an isolated branch. Renew evidence through a reviewed merge and successful
+  Foundation push on the new main commit.
 - This split trusts protected main, Git-only deployment and the owner's
   control over the alias. A privileged change outside the process could
   substitute another eligible main build or weaken protection between releases.

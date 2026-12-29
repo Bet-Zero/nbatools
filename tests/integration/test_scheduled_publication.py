@@ -1,0 +1,432 @@
+"""Scheduled runner through conditional publication, durable claims and cold restoration.
+
+Only the inputs are small. Two independent memory buckets stand in for R2. The fixture
+supplies the statistical transition and HTTP replies, never the publication outcome.
+"""
+
+import json
+import shutil
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from nbatools.data.generation_manifest import MANIFEST_PATH
+from nbatools.operations import daily_evidence
+from tests.integration.test_daily_evidence import monitor_responses
+from tests.integration.test_daily_publication import (
+    BORROWED,
+    CHANGED,
+    NEXT,
+    NOW,
+    POINTER,
+    miniature_transaction,
+)
+from tests.integration.test_release_eligibility import GENERATION, evidence, history  # noqa: F401
+from tests.integration.test_worker_recovery import Storage
+from tools import (
+    daily_migration,
+    daily_probe,
+    daily_runner,
+    live_service,
+    release_eligibility,
+    worker_recovery,
+)
+from tools import daily_store as store
+from tools import daily_watch as watch
+from tools import daily_worker as worker
+from tools import operations_storage as storage
+from tools.live_service import status as http_status
+
+
+def samples(value):
+    def row(points):
+        return dict(
+            games=1,
+            total=points,
+            wins=1,
+            losses=0,
+            game_ids=["0022600001"],
+            value=points,
+            cutoff="2026-12-10",
+        )
+
+    current = {"old": 2, "new": 3}[value]
+    return {key: row(1 if key == "historical" else current) for key in daily_probe.QUERIES}
+
+
+def seed(root, private, authority, revisions, monkeypatch):
+    """Start a cold runner after two offline migrations of the same pinned archive."""
+    pin = authority.base_manifest_sha256
+    report = dict(
+        original_qualification=worker.CLOCKS_QUALIFICATION,
+        production_writes=0,
+        candidate=dict(candidate_generation=GENERATION, reuse_manifest_sha256=pin),
+    )
+    store._write_once(root / "qualification.json", store.encode(report))
+    key = store.digest(root / "qualification.json")
+    monkeypatch.setitem(store.QUALIFIED, key, (GENERATION, pin, NOW))
+    previous = store.previous_pointer(root, {"base_receipt_sha256": key})
+    answers = daily_evidence.answer_fingerprint(store.answer_hashes(samples("old")))
+    vault = root.parent / "initial"
+    with monkeypatch.context() as original:
+        original.setattr(store, "code_revision", lambda: revisions.first)
+        store._finish_seed(root, revisions.first, previous)
+        original_store = worker_recovery.Recovery(Storage(), lambda size: size <= 100_000)
+        with original_store.session(root.parent / "setup", initialize=True):
+            worker.initialize(root, root.parent / "setup", initial_answers=answers)
+        original_store.restore(watch.latest(original_store), vault)
+    lineage_pin = None
+    for old, new in ((revisions.first, revisions.legacy), (revisions.legacy, revisions.worker)):
+        destination = root.parent / new
+        with monkeypatch.context() as successor:
+            successor.setattr(store, "code_revision", lambda: new)
+            lineage, _ = daily_migration.prepare(
+                vault,
+                destination,
+                original_sha256=store.sha(store.encode(daily_migration.inventory(vault))),
+                previous=old,
+                current=new,
+                previous_lineage_sha256=lineage_pin,
+            )
+        vault, lineage_pin = destination, lineage.digest
+    enrolled = root.parent / "enrolled"
+    with private.session(enrolled, initialize=True):
+        shutil.copytree(vault, enrolled)
+    return SimpleNamespace(revision=revisions.worker, pointer=previous, lineage_sha256=lineage_pin)
+
+
+@pytest.fixture
+def day(tmp_path, history, evidence, monkeypatch):  # noqa: F811
+    class Clock(datetime):
+        instant = datetime.fromisoformat(NOW) + timedelta(minutes=1)
+
+        @classmethod
+        def now(cls, zone):
+            return cls.instant.astimezone(zone)
+
+    for module in (daily_runner, worker, worker.jobs, worker.publication, watch, live_service):
+        monkeypatch.setattr(module, "datetime", Clock)
+    monkeypatch.setattr(daily_probe, "_now", lambda: Clock.now(UTC))
+    source = tmp_path / "source"
+    source.mkdir()
+    public, args = miniature_transaction(source, monkeypatch, GENERATION, sample_rows=samples)
+    private = worker_recovery.Recovery(Storage(), lambda size: size <= 100_000)
+    proposal = args["receipt"]
+
+    def local(root, generation, checked, *, direct):
+        assert direct
+        answers = store.answer_hashes(store.reference_samples(root / store.TREES / generation))
+        return dict(proposal["candidate_probe"], generation=generation, answers=answers)
+
+    monkeypatch.setattr(worker.handoff, "local_probe", local)
+    binding = seed(source, private, args["authority"], history, monkeypatch)
+    base = binding.pointer
+    public.objects[POINTER] = store.encode(base)
+    observed = dict(capture_mode="live", source_revision="e" * 40)
+    proposal.update(
+        base_receipt_sha256=base["receipt_sha256"],
+        workflow_sha=history.worker,
+        observation=observed,
+        replay=False,
+    )
+    state = SimpleNamespace(
+        public=public,
+        private=private,
+        binding=binding,
+        approved=lambda: daily_migration.approved(binding, private),
+        clock=Clock,
+        history=history,
+        github=evidence,
+        acquired=[],
+        change=None,
+    )
+
+    def advance(root, *, replay, exact):
+        assert replay is exact is None
+        state.acquired.append(evidence.live)
+        assert store.read(root / store.POINTER) == base
+        if state.change == "acquisition":
+            evidence.live = history.fix
+        for folder in ("backups", store.TREES):
+            shutil.copytree(source / folder / NEXT, root / folder / NEXT)
+        store.SourceCache(root / "cache").save()
+        folder = root / "captures" / store.source_fingerprint(observed)
+        store._write_once(folder / "core-observation.json", store.encode(observed))
+        store._write_once(folder / "inventory.json", b"{}")
+        pointer = store.switch_checked(root, base, proposal["verified_pointer"], lambda: proposal)
+        return dict(state="verified", pointer=pointer)
+
+    def capture(root, bundle, checked, **options):
+        assert store.read(bundle / "core-observation.json") == observed
+        return store.source_fingerprint(observed)
+
+    monkeypatch.setattr(worker.update, "advance", advance)
+    monkeypatch.setattr(store, "capture_proof", capture)
+    monkeypatch.setattr(worker.update, "reference_samples", store.reference_samples)
+    monkeypatch.setattr(worker.update, "local_probe", local)
+
+    def fetch(url, method, body, timeout):
+        pointer = json.loads(public.objects[POINTER])
+        generation = pointer["generation_id"]
+        rows = samples(public.objects[CHANGED].decode() if generation == NEXT else "old")
+        if state.change == "answer":
+            rows["current_record"]["total"] += 1
+        respond, *_ = monitor_responses(live_service.BASE_URL, generation, rows, Clock.now(UTC))
+        status, headers, raw = respond(url, method, body, timeout)
+        if url.endswith("/freshness"):
+            raw = store.encode(
+                dict(
+                    json.loads(raw),
+                    application_revision=evidence.live,
+                    manifest_sha256=pointer["manifest_sha256"],
+                )
+            )
+        if body == daily_probe.QUERIES["current_assists"] and state.change == "last_answer":
+            evidence.live = history.fix
+        return status, headers, raw
+
+    monkeypatch.setattr(live_service, "status", http_status)
+    monkeypatch.setattr(live_service, "fetch", fetch)
+    monkeypatch.setattr(storage, "PUBLIC", "dummy")
+    monkeypatch.setitem(storage.WRITERS, "DAILY", "dummy")
+
+    def connect(role, usage):
+        bucket = {"DAILY": public, "RECOVERY": private.client}[role]
+        config = SimpleNamespace(bucket_name=storage.WRITERS[role], endpoint_url="https://invalid")
+        bucket.meta = SimpleNamespace(events=SimpleNamespace(register_first=lambda *_: None))
+        bucket.close = lambda: None
+        return storage.BoundedClient(bucket, storage.Guard(config, role, usage))
+
+    monkeypatch.setattr(storage, "connect", connect)
+    for key, value in dict(
+        GITHUB_EVENT_NAME="schedule",
+        GITHUB_REPOSITORY=worker.REPOSITORY,
+        GITHUB_WORKFLOW_REF=f"{worker.REPOSITORY}/{worker.WORKFLOW_PATH}@refs/heads/main",
+        GITHUB_REF="refs/heads/main",
+        GITHUB_SHA=history.fix,
+        GITHUB_RUN_ATTEMPT="1",
+        RECOVERY_ACCESS_KEY_ID="memory-private",
+        DAILY_ACCESS_KEY_ID="memory-public",
+    ).items():
+        monkeypatch.setenv(key, value)
+
+    def run(name, *, retry=False):
+        if retry:
+            Clock.instant = datetime.fromisoformat(NOW) + timedelta(hours=4, minutes=1)
+        monkeypatch.setenv("SLOT", "17 13 * * *" if retry else "17 9 * * *")
+        monkeypatch.setenv("GITHUB_RUN_ID", "322" if retry else "321")
+        work = tmp_path / name
+        work.mkdir()
+        return daily_runner.update(work, binding, storage.Usage(datetime.now(UTC), 1000, 0, 0))
+
+    state.run = run
+    return state
+
+
+@pytest.mark.parametrize("website", ["legacy", "site"])
+def test_scheduled_publication_and_clean_restore(day, tmp_path, website):
+    site = day.github.live = getattr(day.history, website)
+    assert len({site, day.history.worker, day.history.fix}) == 3
+    public = day.public
+    result = day.run("morning")
+    assert result["state"] == "verified" and result["production_writes"] == 4
+    assert day.github.checked == day.acquired == [site]
+    assert result["code"] == day.history.worker
+    assert result["result"]["switch"] == dict(
+        generation=NEXT, website=site, state="verified", production_writes=4
+    )
+    assert public.put_order == [f"generations/{NEXT}/{MANIFEST_PATH}", CHANGED, POINTER, POINTER]
+    assert public.objects[BORROWED] == b"stable"
+    pointer = result["result"]["pointer"]
+    assert public.objects[POINTER] == store.encode(pointer)
+    assert store.read(tmp_path / "morning/worker" / store.POINTER) == pointer
+
+    # Open only what survived in the other bucket, in a fresh directory.
+    cold = tmp_path / "cold"
+    day.private.restore(watch.latest(day.private), cold)
+    head = store.read(cold / worker.HEAD)
+    assert head["hosted"] and "transaction" not in head
+    assert head["lineage_sha256"] == day.binding.lineage_sha256
+    assert {key: head[key] for key in pointer} == pointer
+    assert store.read(cold / "runs/update-20261212T1417.json") == result
+    receipt = store.read(cold / head["directory"] / "publication/receipt.json")
+    assert store.publication_pointer(receipt) == pointer
+    assert receipt["workflow_sha"] == day.history.worker and receipt["workflow_run_id"] == "321"
+    assert receipt["publication_state"] == daily_evidence.SWITCH
+    assert receipt["hosted_observed_at"] == day.clock.now(UTC).isoformat()
+    assert site not in json.dumps(receipt)
+    with day.approved():
+        assert watch.monitor(day.private, tmp_path / "monitor", day.binding) == dict(
+            state="healthy", cutoff="2026-12-10", website=site, missing=[]
+        )
+    with day.approved():
+        drill = tmp_path / "drill"
+        drill.mkdir()
+        assert watch.restore(day.private, drill, day.binding) == dict(
+            state="restored", cutoff="2026-12-10", website=site
+        )
+    assert day.run("duplicate") == result
+    assert day.run("afternoon", retry=True) == dict(state="retry_unnecessary")
+    assert day.acquired == [site] and len(public.put_order) == 4
+
+
+def test_runner_refuses_shared_writer_credentials(day, monkeypatch):
+    monkeypatch.setenv("DAILY_ACCESS_KEY_ID", "memory-private")
+    with pytest.raises(ValueError, match="separate publishing credentials"):
+        day.run("shared")
+    assert not day.acquired and not day.public.put_order
+
+
+def test_checkpoint_cannot_supply_its_own_lineage_approval(day):
+    day.binding.lineage_sha256 = None
+    with pytest.raises(ValueError, match="Missing independent worker approval"):
+        day.run("unapproved")
+    assert not day.acquired and not day.public.put_order
+
+
+def test_website_change_during_foundation_lookup_blocks_acquisition(day, monkeypatch):
+    api = release_eligibility.api
+
+    def lookup(path):
+        result = api(path)
+        day.github.live = day.history.fix
+        return result
+
+    monkeypatch.setattr(release_eligibility, "api", lookup)
+    result = day.run("morning")
+    assert result["state"] == "failed" and result["failure_stage"] == "eligibility"
+    assert day.github.checked == [day.history.site]
+    assert not day.acquired and not day.public.put_order
+
+
+def test_runner_cannot_report_success_without_independent_private_readback(day, monkeypatch):
+    storage = day.private.client
+    stale = Storage()
+    stale.objects = storage.objects.copy()
+    get = storage.get_object
+
+    def read(**kwargs):
+        if kwargs["Key"] == worker_recovery.HEAD and not worker_recovery._active.get():
+            return stale.get_object(**kwargs)
+        return get(**kwargs)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(storage, "get_object", read)
+        with pytest.raises(ValueError, match="Private handoff incomplete"):
+            day.run("morning")
+    assert json.loads(day.public.objects[POINTER])["generation_id"] == NEXT
+    assert day.run("duplicate")["state"] == "verified"
+    assert len(day.acquired) == 1 and len(day.public.put_order) == 4
+
+
+@pytest.mark.parametrize(
+    "change", ["acquisition", "allowance", "last_answer", "answer", "verdict", "timestamp"]
+)
+def test_scheduled_failure_retains_prior_then_retries(day, tmp_path, monkeypatch, change):
+    day.change = change
+    if change == "allowance":
+        # The runner was admitted, but the grant to publish expired during acquisition.
+        scheduled = worker.Scheduled
+
+        def permit(*args, **kwargs):
+            job = scheduled(*args, **kwargs)
+
+            def allowed():
+                return job.check_allowance() and not (day.change and day.acquired)
+
+            return replace(job, check_allowance=allowed)
+
+        monkeypatch.setattr(worker, "Scheduled", permit)
+    if change in ("verdict", "timestamp"):
+        # Exercise both halves of the contract even if the probe fills the answers
+        # before returning a failure, or reports success without an observation time.
+        verify = live_service.verify
+
+        def incomplete(*args, observation, **kwargs):
+            result = verify(*args, observation=observation, **kwargs)
+            if day.change == "verdict":
+                result["ok"] = False
+            if day.change == "timestamp":
+                del observation["served_at"]
+            return result
+
+        monkeypatch.setattr(live_service, "verify", incomplete)
+    before = day.public.objects[POINTER]
+    with day.approved():
+        head, _ = watch.inspect(day.private, tmp_path / "before")
+    result = day.run("morning")
+    assert result["state"] == "failed" and result["failure_stage"] == "publication"
+    assert day.public.objects[POINTER] == before
+    assert store.read(tmp_path / "morning/worker" / store.POINTER) == json.loads(before)
+    with day.approved():
+        assert watch.inspect(day.private, tmp_path / "after")[0] == head
+    if change in ("acquisition", "allowance"):
+        assert not day.public.put_order
+    else:
+        assert day.public.put_order.count(POINTER) == 2
+    assert day.github.checked == day.acquired == [day.history.site]
+
+    day.change = None
+    retry = day.run("afternoon", retry=True)
+    assert retry["state"] == "verified"
+    assert retry["result"]["switch"]["website"] == day.github.live
+    assert day.github.checked == day.acquired == [day.history.site, day.github.live]
+    assert day.public.objects[POINTER] == store.encode(retry["result"]["pointer"])
+
+
+@pytest.mark.parametrize("interrupted", ["intent", "pending", "final"])
+def test_cold_runner_settles_switch_before_any_release_check(
+    day, interrupted, tmp_path, monkeypatch
+):
+    prior = day.public.objects[POINTER]
+    snapshots = {}
+    put = day.public.put_object
+
+    def snapshot(**request):
+        if request["Key"] == POINTER and not snapshots:
+            snapshots["intent"] = day.public.objects.copy(), day.private.client.objects.copy()
+        reply = put(**request)
+        if request["Key"] == POINTER:
+            # Save exactly the bytes durable when the PUT succeeded, before its reply.
+            phase = (
+                "pending"
+                if "pending_publication" in json.loads(day.public.objects[POINTER])
+                else "final"
+            )
+            snapshots[phase] = day.public.objects.copy(), day.private.client.objects.copy()
+        return reply
+
+    with monkeypatch.context() as record:
+        record.setattr(day.public, "put_object", snapshot)
+        assert day.run("original")["state"] == "verified"
+    final = day.public.objects[POINTER]
+    assert set(snapshots) == {"intent", "pending", "final"}
+    pending = interrupted == "pending"
+    committed = interrupted == "final"
+    day.public.objects, day.private.client.objects = snapshots[interrupted]
+    day.public.put_order.clear()
+    assert ("pending_publication" in json.loads(day.public.objects[POINTER])) == pending
+    with day.approved():
+        assert "transaction" in watch.inspect(day.private, tmp_path / "interrupted")[0]
+        if interrupted == "intent":
+            # The prior generation is still healthy, but a switch is outstanding.
+            with pytest.raises(ValueError, match="Unresolved publication"):
+                watch.monitor(day.private, tmp_path / "monitor", day.binding)
+
+    def unavailable(*args):
+        pytest.fail("An interrupted switch must settle without GitHub or the website")
+
+    monkeypatch.setattr(live_service, "fetch", unavailable)
+    monkeypatch.setattr(release_eligibility, "api", unavailable)
+    for runner in ("replacement", "duplicate"):
+        assert day.run(runner)["state"] == "pending"  # The original slot remains claimed.
+        expected = final if committed else prior
+        assert day.public.objects[POINTER] == expected
+        assert (tmp_path / runner / "worker" / store.POINTER).read_bytes() == expected
+        head = store.read(tmp_path / runner / "vault" / worker.HEAD)
+        assert "transaction" not in head and head["hosted"] is committed
+        assert head["receipt_sha256"] == json.loads(expected)["receipt_sha256"]
+        assert day.public.put_order == ([POINTER] if pending else [])
+    assert len(day.acquired) == 1

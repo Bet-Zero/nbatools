@@ -470,32 +470,12 @@ def test_monitor_rejects_local_receipts_and_missing_or_unpinned_authority(tmp_pa
             production.load_daily_authority(path, evidence.sha(raw))
 
 
-@pytest.mark.needs_data
-def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
-    tmp_path, transition, restored_data, monkeypatch, capsys
-):
-    from tools import daily_probe, production_monitor
+def monitor_responses(base_url, generation, samples, checked):
+    """HTTP replies shared by the monitoring CLI and the scheduled publication drill."""
+    from tools import daily_probe
 
-    approval, original = transition
-    samples = daily_probe.reference_samples(restored_data)
-    hashes = daily_probe.answer_hashes(samples)
-    receipt = deepcopy(original)
-    for key in ("candidate_probe", "served_probe"):
-        receipt[key]["answers"] = hashes
-    receipt["reference_answers"] = hashes
-    approval = replace(approval, answers_sha256=evidence.answer_fingerprint(hashes))
-    client, _, hosted = scheduled_release(approval, receipt)
-    generation = hosted["generation_id"]
-    monkeypatch.setattr(production_monitor, "GitHubPublicationEvidence", lambda token: client)
-    path = tmp_path / "authority.json"
-    raw = json.dumps(asdict(approval)).encode()
-    path.write_bytes(raw)
-    base = ["monitor", "--base-url", "https://isolated.invalid", "--expected-verified-publication"]
-    args = [*base, "--daily-authority", str(path), "--daily-authority-sha256", evidence.sha(raw)]
     seen = []
     cutoff = samples["current_record"]["cutoff"]
-    checked = datetime.fromisoformat(receipt["checked_at"])
-    monkeypatch.setattr(daily_probe, "_now", lambda: checked)
     stamps = {"/freshness": checked.isoformat(), "/readiness": checked.isoformat()}
     scope = dict(
         season=evidence.SEASON,
@@ -513,7 +493,7 @@ def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
     exception = dict(applied=False)
 
     def fetch(url, method, body, timeout):
-        route = url.removeprefix("https://isolated.invalid")
+        route = url.removeprefix(base_url)
         seen.append(route)
         status = dict(active_generation=generation, max_active_lag_hours=24)
         if route == "/health":
@@ -561,6 +541,38 @@ def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
                 ),
             )
         return 200, {"content-type": "application/json"}, json.dumps(value).encode()
+
+    return fetch, seen, stamps, active, badge, exception
+
+
+@pytest.mark.needs_data
+def test_monitor_cli_binds_scheduled_receipt_and_actual_answers(
+    tmp_path, transition, restored_data, monkeypatch, capsys
+):
+    from tools import daily_probe, production_monitor
+
+    approval, original = transition
+    samples = daily_probe.reference_samples(restored_data)
+    hashes = daily_probe.answer_hashes(samples)
+    receipt = deepcopy(original)
+    for key in ("candidate_probe", "served_probe"):
+        receipt[key]["answers"] = hashes
+    receipt["reference_answers"] = hashes
+    approval = replace(approval, answers_sha256=evidence.answer_fingerprint(hashes))
+    client, _, hosted = scheduled_release(approval, receipt)
+    generation = hosted["generation_id"]
+    monkeypatch.setattr(production_monitor, "GitHubPublicationEvidence", lambda token: client)
+    path = tmp_path / "authority.json"
+    raw = json.dumps(asdict(approval)).encode()
+    path.write_bytes(raw)
+    base = ["monitor", "--base-url", "https://isolated.invalid", "--expected-verified-publication"]
+    args = [*base, "--daily-authority", str(path), "--daily-authority-sha256", evidence.sha(raw)]
+    cutoff = samples["current_record"]["cutoff"]
+    checked = datetime.fromisoformat(receipt["checked_at"])
+    monkeypatch.setattr(daily_probe, "_now", lambda: checked)
+    fetch, seen, stamps, active, badge, exception = monitor_responses(
+        "https://isolated.invalid", generation, samples, checked
+    )
 
     def run(argv, code):
         monkeypatch.setattr(sys, "argv", argv)
