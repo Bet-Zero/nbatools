@@ -23,7 +23,12 @@ from tests.integration.test_daily_publication import (
     POINTER,
     miniature_transaction,
 )
-from tests.integration.test_release_eligibility import GENERATION, evidence, history  # noqa: F401
+from tests.integration.test_release_eligibility import (  # noqa: F401
+    GENERATION,
+    evidence,
+    history,
+    initial_history,
+)
 from tests.integration.test_worker_recovery import Storage
 from tools import (
     daily_migration,
@@ -31,6 +36,7 @@ from tools import (
     daily_runner,
     live_service,
     release_eligibility,
+    schedule_release,
     worker_recovery,
 )
 from tools import daily_store as store
@@ -59,15 +65,19 @@ def samples(value):
 def seed(root, private, authority, revisions, monkeypatch):
     """Start a cold runner after two offline migrations of the same pinned archive."""
     pin = authority.base_manifest_sha256
-    report = dict(
-        original_qualification=worker.CLOCKS_QUALIFICATION,
-        production_writes=0,
-        candidate=dict(candidate_generation=GENERATION, reuse_manifest_sha256=pin),
+    binding = schedule_release.Binding(
+        revisions.worker,
+        "12345",
+        "b" * 64,
+        GENERATION,
+        pin,
+        datetime.fromisoformat(NOW).astimezone(UTC).isoformat(),
     )
-    store._write_once(root / "qualification.json", store.encode(report))
+    store._write_once(root / "qualification.json", store.encode(binding.approved))
     key = store.digest(root / "qualification.json")
-    monkeypatch.setitem(store.QUALIFIED, key, (GENERATION, pin, NOW))
+    monkeypatch.setitem(store.QUALIFIED, key, (GENERATION, pin, binding.published_at))
     previous = store.previous_pointer(root, {"base_receipt_sha256": key})
+    assert previous == binding.pointer
     answers = daily_evidence.answer_fingerprint(store.answer_hashes(samples("old")))
     vault = root.parent / "initial"
     with monkeypatch.context() as original:
@@ -94,7 +104,7 @@ def seed(root, private, authority, revisions, monkeypatch):
     enrolled = root.parent / "enrolled"
     with private.session(enrolled, initialize=True):
         shutil.copytree(vault, enrolled)
-    return SimpleNamespace(revision=revisions.worker, pointer=previous, lineage_sha256=lineage_pin)
+    return replace(binding, lineage_sha256=lineage_pin)
 
 
 @pytest.fixture
@@ -109,6 +119,7 @@ def day(tmp_path, history, evidence, monkeypatch):  # noqa: F811
     for module in (daily_runner, worker, worker.jobs, worker.publication, watch, live_service):
         monkeypatch.setattr(module, "datetime", Clock)
     monkeypatch.setattr(daily_probe, "_now", lambda: Clock.now(UTC))
+    monkeypatch.setattr(store, "ROOT", history.root)
     source = tmp_path / "source"
     source.mkdir()
     public, args = miniature_transaction(source, monkeypatch, GENERATION, sample_rows=samples)
@@ -219,7 +230,9 @@ def day(tmp_path, history, evidence, monkeypatch):  # noqa: F811
         monkeypatch.setenv("GITHUB_RUN_ID", "322" if retry else "321")
         work = tmp_path / name
         work.mkdir()
-        return daily_runner.update(work, binding, storage.Usage(datetime.now(UTC), 1000, 0, 0))
+        return daily_runner.update(
+            work, state.binding, storage.Usage(datetime.now(UTC), 1000, 0, 0)
+        )
 
     state.run = run
     return state
@@ -272,6 +285,67 @@ def test_scheduled_publication_and_clean_restore(day, tmp_path, website):
     assert day.acquired == [site] and len(public.put_order) == 4
 
 
+def test_scheduled_command_reaches_publication_only_with_the_registered_workflow(
+    day, tmp_path, monkeypatch
+):
+    """Run the entrypoint using the registration in the disposable Git fixture."""
+    binding = day.binding
+    event = day.history.commit(worker.WORKFLOW_PATH, binding.render().encode())
+
+    def run_record(path):
+        assert path == "/actions/runs/321"
+        return dict(
+            id=321,
+            repository=dict(full_name=worker.REPOSITORY),
+            head_branch="main",
+            head_sha=event,
+            path=worker.WORKFLOW_PATH,
+            run_attempt=1,
+            event="schedule",
+        )
+
+    # Environment policy and account reporting have separate tests.
+    monkeypatch.setattr(schedule_release.policy, "api", run_record)
+    monkeypatch.setattr(schedule_release.daily_access, "check_environment", lambda: None)
+    monkeypatch.setattr(
+        storage, "account_usage", lambda: storage.Usage(datetime.now(UTC), 1000, 0, 0)
+    )
+    monkeypatch.setattr(daily_runner.sys, "argv", ["tools.daily_runner", "update"])
+    summary = tmp_path / "summary"
+    work = tmp_path / "command"
+    work.mkdir()
+    for key, value in dict(
+        RUNNER_TEMP=str(work),
+        GITHUB_STEP_SUMMARY=str(summary),
+        GITHUB_SHA=event,
+        GITHUB_WORKFLOW_SHA=event,
+        GITHUB_JOB="maintenance",
+        GITHUB_RUN_ID="321",
+        SLOT="17 9 * * *",
+        OPERATION="",
+        REVIEWED_CODE=binding.revision,
+        APPROVED_LINEAGE_SHA256=binding.lineage_sha256,
+        ACTIVATION=binding.activation,
+        APPROVED_DECISION=binding.decision,
+        FIRST_GENERATION=binding.generation,
+        FIRST_MANIFEST=binding.manifest,
+        FIRST_PUBLISHED_AT=binding.published_at,
+    ).items():
+        monkeypatch.setenv(key, value)
+
+    with monkeypatch.context() as fault:
+        fault.setenv("APPROVED_LINEAGE_SHA256", "f" * 64)
+        assert daily_runner.main() == 1
+        assert not day.acquired and not day.public.put_order
+    assert daily_runner.main() == 0
+    assert "New statistics are live. Independent checks passed." in summary.read_text()
+    assert day.acquired == day.github.checked == [day.history.site]
+    with day.approved():
+        head, _ = watch.inspect(day.private, tmp_path / "check")
+    assert head["hosted"] and head["generation_id"] == NEXT and "transaction" not in head
+    assert head["receipt_sha256"] == json.loads(day.public.objects[POINTER])["receipt_sha256"]
+
+
 def test_runner_refuses_shared_writer_credentials(day, monkeypatch):
     monkeypatch.setenv("DAILY_ACCESS_KEY_ID", "memory-private")
     with pytest.raises(ValueError, match="separate publishing credentials"):
@@ -280,7 +354,7 @@ def test_runner_refuses_shared_writer_credentials(day, monkeypatch):
 
 
 def test_checkpoint_cannot_supply_its_own_lineage_approval(day):
-    day.binding.lineage_sha256 = None
+    day.binding = replace(day.binding, lineage_sha256=None)
     with pytest.raises(ValueError, match="Missing independent worker approval"):
         day.run("unapproved")
     assert not day.acquired and not day.public.put_order

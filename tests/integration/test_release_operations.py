@@ -5,7 +5,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.integration.test_release_eligibility import GENERATION, evidence, history  # noqa: F401
+from tests.integration.test_release_eligibility import (  # noqa: F401
+    GENERATION,
+    evidence,
+    history,
+    initial_history,
+)
 from tools import daily_store as store
 from tools import daily_watch as watch
 from tools import daily_worker as worker

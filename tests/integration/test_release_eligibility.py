@@ -2,8 +2,9 @@
 
 import hashlib
 import json
+import shutil
 import subprocess
-from copy import deepcopy
+from copy import copy, deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -327,19 +328,12 @@ def test_operator_requires_one_complete_job_with_every_step(evidence, monkeypatc
             operator.checks(run)
 
 
-@pytest.fixture
-def history(tmp_path, monkeypatch, evidence):
-    """A real repository with an intentionally stale tracking ref."""
-
+def _commands(repo):
     def git(*args):
-        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
-
-    git("init", "-q", "-b", "main")
-    git("config", "user.email", "fixture@example.invalid")
-    git("config", "user.name", "fixture")
+        return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
     def commit(path, raw):
-        target = tmp_path / path
+        target = repo / path
         target.parent.mkdir(exist_ok=True, parents=True)
         if raw is None:
             target.unlink()
@@ -349,14 +343,24 @@ def history(tmp_path, monkeypatch, evidence):
         git("commit", "-qm", "fixture")
         return git("rev-parse", "HEAD")
 
+    return git, commit
+
+
+@pytest.fixture(scope="session")
+def initial_history(tmp_path_factory):
+    """Build the real merge graph once, including a deliberately stale tracking ref."""
+    repo = tmp_path_factory.mktemp("release-history")
+    git, commit = _commands(repo)
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "user.name", "fixture")
     for path in [gate.CI, "vercel.json", schedule.WORKFLOW_PATH]:
-        target = tmp_path / path
+        target = repo / path
         target.parent.mkdir(exist_ok=True, parents=True)
         target.write_bytes((ROOT / path).read_bytes())
     binding = operator.registered(TIP)
     first = commit("app", b"too old")
     legacy = commit("app", b"legacy")
-    monkeypatch.setattr(model, "PREDECESSOR", legacy)
     binding = replace(binding, revision=legacy)
     old = commit(schedule.WORKFLOW_PATH, binding.render().encode())
     worker = commit(model.CONTRACT, RAW)
@@ -369,11 +373,8 @@ def history(tmp_path, monkeypatch, evidence):
     git("merge", "-q", "--no-ff", "-m", "Search release", "search")
     site = git("rev-parse", "HEAD")
     fix = commit("app", b"later fix")
-    evidence.main = fix
-    evidence.live = site
-    monkeypatch.setattr(model, "ROOT", tmp_path)
-    monkeypatch.setattr(operator.daily_store, "code_revision", lambda: worker)
     return SimpleNamespace(
+        root=repo,
         first=first,
         legacy=legacy,
         old=old,
@@ -382,9 +383,21 @@ def history(tmp_path, monkeypatch, evidence):
         reviewed=reviewed,
         site=site,
         fix=fix,
-        commit=commit,
-        git=git,
     )
+
+
+@pytest.fixture
+def history(tmp_path, initial_history, monkeypatch, evidence):
+    """Give every case a private work tree, object database, refs and mutable state."""
+    h = copy(initial_history)
+    h.root = shutil.copytree(h.root, tmp_path / "repository")
+    h.git, h.commit = _commands(h.root)
+    evidence.main = h.fix
+    evidence.live = h.site
+    monkeypatch.setattr(model, "ROOT", h.root)
+    monkeypatch.setattr(model, "PREDECESSOR", h.legacy)
+    monkeypatch.setattr(operator.daily_store, "code_revision", lambda: h.worker)
+    return h
 
 
 def test_event_bounded_first_parent_and_only_daily_api(history, evidence):
