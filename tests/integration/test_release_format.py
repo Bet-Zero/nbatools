@@ -470,7 +470,7 @@ def test_context_renewal_writes_all_four_installed_tables(tmp_path, monkeypatch,
                         PLAYER_ID=row.player_id,
                         PLAYER=row.player_name,
                         NUM="00",
-                        POSITION="G",
+                        POSITION="G" if row.team_id == 3 else "C",
                         HEIGHT="6-4",
                         WEIGHT=200,
                         BIRTH_DATE="Jan 12, 2004",
@@ -499,13 +499,20 @@ def test_context_renewal_writes_all_four_installed_tables(tmp_path, monkeypatch,
     assert tables["rosters"].is_rookie.tolist() == [1, 1]
     assert tables["rosters"].experience_years.tolist() == [0, 0]
 
-    traits = rosters._attributes(tables["rosters"], SEASON)
-    assert traits.index.tolist() == [10, 20]
-    assert traits.position.tolist() == ["G", "G"] and traits.rookie.tolist() == [True, True]
-
     # Bind the application readers to the newly written slice.
     def read_csv(path, **kw):
         return pd.read_csv(stage / path, **kw)
+
+    # Feed players in reverse roster order to distinguish an ID join from row alignment.
+    monkeypatch.setenv("DATA_SOURCE", "local")
+    monkeypatch.setattr(rosters, "read_csv", read_csv)
+    monkeypatch.setattr(rosters, "_prior_players", lambda ids, season: set())
+    population, _ = rosters.attach_population(
+        players.iloc[::-1].reset_index(drop=True), SEASON, {"position", "rookie"}
+    )
+    assert population.player_id.tolist() == [20, 10]
+    assert population.position.tolist() == ["C", "G"]
+    assert population.rookie.tolist() == ["yes", "yes"]
 
     sides = boxes.assign(
         opponent_team_id=list(reversed(boxes.team_id.tolist())),

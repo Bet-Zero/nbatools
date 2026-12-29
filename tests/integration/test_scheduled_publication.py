@@ -353,6 +353,7 @@ def test_scheduled_command_reaches_publication_only_with_the_registered_workflow
 
     status, summary = command("update", 321, "17 9 * * *")
     assert status == 0 and "New statistics are live. Independent checks passed." in summary
+    assert sorted(day.roles) == ["DAILY", "RECOVERY"]
     assert day.acquired == day.github.checked == [day.history.site]
     with day.approved():
         head, _ = watch.inspect(day.private, tmp_path / "check")
