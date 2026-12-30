@@ -39,8 +39,8 @@ jobs:
       DATA_SOURCE: local
       SLOT: ${{ github.event.schedule }}
       OPERATION: ${{ inputs.operation }}
-      REVIEWED_CODE: "e1aee1a1f03a52a462ee367bae4a2e8894854862"
-      APPROVED_LINEAGE_SHA256: "3c26e9172d302cc765b98bd46bc0419d90ea7a4cb739f17dd5660cf29c506f72"
+      REVIEWED_CODE: "5badb227e22735766ea57e505f534cfcf795c77f"
+      APPROVED_LINEAGE_SHA256: "aac4ce2e0697d56b7e38cbf1a6ca710a420edab772f679661e8421ec1c6a14d6"
       ACTIVATION: "51071847604"
       APPROVED_DECISION: "6511effbc4cfb54fd3cb90b8799b1149e09dc6c8dd6a8ddb03dd8cc1d6b73d73"
       FIRST_GENERATION: "daily-current-064f8f5752f138390bc82018"
