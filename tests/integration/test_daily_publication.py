@@ -14,7 +14,7 @@ from nbatools.data.generation_manifest import (
 )
 from nbatools.operations import daily_evidence as evidence
 from nbatools.pipeline import generation_publication as objects
-from tests.integration.test_generation_publication import FakeR2Client
+from tests.integration.test_generation_publication import FakeR2Client, _write_valid_source
 from tools import daily_publication as release
 from tools import daily_store as store
 
@@ -48,6 +48,10 @@ class Bucket(FakeR2Client):
 
 @pytest.fixture
 def transaction(tmp_path, monkeypatch):
+    return miniature_transaction(tmp_path, monkeypatch, BASE)
+
+
+def miniature_transaction(tmp_path, monkeypatch, base, *, sample_rows=None):
     monkeypatch.setenv("DATA_SOURCE", "local")
     monkeypatch.delenv("VERCEL", raising=False)
     monkeypatch.delenv("VERCEL_ENV", raising=False)
@@ -60,20 +64,23 @@ def transaction(tmp_path, monkeypatch):
     def scope(proposal, authority):
         if proposal["workflow_sha"] != authority.code_sha:
             raise ValueError("wrong code")
-        return dict(through="2026-12-10", source_as_of=NOW)
+        # Keep the scheduled receipt's run and hosted-time requirements active.
+        return dict(through="2026-12-10", source_as_of=NOW, current_inputs={})
 
     monkeypatch.setattr(evidence, "verify_transition", scope)
     names = ("historical", "current_record", "current_blocks", "current_assists")
 
     def samples(root):
         current = (root / "raw/box.csv").read_text()
+        if sample_rows is not None:
+            return sample_rows(current)
         return {name: current if i else "stable" for i, name in enumerate(names)}
 
     monkeypatch.setattr(store, "reference_samples", samples)
 
     def generation(name, value, prior=None):
         stage = tmp_path / store.TREES / name
-        (stage / "raw").mkdir(parents=True)
+        _write_valid_source(stage, "historical")
         (stage / "raw/box.csv").write_bytes(value)
         (stage / "raw/history.csv").write_bytes(b"stable")
         path = objects._write_generation_manifest(stage, name)
@@ -82,22 +89,23 @@ def transaction(tmp_path, monkeypatch):
             manifest = with_reused_files(manifest, prior)
         else:
             manifest["schema_version"] = 2
-            manifest["files"][1]["storage_generation"] = "older"
+            history = next(f for f in manifest["files"] if f["path"] == "raw/history.csv")
+            history["storage_generation"] = "older"
         path.write_bytes(manifest_bytes(manifest))
         archive = store.archive_candidate(tmp_path, stage, manifest, datetime.fromisoformat(NOW))
         return stage, manifest, archive
 
-    parent, before, old_archive = generation(BASE, b"old")
+    parent, before, old_archive = generation(base, b"old")
     stage, after, archive = generation(NEXT, b"new", before)
-    for key, item in parse_generation_files(before, BASE).items():
-        client.objects[item.object_key(BASE, key)] = (parent / key).read_bytes()
-    client.objects[f"generations/{BASE}/{MANIFEST_PATH}"] = manifest_bytes(before)
+    for key, item in parse_generation_files(before, base).items():
+        client.objects[item.object_key(base, key)] = (parent / key).read_bytes()
+    client.objects[f"generations/{base}/{MANIFEST_PATH}"] = manifest_bytes(before)
     for key, raw in client.objects.items():
         client.metadata[key] = {objects.SHA256_METADATA_KEY: store.sha(raw)}
     answers = store.answer_hashes(samples(stage))
     pins = evidence.DailyAuthority(
         "b" * 40,
-        BASE,
+        base,
         old_archive["manifest_sha256"],
         "c" * 64,
         "d" * 64,
@@ -107,7 +115,7 @@ def transaction(tmp_path, monkeypatch):
     )
     old = dict(
         schema_version=1,
-        generation_id=BASE,
+        generation_id=base,
         previous_generation_id="prior-to-base",
         manifest_sha256=pins.base_manifest_sha256,
         published_at=NOW,
@@ -117,7 +125,7 @@ def transaction(tmp_path, monkeypatch):
     pointer = dict(
         schema_version=1,
         generation_id=NEXT,
-        previous_generation_id=BASE,
+        previous_generation_id=base,
         manifest_sha256=pins.prepared_manifest_sha256,
         published_at=NOW,
     )

@@ -572,6 +572,13 @@ checks, monthly verification and bounded retries. Each website approval
 adds one GitHub Actions read. A missing record or exhausted quota stops
 approval. No new permissions or workflow edits are needed.
 
+**Protect the live CI record.** Never rerun a past Foundation job on main,
+even to debug an unrelated problem. The updater checks the Foundation
+push with the highest run ID for each SHA. Rerunning it can block the live
+website's next approval while the run is pending or if it fails. Preserve
+the last verified data and follow the
+[missing CI procedure](development.md#approval-permissions-and-missing-ci).
+
 ### Updater only
 
 Keep the website and generation in place. Read the
@@ -595,8 +602,15 @@ The command cannot install, approve a private checkpoint or pause operations.
 Keep the eligibility check separate from the installer, which must remain
 usable for recovery during a provider outage. Never give the daily job
 the operator's token. For a website-only change leave the worker untouched.
+Before adding a required review or a second required check to the main
+ruleset, qualify and migrate an updater that can enforce the new policy.
+Changing the ruleset first blocks this preflight.
 
-**Rehearsal.** `make test-data` uses a restored generation, synthetic
+**Rehearsal.** `make test` runs the [scheduled publication drill](../tests/integration/test_scheduled_publication.py)
+with a miniature generation and two in-memory buckets. It covers real
+conditional writes, failed live checks, a cold runner after either pointer
+write and the afternoon retry. It needs no private access.
+`make test-data` uses a restored generation, synthetic
 lineage and an in-memory private store. Allow time and temporary disk for
 several full restores. To qualify the actual predecessor before installation,
 obtain separate authorization for an independently restored full vault

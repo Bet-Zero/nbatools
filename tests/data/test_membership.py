@@ -94,6 +94,30 @@ def test_full_year_without_appearances_between_playoffs_and_later_return(restore
     assert result.notna().all() and result.all()
 
 
+def raw_membership(restored_data, pid):
+    """Find the nearest positive-minute boxes, independent of the engine's membership index."""
+    dates = []
+    for root in (restored_data, restored_data / "qualified_slices" / "2026-27_regular_season"):
+        for file in sorted((root / "raw/player_game_stats").glob("202*.csv")):
+            if file.name[:4] < "2023":
+                continue
+            with file.open() as stream:
+                for row in csv.DictReader(stream):
+                    if int(row["player_id"]) == pid:
+                        assert float(row["minutes"]) > 0
+                        dates.append((pd.Timestamp(row["game_date"]), int(row["team_id"])))
+
+    def on_team(date, team_id):
+        date = pd.Timestamp(date)
+        before = max((item for item in dates if item[0] <= date), default=None)
+        after = min((item for item in dates if item[0] >= date), default=None)
+        if not before or not after or before[1] != after[1]:
+            return None
+        return before[1] == team_id
+
+    return on_team
+
+
 @pytest.mark.needs_data
 def test_trade_intervals_and_current_membership_from_raw_appearances(restored_data):
     for season, team, pid in (("2024-25", "LAL", 1629029), ("2026-27", "PHI", 2544)):
@@ -104,25 +128,8 @@ def test_trade_intervals_and_current_membership_from_raw_appearances(restored_da
                 restored_data / "qualified_slices" / "2026-27_regular_season", season, team
             )
         )
-        dates = []
-        for root in (restored_data, restored_data / "qualified_slices" / "2026-27_regular_season"):
-            for file in sorted((root / "raw/player_game_stats").glob("202*.csv")):
-                if file.name[:4] < "2023":
-                    continue
-                with file.open() as stream:
-                    for row in csv.DictReader(stream):
-                        if int(row["player_id"]) == pid:
-                            assert float(row["minutes"]) > 0
-                            dates.append((pd.Timestamp(row["game_date"]), int(row["team_id"])))
-        expected = []
-        for row in games.itertuples():
-            before = max((item for item in dates if item[0] <= row.game_date), default=None)
-            after = min((item for item in dates if item[0] >= row.game_date), default=None)
-            expected.append(
-                None
-                if not before or not after or before[1] != after[1]
-                else before[1] == row.team_id
-            )
+        on_team = raw_membership(restored_data, pid)
+        expected = [on_team(row.game_date, row.team_id) for row in games.itertuples()]
         actual = membership(pid, games)
         pd.testing.assert_series_equal(
             actual, pd.Series(expected, index=games.index, dtype="boolean")

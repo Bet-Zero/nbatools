@@ -1,7 +1,10 @@
 """Challenge both trust boundaries with real Git objects and offline provider fixtures."""
 
 import hashlib
+import json
+import shutil
 import subprocess
+from copy import copy, deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -214,6 +217,9 @@ def evidence(monkeypatch):
         "hidden",
         "unknown",
         "wrong app",
+        "extra check",
+        "wrong ruleset",
+        "duplicate rule",
         "any app",
         "wrong job",
         "loose",
@@ -238,6 +244,11 @@ def test_protection_is_effective_not_just_named(evidence, change):
         "hidden": lambda: rules.pop("bypass_actors"),
         "unknown": lambda: rules.pop("current_user_can_bypass"),
         "wrong app": lambda: required.update(integration_id=1),
+        "extra check": lambda: checks["required_status_checks"].append(
+            dict(context="other", integration_id=15368)
+        ),
+        "wrong ruleset": lambda: rules.update(id=1),
+        "duplicate rule": lambda: rules["rules"].append(dict(type="deletion")),
         "any app": lambda: required.pop("integration_id"),
         "wrong job": lambda: required.update(context="Foundation"),
         "loose": lambda: checks.update(strict_required_status_checks_policy=False),
@@ -253,6 +264,10 @@ def test_protection_is_effective_not_just_named(evidence, change):
             required_approving_review_count=1
         ),
     }
+    if change == "duplicate rule":
+        # Keep the effective view valid. A duplicate in the configuration alone
+        # must fail even if collapsing it to a dictionary hides the extra rule.
+        evidence.effective = deepcopy(operator.api("rules/branches/main"))
     actions[change]()
     with pytest.raises((ValueError, KeyError)):
         operator.protection()
@@ -270,6 +285,7 @@ def test_protection_is_effective_not_just_named(evidence, change):
         ("run", "head_commit", dict(id="0" * 40)),
         ("run", "head_branch", "dev"),
         ("run", "repository", dict(id=2)),
+        ("run", "repository", dict(id=gate.REPO_ID, full_name="other/nbatools")),
         ("run", "head_repository", dict(id=2)),
         ("run", "conclusion", "failure"),
         ("run", "status", "queued"),
@@ -293,19 +309,35 @@ def test_exact_foundation(evidence, monkeypatch, target, key, value):
         operator.checks(gate.foundation("a" * 40))
 
 
-@pytest.fixture
-def history(tmp_path, monkeypatch, evidence):
-    """A real repository with an intentionally stale tracking ref."""
+@pytest.mark.parametrize("key,invalid", [("id", 0), ("run_attempt", 0), ("run_attempt", True)])
+def test_daily_ci_requires_a_real_run_and_attempt(history, evidence, key, invalid):
+    evidence.run[key] = invalid
+    with pytest.raises(gate.EvidenceError, match="Unexpected Foundation"):
+        gate.foundation(history.site)
 
+
+def test_operator_requires_one_complete_job_with_every_step(evidence, monkeypatch):
+    run = dict(evidence.run, head_sha="a" * 40)
+    job = dict(evidence.job, head_sha=run["head_sha"])
+    response = dict(total_count=1, jobs=[job])
+    monkeypatch.setattr(operator, "api", lambda path: response)
+    operator.checks(run)
+    response["total_count"] = 2
+    with pytest.raises(gate.EvidenceError, match="ambiguous"):
+        operator.checks(run)
+    response["total_count"] = 1
+    for removed in evidence.job["steps"]:
+        job["steps"] = [s for s in evidence.job["steps"] if s != removed]
+        with pytest.raises(gate.EvidenceError, match="incomplete"):
+            operator.checks(run)
+
+
+def _commands(repo):
     def git(*args):
-        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
-
-    git("init", "-q", "-b", "main")
-    git("config", "user.email", "fixture@example.invalid")
-    git("config", "user.name", "fixture")
+        return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
     def commit(path, raw):
-        target = tmp_path / path
+        target = repo / path
         target.parent.mkdir(exist_ok=True, parents=True)
         if raw is None:
             target.unlink()
@@ -315,14 +347,24 @@ def history(tmp_path, monkeypatch, evidence):
         git("commit", "-qm", "fixture")
         return git("rev-parse", "HEAD")
 
+    return git, commit
+
+
+@pytest.fixture(scope="session")
+def initial_history(tmp_path_factory):
+    """Build the real merge graph once, including a deliberately stale tracking ref."""
+    repo = tmp_path_factory.mktemp("release-history")
+    git, commit = _commands(repo)
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "user.name", "fixture")
     for path in [gate.CI, "vercel.json", schedule.WORKFLOW_PATH]:
-        target = tmp_path / path
+        target = repo / path
         target.parent.mkdir(exist_ok=True, parents=True)
         target.write_bytes((ROOT / path).read_bytes())
     binding = operator.registered(TIP)
     first = commit("app", b"too old")
     legacy = commit("app", b"legacy")
-    monkeypatch.setattr(model, "PREDECESSOR", legacy)
     binding = replace(binding, revision=legacy)
     old = commit(schedule.WORKFLOW_PATH, binding.render().encode())
     worker = commit(model.CONTRACT, RAW)
@@ -335,11 +377,8 @@ def history(tmp_path, monkeypatch, evidence):
     git("merge", "-q", "--no-ff", "-m", "Search release", "search")
     site = git("rev-parse", "HEAD")
     fix = commit("app", b"later fix")
-    evidence.main = fix
-    evidence.live = site
-    monkeypatch.setattr(model, "ROOT", tmp_path)
-    monkeypatch.setattr(operator.daily_store, "code_revision", lambda: worker)
     return SimpleNamespace(
+        root=repo,
         first=first,
         legacy=legacy,
         old=old,
@@ -348,9 +387,21 @@ def history(tmp_path, monkeypatch, evidence):
         reviewed=reviewed,
         site=site,
         fix=fix,
-        commit=commit,
-        git=git,
     )
+
+
+@pytest.fixture
+def history(tmp_path, initial_history, monkeypatch, evidence):
+    """Give every case a private work tree, object database, refs and mutable state."""
+    h = copy(initial_history)
+    h.root = shutil.copytree(h.root, tmp_path / "repository")
+    h.git, h.commit = _commands(h.root)
+    evidence.main = h.fix
+    evidence.live = h.site
+    monkeypatch.setattr(model, "ROOT", h.root)
+    monkeypatch.setattr(model, "PREDECESSOR", h.legacy)
+    monkeypatch.setattr(operator.daily_store, "code_revision", lambda: h.worker)
+    return h
 
 
 def test_event_bounded_first_parent_and_only_daily_api(history, evidence):
@@ -400,6 +451,14 @@ def test_deleted_invalid_or_symlinked_contract_is_fatal(history):
     sha = h.commit("app", RAW)
     with pytest.raises(ValueError, match="unsafe"):
         gate.qualify(sha, h.worker, sha)
+
+
+def test_local_replacement_cannot_supply_the_approved_contract(history):
+    broken = history.commit(model.CONTRACT, b"{}")
+    history.git("replace", broken, history.site)
+    assert history.git("show", f"{broken}:{model.CONTRACT}") == RAW.decode().strip()
+    with pytest.raises(ValueError, match="contract"):
+        gate.qualify(broken, history.worker, broken)
 
 
 def test_format_overlap_in_both_directions(history, evidence):
@@ -479,6 +538,22 @@ def test_narrowing_requires_proof_of_last_published_format(
         check()
     active = store.encode(store.publication_pointer(receipt))
     assert check()[2] == dual
+    # Even a matching pointer digest cannot turn a rehearsal into a hosted publication.
+    for key, wrong in (
+        ("target", "isolated"),
+        ("publication_state", "staged"),
+        ("generation_id", "daily-current-" + "a" * 24),
+        ("prepared_manifest_sha256", "c" * 64),
+    ):
+        with monkeypatch.context() as fault:
+            fault.setitem(receipt, key, wrong)
+            active = store.encode(store.publication_pointer(receipt))
+            with pytest.raises(gate.EvidenceError, match="eligible"):
+                check()
+    active = store.encode(store.publication_pointer(receipt))
+    path.write_text(json.dumps(receipt, indent=2))
+    with pytest.raises(gate.EvidenceError, match="eligible"):
+        operator.qualify(target, target, receipt=path)
     active = store.encode(dict(store.publication_pointer(receipt), pending_publication={}))
     with pytest.raises(gate.EvidenceError, match="pointer"):
         check()
@@ -508,6 +583,10 @@ def test_latest_ci_result_and_outage(history, evidence, monkeypatch):
     monkeypatch.setattr(gate, "api", lambda path: data)
     older.update(conclusion="failure")
     assert qualify().revision == history.site
+    older.update(id=run["id"])
+    with pytest.raises(gate.EvidenceError, match="incomplete"):
+        gate.foundation(history.site)
+    older.update(id=1)
     older.update(conclusion="success")
     data["workflow_runs"].reverse()
     run.update(conclusion="failure")
@@ -539,7 +618,8 @@ def test_review_requires_exact_pr_head_and_entire_merged_tree(history, evidence)
 
 
 @pytest.mark.parametrize(
-    "change", ["unmerged", "different sha", "foreign", "side branch", "none", "ambiguous"]
+    "change",
+    ["unmerged", "different sha", "foreign", "side branch", "none", "ambiguous", "full page"],
 )
 def test_direct_push_or_unrelated_pr_cannot_authorize_website(history, monkeypatch, change):
     api = operator.api
@@ -552,6 +632,8 @@ def test_direct_push_or_unrelated_pr_cannot_authorize_website(history, monkeypat
             pull = evidence[0]
             if change == "ambiguous":
                 return [pull, pull]
+            if change == "full page":
+                return [pull] + [dict(pull, merged_at=None)] * 19
             if change == "unmerged":
                 pull["merged_at"] = None
             if change == "different sha":
@@ -575,6 +657,22 @@ def test_effective_protection_must_match_configured_rules(evidence, missing):
         rule for rule in operator.api("rules/branches/main") if rule["type"] != missing
     ]
     with pytest.raises(gate.EvidenceError):
+        operator.protection()
+
+
+@pytest.mark.parametrize("change", ["provider", "ruleset", "strict", "duplicate"])
+def test_effective_rules_can_have_the_right_names_but_the_wrong_policy(evidence, change):
+    evidence.effective = deepcopy(operator.api("rules/branches/main"))
+    rule = evidence.effective[-1]
+    if change == "provider":
+        rule["parameters"]["required_status_checks"][0]["integration_id"] = 1
+    elif change == "ruleset":
+        rule["ruleset_id"] = 1
+    elif change == "duplicate":
+        evidence.effective.append(deepcopy(rule))
+    else:
+        rule["parameters"]["strict_required_status_checks_policy"] = False
+    with pytest.raises(gate.EvidenceError, match="protection"):
         operator.protection()
 
 
@@ -603,6 +701,35 @@ def test_new_york_release_windows(month, offset, hour, delta, minute, allowed):
     else:
         with pytest.raises(ValueError, match="due"):
             operator.window(at)
+
+
+@pytest.mark.parametrize("crossing", ["before queries", "during queries", "final ref"])
+def test_release_cannot_cross_into_an_update_window(history, monkeypatch, crossing):
+    class Clock:
+        blocked = crossing == "before queries"
+
+        @classmethod
+        def now(cls, zone):
+            return datetime(2026, 12, 28, 14, 2 if cls.blocked else 1, tzinfo=UTC)
+
+    api = operator.api
+    seen = []
+
+    def read(path):
+        if crossing == "before queries":
+            pytest.fail("Already inside the update window")
+        seen.append(path)
+        if crossing == "during queries" or seen.count("git/ref/heads/main") == 2:
+            Clock.blocked = True
+        return api(path)
+
+    monkeypatch.setattr(operator, "api", read)
+    monkeypatch.setattr(operator, "datetime", Clock)
+    with pytest.raises(gate.EvidenceError, match="due"):
+        if crossing == "final ref":
+            operator.qualify(history.fix, history.fix)
+        else:
+            operator.quiet()
 
 
 @pytest.mark.parametrize("status", ["queued", "in_progress", "requested", "waiting", "pending"])
@@ -635,6 +762,26 @@ def test_recent_job_changed_state_between_status_queries(evidence, workflow, sta
         operator.quiet()
 
 
+@pytest.mark.parametrize("change", ["wrong path", "incomplete", "wrong status"])
+def test_inconsistent_run_evidence_cannot_establish_a_quiet_window(evidence, monkeypatch, change):
+    api = operator.api
+
+    def read(path):
+        data = api(path)
+        if path.startswith("actions/workflows/"):
+            if change == "wrong path":
+                data["workflow_runs"][0]["path"] = "unrelated.yml"
+            if change == "incomplete":
+                data["total_count"] += 1
+        return data
+
+    if change == "wrong status":
+        evidence.pending["waiting"] = [dict(status="completed", path="unrelated.yml")]
+    monkeypatch.setattr(operator, "api", read)
+    with pytest.raises(gate.EvidenceError, match="maintenance"):
+        operator.quiet()
+
+
 def test_competing_runs_can_include_a_ref(evidence):
     evidence.pending["waiting"] = [dict(status="waiting", path="unrelated.yml")]
     operator.quiet()
@@ -664,6 +811,20 @@ def test_remote_tip_and_registration_are_authoritative(history, evidence, monkey
         operator.qualify(h.fix, h.fix)
 
 
+@pytest.mark.parametrize("ref,kind", [("refs/heads/main", "tag"), ("refs/heads/dev", "commit")])
+def test_remote_ref_must_name_the_main_commit(ref, kind, monkeypatch):
+    data = {"ref": ref, "object": {"type": kind, "sha": TIP}}
+    monkeypatch.setattr(operator, "api", lambda path: data)
+    with pytest.raises(ValueError, match="main reference"):
+        operator.main_tip()
+
+
+def test_eligible_target_cannot_hide_an_unmerged_live_site(history, evidence):
+    evidence.live = history.reviewed  # Same tree, only a second parent of a main merge.
+    with pytest.raises(ValueError, match="history"):
+        operator.qualify(history.fix, history.fix)
+
+
 def test_transition_then_independent_migration_and_wrong_registration(
     history, evidence, monkeypatch
 ):
@@ -673,6 +834,10 @@ def test_transition_then_independent_migration_and_wrong_registration(
     with pytest.raises(ValueError, match="registered"):
         operator.qualify(h.worker, h.worker)
     assert operator.qualify(h.worker, h.worker, migration=True)[:3] == (42, h.legacy, h.worker)
+    assert evidence.checked == [h.legacy, h.worker]
+    evidence.live = h.worker
+    with pytest.raises(gate.EvidenceError, match="legacy updater"):
+        operator.qualify(h.worker, h.worker, migration=True)
     evidence.main = h.fix
     evidence.live = h.site
     assert operator.qualify(h.fix, h.fix)[:3] == (42, h.fix, h.worker)
@@ -712,6 +877,30 @@ def test_reenable_on_main_blocks_even_old_website_and_updater(history, evidence)
     evidence.main = history.commit("vercel.json", b'{"git":{"deploymentEnabled":true}}')
     with pytest.raises(ValueError, match="Automatic deployments"):
         operator.qualify(history.legacy, history.legacy)
+
+
+@pytest.mark.parametrize("role", ["website", "updater"])
+def test_each_release_must_disable_automatic_deployment(history, evidence, monkeypatch, role):
+    bad = history.commit("vercel.json", b'{"git":{"deploymentEnabled":true}}')
+    tip = history.commit("vercel.json", (ROOT / "vercel.json").read_bytes())
+    if role == "updater":
+        binding = replace(operator.registered(tip), revision=bad)
+        tip = history.commit(schedule.WORKFLOW_PATH, binding.render().encode())
+        monkeypatch.setattr(operator.daily_store, "code_revision", lambda: bad)
+    evidence.main = tip
+    target = bad if role == "website" else history.site
+    with pytest.raises(gate.EvidenceError, match="Automatic deployments"):
+        operator.qualify(target, target)
+
+
+def test_updater_migration_requires_a_website_compatible_with_both_writers(
+    history, evidence, monkeypatch
+):
+    proposed = history.commit(model.CONTRACT, b'{"format":2,"website_accepts":[2]}')
+    evidence.main = evidence.live = proposed
+    monkeypatch.setattr(operator.daily_store, "code_revision", lambda: proposed)
+    with pytest.raises(ValueError, match="Incompatible"):
+        operator.qualify(proposed, proposed, migration=True)
 
 
 @pytest.mark.parametrize(
@@ -756,10 +945,29 @@ def test_github_errors_and_redirects_never_supply_evidence(monkeypatch, status):
         operator.main_tip()
 
 
+def test_github_body_is_bounded_before_parsing(monkeypatch):
+    from contextlib import nullcontext
+
+    def oversized(limit, *, decode_content):
+        assert decode_content and limit == 1_000_001
+        return b"{}" + b" " * (limit - 2)
+
+    reply = SimpleNamespace(status_code=200, raw=SimpleNamespace(read=oversized))
+    monkeypatch.setattr(gate.requests, "get", lambda *a, **kw: nullcontext(reply))
+    with pytest.raises(gate.EvidenceError, match="Oversized"):
+        gate.api("git/ref/heads/main")
+
+
 @pytest.mark.parametrize(
     "change",
     [
         None,
+        "connector",
+        "api-trigger-git-deploy",
+        "git-deploy-hook",
+        "invalid id",
+        "wrong name",
+        "wrong project name",
         "not ready",
         "wrong team",
         "wrong project",
@@ -785,7 +993,6 @@ def test_github_errors_and_redirects_never_supply_evidence(monkeypatch, status):
 def test_preview_uses_registered_updater_on_independently_bound_deployment(
     history, evidence, tmp_path, monkeypatch, change
 ):
-    import json
     from contextlib import nullcontext
 
     record = dict(
@@ -798,6 +1005,33 @@ def test_preview_uses_registered_updater_on_independently_bound_deployment(
         target=None,
         meta=dict(githubOrg="Bet-Zero", githubRepo="nbatools", githubCommitSha=history.fix),
     )
+    event = None
+    if change in ("connector", "api-trigger-git-deploy", "git-deploy-hook"):
+        # The actual connector replies omitted both origin fields. Their initial
+        # clone messages fell between createdAt and buildingAt, before ready.
+        record.update(createdAt=100, buildingAt=130, ready=500)
+        record["meta"]["githubCommitRef"] = "preview/reviewed"
+        if change == "connector":
+            del record["source"]
+        else:
+            record["source"] = change
+        event = tmp_path / "clone.json"
+        event.write_text(
+            json.dumps(
+                dict(
+                    text=f"Cloning github.com/Bet-Zero/nbatools (Branch: preview/reviewed, Commit: {history.fix[:7]})",
+                    type="stdout",
+                    info=dict(type="build"),
+                    created=120,
+                )
+            )
+        )
+    if change == "invalid id":
+        record["id"] = "not-a-deployment"
+    if change == "wrong name":
+        record["name"] = "other"
+    if change == "wrong project name":
+        record["project"]["name"] = "other"
     if change == "not ready":
         record["readyState"] = "BUILDING"
     if change == "wrong team":
@@ -852,15 +1086,18 @@ def test_preview_uses_registered_updater_on_independently_bound_deployment(
     monkeypatch.setattr(preview, "verify_candidate", verify)
 
     def check():
-        return operator.qualify(history.fix, history.fix, deployment=path, root=root)
+        return operator.qualify(
+            history.fix, history.fix, deployment=path, root=root, clone_event=event
+        )
 
-    if change:
+    if change not in (None, "connector"):
         with pytest.raises(ValueError):
             check()
     else:
         assert check()[2] == history.worker
     if change in (
         None,
+        "connector",
         "failed probe",
         "changed policy",
         "changed run",
@@ -873,18 +1110,18 @@ def test_preview_uses_registered_updater_on_independently_bound_deployment(
         assert not seen
 
 
-@pytest.mark.parametrize("change", [None, "commit", "branch", "repo", "time", "type", "ambiguous"])
+@pytest.mark.parametrize(
+    "change", [None, "commit", "branch", "repo", "early", "late", "stream", "type", "ambiguous"]
+)
 def test_connector_requires_matching_provider_clone_event(history, tmp_path, change, monkeypatch):
-    import json
-
     record = dict(createdAt=100, ready=500, meta=dict(githubCommitRef="main"))
     short = (history.reviewed if change == "commit" else history.site)[:7]
     repo = "Bet-Zero/other" if change == "repo" else "Bet-Zero/nbatools"
     ref = "unrelated" if change == "branch" else "main"
     event = dict(
         text=f"Cloning github.com/{repo} (Branch: {ref}, Commit: {short})",
-        created=99 if change == "time" else 120,
-        type="stdout",
+        created={"early": 99, "late": 501}.get(change, 120),
+        type="stderr" if change == "stream" else "stdout",
         info=dict(type="runtime" if change == "type" else "build"),
     )
     if change == "ambiguous":

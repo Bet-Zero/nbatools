@@ -40,6 +40,12 @@ def test_no_ambient_writer_or_synthetic_scheduler_authority(monkeypatch):
     assert binding(dict(event, schedule="47 */2 * * *")).authorize(CODE, "monitor") == "321"
     with pytest.raises(ValueError, match="allowances"):
         worker.Scheduled(object(), "dummy", event, lambda: None).authorize(CODE)
+    # In the actual workflow, the event commit and the installed worker may differ.
+    tip = "f" * 40
+    for claimed in (None, tip):
+        wrong = dict(event, sha=tip, worker_sha=claimed)
+        with pytest.raises(ValueError, match="disabled"):
+            worker.Scheduled(object(), "dummy", wrong, lambda: True, tip).authorize(CODE)
 
 
 @pytest.fixture

@@ -352,7 +352,9 @@ def test_only_exact_scheduler_definition_can_approve_lineage(main, monkeypatch):
 
 
 @pytest.mark.parametrize("operation", ["monitor", "restore"])
-@pytest.mark.parametrize("replacement", [None, "website", "initial generation", "initial manifest"])
+@pytest.mark.parametrize(
+    "replacement", [None, "website", "initial generation", "initial manifest", "answers"]
+)
 def test_live_checks_bind_website_separately_from_backup(
     operation, replacement, tmp_path, monkeypatch, main
 ):
@@ -380,7 +382,7 @@ def test_live_checks_bind_website_separately_from_backup(
         calls.append((sha, generation, manifest, answers))
         if observation is not None:
             observation.update(cutoff="2026-12-21")
-        return dict(ok=True)
+        return dict(ok=replacement != "answers")
 
     monkeypatch.setattr(
         gate, "qualify", lambda website, updater, event: calls.append((website, updater, event))
@@ -395,7 +397,10 @@ def test_live_checks_bind_website_separately_from_backup(
     monkeypatch.setattr(
         watch.worker.update,
         "clean_restore",
-        lambda *args: dict(state="restored", probe=dict(cutoff="2026-12-21", answers=samples)),
+        lambda *args: dict(
+            state="restored",
+            probe=dict(cutoff="2026-12-21", answers={} if replacement == "answers" else samples),
+        ),
     )
 
     def restore(pin, vault):
@@ -410,6 +415,11 @@ def test_live_checks_bind_website_separately_from_backup(
         assert calls == [(site, CODE, HEAD)]
         if operation == "restore":
             assert (tmp_path / "restored" / watch.worker.HEAD).is_file()
+        return
+    if replacement == "answers" and operation == "restore":
+        with pytest.raises(ValueError, match="differs from its published samples"):
+            check(reader, tmp_path, BIND)
+        assert calls == [(site, CODE, HEAD)]
         return
     if replacement:
         with pytest.raises(ValueError, match="Incorrect production"):

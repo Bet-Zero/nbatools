@@ -399,6 +399,8 @@ def test_daily_turnovers_use_fresh_ratios_and_keep_player_credits(restored_data,
         player_tov=old["player_tov"],
         team_only_tov=old["team_only_tov"] + 1,
     )
+    with (stage / TABLE).open("rb") as current, (restored_data / TABLE).open("rb") as previous:
+        assert current.readline() == previous.readline()
     new = json.loads((stage / PROOF).read_bytes())
     assert new["receipt_sha256"] != old["receipt_sha256"]
     assert new["source_as_of"] == later.isoformat()
