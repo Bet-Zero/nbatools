@@ -80,6 +80,7 @@ def test_recombination_and_direction():
         metric="reb",
         calculation="total",
         rank="asc",
+        include_ties=True,
         limit=7,
         minimum=3,
     )
@@ -178,7 +179,7 @@ def test_equivalent_comparison_order(clause):
     "query",
     [
         "Luka PPG while averaging 10+ assists",
-        "Who led the league in average rebounds with 5+ APG?",
+        "Who led the league in average rebounds when Luka had 5+ APG?",
         "Joker and SGA combined points this season",
         "Who scored 5+ assists in wins?",
         "Which players with 2000 points in 2024 averaged 5 rebounds?",
@@ -233,12 +234,26 @@ def test_time_and_slots_survive_scope_changes():
     [
         "How many times did Nikola Jokić have at least ten points and rebounds in 2024–25?",
         "How many games did Nikola Jokić have rebounds and ten points?",
-        "Who averaged the most assists with 10+ rebounds per game in 2024–25?",
+        "Who averaged the most assists in games with 10+ rebounds per game in 2024–25?",
     ],
 )
 def test_metric_owner_and_grain_cannot_be_dropped(query):
     with pytest.raises((Clarification, Unsupported)):
         ask(query)
+
+
+def test_average_qualification_and_game_condition_are_different():
+    leaders = ask("Who led the league in average rebounds with 5+ APG?")
+    assert not leaders.steps and leaders.analysis.rank_by == "avg_reb"
+    (floor,) = leaders.analysis.having
+    assert (floor.column, floor.op, floor.value) == ("avg_ast", "ge", 5)
+    ranked = ask("Who averaged the most assists with 10+ rebounds per game in 2024–25?")
+    assert not ranked.steps and ranked.analysis.rank_by == "avg_ast"
+    (test,) = ranked.analysis.having
+    assert (test.column, test.op, test.value) == ("avg_reb", "ge", 10)
+    filtered = ask("Who averaged the most assists in games with 10+ rebounds in 2024–25?")
+    assert filtered.metric == "ast" and filtered.calculation == "average"
+    assert filtered.steps[0].stat == "reb" and filtered.steps[0].min_value == 10
 
 
 @pytest.mark.parametrize("adjective", ["qualifying", "matching", "such"])
@@ -382,3 +397,24 @@ def test_ambiguous_name_never_offers_a_truncated_league_list(monkeypatch):
     with pytest.raises(Clarification) as small:
         player_id("green")
     assert all(name in str(small.value) for name in names)
+
+
+@pytest.mark.parametrize(
+    ("phrase", "steps"),
+    [
+        ("at home", [{"venue": "home"}]),
+        ("in losses", [{"wl": "L"}]),
+        ("on the road", [{"venue": "away"}]),
+        ("in the last 10 games", [{"last": 10}]),
+        ("without Nikola Jokic", [{"player_id": 2, "state": "without"}]),
+    ],
+)
+def test_stat_continuations_preserve_scope_and_units(phrase, steps):
+    assert ask(f"Luka Doncic APG in 2025-26 {phrase}") == PlayerGameRequest(
+        season="2025-26",
+        season_type="Regular Season",
+        player_ids=[1],
+        steps=steps,
+        metric="ast",
+        calculation="average",
+    )

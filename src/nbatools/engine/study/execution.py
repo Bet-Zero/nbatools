@@ -66,6 +66,10 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
             work += len(source.season.rows)
             guard(work, 2_000_000, "source records across samples")
             table = game_table(stage, shape, source, tables, inspect, linked=linked)
+            if stage.boundary:
+                from nbatools.engine.study.bindings import boundary_context
+
+                boundary_context(table, stage.boundary, tables[stage.boundary.stage])
             reads[key] -= 1
             if not reads[key]:
                 del cache[key]
@@ -98,6 +102,13 @@ def evaluate(request: StudyRequest, *, inspect=False) -> Study:
         tables[stage.name] = finish(
             stage, table, dependent_budget=room if stage.name in parents else 0
         )
+        if stage.rank and stage.rank.focus_id is not None:
+            # Preserve peer ranks, ties, eligibility and uncertainty. Only the
+            # final display and its drill ordinals narrow to this participant.
+            (key,) = set(shape.keys) - set(stage.rank.within)
+            keep = table.keys[key].eq(stage.rank.focus_id).to_numpy()
+            table.note(f"Showing one {key} after ranking {len(table.order)} qualifying groups.")
+            table.order = table.order[keep[table.order]]
         cells += len(table.samples.group) * len(shape.columns)
         remaining_query_work()
     return Study(request, tables, cutoffs)

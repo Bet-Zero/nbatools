@@ -1,3 +1,4 @@
+import { useIdentityArtwork } from "../lib/identityArtwork";
 import { type CSSProperties, type ReactNode } from "react";
 import type { SectionRow } from "../api/types";
 import {
@@ -197,7 +198,9 @@ function renderEntityValue(
   value: unknown,
   col: string,
   row: SectionRow,
+  art: ReturnType<typeof useIdentityArtwork>,
 ): ReactNode {
+  const season = rowText(row.season) ?? undefined;
   const formatted = formatValue(value, col);
   if (value === null || value === undefined) return formatted;
 
@@ -211,7 +214,11 @@ function renderEntityValue(
       <span className={styles.identityValue}>
         <Avatar
           name={playerIdentity.playerName ?? formatted}
-          imageUrl={playerIdentity.headshotUrl}
+          imageUrl={art({
+            person: Number(playerIdentity.playerId),
+            team: rowText(row.team_abbr) ?? undefined,
+            season,
+          }, playerIdentity.headshotUrl)}
           size="sm"
         />
         <span>{formatted}</span>
@@ -227,7 +234,11 @@ function renderEntityValue(
           (isTeamAbbreviation(formatted) ? formatted : undefined)
         }
         name={teamIdentity.teamName ?? formatted}
-        logoUrl={teamIdentity.logoUrl}
+        logoUrl={art({
+          teamId: Number(teamIdentity.teamId),
+          team: teamIdentity.teamAbbr ?? undefined,
+          season,
+        }, teamIdentity.logoUrl)}
         size="sm"
         showName={!isTeamAbbreviation(formatted)}
         style={(teamIdentity.styleVars ?? undefined) as
@@ -245,6 +256,7 @@ export default function DataTable({
   highlight = false,
   hiddenColumns,
 }: Props) {
+  const art = useIdentityArtwork();
   if (!rows.length) return null;
   const visibleColumns = selectVisibleColumns(
     Object.keys(rows[0]),
@@ -260,7 +272,7 @@ export default function DataTable({
       col === stickyColumn && styles.stickyIdentity,
     ),
     numeric: isNumericCol(col, rows),
-    render: (row) => renderEntityValue(row[col], col, row),
+    render: (row) => renderEntityValue(row[col], col, row, art),
   }));
 
   return (

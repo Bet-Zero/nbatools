@@ -1,9 +1,11 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { seasonIdentities } from "../api/client";
 import type { StudyResult, StudyRequest } from "../api/study";
 import { examples, newStudy } from "../components/study/examples";
 import StudyBuilder from "../components/study/StudyBuilder";
 import StudyAnswer from "../components/study/StudyAnswer";
+import SourceRecord from "../components/study/SourceRecord";
 import {
   budgetError,
   validRequest,
@@ -15,7 +17,7 @@ import { parseQuestion } from "../storage/question";
 import { report } from "../lib/resultExport";
 
 vi.mock("../api/client", () => ({
-  seasonIdentities: () => new Promise(() => {}),
+  seasonIdentities: vi.fn(() => new Promise(() => {})),
 }));
 afterEach(() => localStorage.clear());
 
@@ -131,7 +133,29 @@ it("rejects invalid saved stages and references before executing a request", () 
   expect(shareUrl({ ...response(), view: "no_such_stage" })).toBe("");
   expect(shareUrl({ ...response(), generation: "path/through" })).toBe("");
 });
-it("keeps earlier rank, sample, threshold and changed step names editable", () => {
+it("loads names on opening a sample’s filters and retains edits across step toggles", async () => {
+  vi.mocked(seasonIdentities).mockClear();
+  render(<StudyBuilder initial={newStudy(repeat)} busy={false} onSearch={vi.fn()} onEdit={vi.fn()} />);
+  expect(seasonIdentities).not.toHaveBeenCalled();
+  const toggle = screen.getByText("qualifiers", { selector: "summary span" });
+  fireEvent.click(toggle);
+  const step = within(toggle.closest("details")!);
+  const field = await step.findByLabelText("Step name");
+  expect(field).toHaveValue("qualifiers");
+  expect(seasonIdentities).not.toHaveBeenCalled();
+  fireEvent.click(step.getByText("Players, teams and game filters"));
+  await waitFor(() =>
+    expect(seasonIdentities).toHaveBeenCalledExactlyOnceWith("2018-19", "Regular Season"),
+  );
+  fireEvent.change(field, { target: { value: "qualified_years" } });
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  expect(step.getByLabelText("Step name")).toHaveValue("qualified_years");
+  expect(step.getByLabelText("Step name")).toBeVisible();
+  expect(seasonIdentities).toHaveBeenCalledTimes(1);
+});
+
+it("keeps earlier rank, sample, threshold and changed step names editable", async () => {
   const onSearch = vi.fn(),
     onEdit = vi.fn();
   render(
@@ -142,7 +166,8 @@ it("keeps earlier rank, sample, threshold and changed step names editable", () =
       onSearch={onSearch}
     />,
   );
-  fireEvent.change(screen.getAllByLabelText("Step name")[0], {
+  fireEvent.click(screen.getByText("defenses", { selector: "summary span" }));
+  fireEvent.change(await screen.findByDisplayValue("defenses"), {
     target: { value: "opponents" },
   });
   fireEvent.change(screen.getAllByLabelText("Top ranks, including ties")[0], {
@@ -488,6 +513,15 @@ it("presents overtime actions, passer identities, order and scores through expor
   expect(
     JSON.parse(report(data, "json")).result.support.records[0].action.period,
   ).toBe(6);
+  const play = data.support.records[0];
+  const { container } = render(
+    <SourceRecord record={play} game={play.game!} compact />,
+  );
+  expect(container).toHaveTextContent("OT2 · 1:04.20 left · Left Corner 3 made");
+  expect(container).toHaveTextContent("Assisted by Quinn Ash");
+  expect(container).toHaveTextContent("Before play · Home 112–107 away");
+  expect(container).toHaveTextContent("Home 112–110 away · Action #802");
+  expect(container.querySelector("details")).toBeNull();
 });
 
 it("keeps a disputed sample conditional in details and every export", () => {
@@ -517,7 +551,29 @@ it("shows the valid combinations on a single result before opening its records",
   data.rows[0].values.seasons = null;
   data.rows[0].evidence.outcomes = [{ seasons: 2 }, { seasons: 3 }];
   render(<StudyAnswer result={data} onOpen={vi.fn()} onPage={vi.fn()} />);
+  expect(screen.getByRole("table")).toHaveTextContent("Possible 2 or 3");
   fireEvent.click(screen.getByText("Possible combinations"));
   expect(screen.getByText("Seasons 2")).toBeVisible();
   expect(screen.getByText("Seasons 3")).toBeVisible();
+});
+
+it("keeps a study's presentation sort in page links but never applies it as a drill index", () => {
+  const data=response(), onOpen=vi.fn(), onPage=vi.fn();
+  data.order_by="-seasons";
+  data.rows[0].drill_index=9;
+  render(<StudyAnswer result={data} onOpen={onOpen} onPage={onPage} tools={content=>content} />);
+  const column=screen.getByRole("button",{name:"Sort by Seasons"});
+  expect(column.closest("th")).toHaveAttribute("aria-sort","descending");
+  fireEvent.click(column);
+  expect(onPage).toHaveBeenLastCalledWith(expect.objectContaining({order_by:"seasons",offset:0}));
+  fireEvent.click(screen.getByText("Next"));
+  expect(onPage).toHaveBeenLastCalledWith(expect.objectContaining({order_by:"-seasons",offset:10}));
+  fireEvent.click(screen.getByRole("button",{name:"River Bell"}));
+  expect(onOpen.mock.lastCall?.[0]).toMatchObject({drill:9,view:"players"});
+  expect(onOpen.mock.lastCall?.[0]).not.toHaveProperty("order_by");
+  const link=shareUrl(data);
+  expect(sharedPage(new URL(link).hash)).toMatchObject({order_by:"-seasons",offset:5});
+  expect(shareUrl({...data,drill:0})).toBe("");
+  expect(shareUrl({...data,order_by:"other"})).toBe("");
+  expect(report(data,"csv")).toContain("seasons desc");
 });

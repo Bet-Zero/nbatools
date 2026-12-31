@@ -44,6 +44,8 @@ def _seasons(text: str, current: int, latest: int, notes: list[str]):
     def selected(m):
         prefix, first, link, last = m.groups()
         start = _year(first, current, since=prefix == "since")
+        if len(first) == 4:
+            notes.append(f"{first} refers to the {int_to_season(start)} season.")
         if last:
             if link == "and" and prefix != "between":
                 raise Clarification("Give a range of seasons using through.")
@@ -162,6 +164,9 @@ def extract_calendar(text: str, notes: list[str], game_ids: list[str], *, histor
     playoffs = competition == "Playoffs"
     if playoffs and (now.year == current or now.month < 4):
         latest -= 1
+    if re.search(r"\ball time\b", text) and re.search(rf"\bsince {_SEASON}\b", text):
+        text = re.sub(r"\ball time\b", "", text)
+        notes.append("The explicit start season bounds the history.")
     text = _COMPETITION.sub(" ", text)
     tokens = []
 
@@ -169,6 +174,11 @@ def extract_calendar(text: str, notes: list[str], game_ids: list[str], *, histor
         tokens.append(match[0])
         return f"day@{len(tokens)}"
 
+    text = re.sub(
+        r"\b(on|before|through|since|after) christmas(?: day)?\b|\bchristmas day\b",
+        lambda m: ((m[1] + " ") if m[1] else "") + "december 25",
+        text,
+    )
     text = _DATE.sub(remember, text)
     text = re.sub(
         r"\b(?:over|across) (?:the )?(?=day@|(?:past|last) \d+ seasons?\b|(?:his )?career\b)",
@@ -206,7 +216,7 @@ def extract_calendar(text: str, notes: list[str], game_ids: list[str], *, histor
             raise Clarification("Check the season or game IDs.")
         span = span or (min(years), max(years))
     if not span and historical:
-        notes.append(f"Season comparisons use available history from {EARLIEST_SEASON}.")
+        notes.append(f"Using available history from {EARLIEST_SEASON}.")
         span = int(EARLIEST_SEASON[:4]), latest
     if not span:
         notes.append(f"Default season: {int_to_season(latest)}.")

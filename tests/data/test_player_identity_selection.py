@@ -349,6 +349,27 @@ def test_published_seasons_preserve_all_ids_and_spellings(monkeypatch, request, 
     assert entity_resolution.player_seasons_for_name(name, [*available, "2026-27"]) is None
 
 
+def test_interleaved_ledger_spells_keep_their_own_players_and_exact_seasons():
+    ledger = pd.DataFrame(
+        {
+            "player_id": ["22", "2", "22", "21", "22", "2"],
+            "season": ["2019-20", "2020-21", "2019-20", "2020-21", "2021-22", "2022-23"],
+        },
+        index=[4, 2, 7, 1, 9, 8],
+    )
+    original = ledger.copy()
+    memberships, inventory = entity_resolution._player_ledger_seasons(ledger)
+    assert list(memberships) == ["22", "2", "21"]
+    assert memberships == {
+        "22": frozenset({"2019-20", "2021-22"}),
+        "2": frozenset({"2020-21", "2022-23"}),
+        "21": frozenset({"2020-21"}),
+    }
+    assert all(isinstance(seasons, frozenset) for seasons in memberships.values())
+    assert inventory == {"2019-20", "2020-21", "2021-22", "2022-23"}
+    pd.testing.assert_frame_equal(ledger, original)
+
+
 @pytest.mark.parametrize("season", [None, "bad", "2023-25"])
 def test_unusable_published_seasons_keep_full_scan(monkeypatch, request, season):
     request.addfinalizer(entity_resolution.reset_player_index)

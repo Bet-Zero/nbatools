@@ -1,9 +1,9 @@
-"""Season team ratings retain all participants through ranking and set membership."""
+"""Season ratings for the team field or specific players on verified full samples."""
 
 import numpy as np
 import pandas as pd
 
-from nbatools.data.ratings import completed_ratings
+from nbatools.data.ratings import completed_player_ratings, completed_ratings
 from nbatools.data.seasons import int_to_season
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.study.table import Table, fixed_groups, team_labels
@@ -14,11 +14,26 @@ def rating_table(stage, shape):
     dates = []
     for year in stage.years:
         remaining_query_work()
-        frame, cutoff = completed_ratings(int_to_season(year), stage.season_type)
+        season = int_to_season(year)
+        if stage.player_ids:
+            frame, cutoff = completed_player_ratings(season, stage.season_type, stage.player_ids)
+        else:
+            frame, cutoff = completed_ratings(season, stage.season_type)
         frames.append(frame)
         dates.append(cutoff)
     rows = pd.concat(frames, ignore_index=True)
-    keys = rows[["season", "team_id"]].rename(columns={"team_id": "team"})
+    if stage.player_ids:
+        subject = "player"
+        labels = dict(zip(rows.player_id, rows.player_name, strict=True))
+        meta = ("games_played", "as_of_date")
+        scope = "Player ratings cover team possessions while that player was on the floor. "
+    else:
+        subject = "team"
+        labels = team_labels(rows, "team_id", "team_abbr", {"season": "season"})
+        meta = ("games_played", "wins", "losses", "as_of_date")
+        scope = ""
+    key = subject + "_id"
+    keys = rows[["season", key]].rename(columns={key: subject})
     values = {k: rows[k].to_numpy(dtype=float, na_value=np.nan) for k in stage.measures}
     missing = {k: ~np.isfinite(v) for k, v in values.items()}
     exists = np.ones(len(rows), dtype=bool)
@@ -30,10 +45,10 @@ def rating_table(stage, shape):
         exists.copy(),
         exists.copy(),
         exists,
-        labels={"team": team_labels(rows, "team_id", "team_abbr", {"season": "season"})},
-        meta={k: rows[k].to_numpy() for k in ("games_played", "wins", "losses", "as_of_date")},
+        labels={subject: labels},
+        meta={k: rows[k].to_numpy() for k in meta},
         notes=[
-            "NBA season ratings at source precision on the last final. "
+            f"NBA season ratings at source precision on the last final. {scope}"
             "Defensive rating is points allowed per 100 possessions. Lower is better."
         ],
     )
@@ -41,7 +56,7 @@ def rating_table(stage, shape):
     absent = np.logical_or.reduce(list(missing.values()))
     if absent.any():
         table.note(
-            f"{int(absent.sum())} team seasons have missing ratings. Their possible ranks are "
+            f"{int(absent.sum())} {subject} seasons have missing ratings. Their possible ranks are "
             f"retained."
         )
     return table, max(dates)

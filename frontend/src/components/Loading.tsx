@@ -1,73 +1,91 @@
-import {
-  Badge,
-  Card,
-  Skeleton,
-  SkeletonBlock,
-  SkeletonText,
-} from "../design-system";
+import { useLayoutEffect, useRef } from "react";
+import type { SearchInput } from "../api/search";
+import { isStudy, type SearchResult } from "../api/study";
+import { resolvedCaption } from "./guided/question";
+import { changedStat } from "./searchProgress";
+import { Skeleton, SkeletonBlock } from "../design-system";
 import styles from "./Loading.module.css";
 
-export default function Loading() {
+function message(page?: SearchInput, prior?: SearchResult | null) {
+  const q = page && "request" in page ? page.request : undefined;
+  if (
+    page &&
+    "request" in page &&
+    (page.drill != null || page.offset || page.view || page.order_by)
+  ) {
+    return { title: "Loading results…" };
+  }
+  if (q && isStudy(q)) return { title: "Working through your question…" };
+  if (q) {
+    const old = prior && !("view" in prior) ? prior : undefined;
+    const short = page && prior && changedStat(page, prior.request);
+    const detail = resolvedCaption(q, old?.identities);
+    if (short) {
+      return { title: "Updating to " + short + "…", detail };
+    }
+    return {
+      title: prior ? "Updating answer…" : "Finding qualifying games…",
+      detail,
+    };
+  }
+  return { title: prior ? "Finding a new answer…" : "Searching NBA data…" };
+}
+
+export default function Loading({
+  page,
+  prior,
+  cancel,
+}: {
+  page?: SearchInput;
+  prior?: SearchResult | null;
+  cancel?: () => void;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const { title, detail } = message(page, prior);
+  useLayoutEffect(() => {
+    panel.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
   return (
-    <Card
-      className={styles.loading}
-      depth="card"
-      padding="lg"
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-    >
-      <div className={styles.statusRow}>
-        <div className={styles.spinner} aria-hidden="true" />
-        <div className={styles.copy}>
-          <div className={styles.badgeRow}>
-            <Badge variant="accent" size="sm" uppercase>
-              Running
-            </Badge>
-            <span className={styles.context}>Query request</span>
-          </div>
-          <div className={styles.message}>Searching NBA data…</div>
-          <div className={styles.detail}>
-            Preparing the result view while the API checks the request.
-          </div>
+    <div className={styles.wrap}>
+      <div className={styles.notice} ref={panel}>
+        <div role="status" aria-live="polite" aria-busy="true">
+          <h2>
+            <i className={styles.spinner} aria-hidden="true" />
+            {title}
+          </h2>
+          {detail && <p>{detail}</p>}
         </div>
+        {cancel && (
+          <div className={styles.actions}>
+            <button type="button" onClick={cancel}>
+              {prior ? "Cancel update" : "Cancel search"}
+            </button>
+          </div>
+        )}
       </div>
-      <div
-        className={styles.preview}
-        role="group"
-        aria-label="Loading result preview"
-      >
-        <div className={styles.previewHeader}>
-          <Skeleton width="34%" height="var(--space-5)" />
-          <SkeletonText
-            role="group"
-            aria-label="Loading result metadata"
-            className={styles.previewMeta}
-            lines={2}
-            width={["72%", "48%"]}
-          />
-        </div>
-        <div className={styles.previewGrid}>
-          <div
-            className={styles.summaryPreview}
-            role="group"
-            aria-label="Loading summary preview"
-          >
-            <Skeleton width="48%" height="var(--space-4)" />
-            <div className={styles.metricGrid}>
-              <Skeleton height="var(--space-10)" radius="lg" />
-              <Skeleton height="var(--space-10)" radius="lg" />
-              <Skeleton height="var(--space-10)" radius="lg" />
+      {!prior && (
+        <div
+          className={styles.preview}
+          role="group"
+          aria-label="Loading result preview"
+        >
+          <div className={styles.stub}>
+            <div role="group" aria-label="Loading result metadata">
+              <Skeleton width="47%" height="0.9rem" />
+            </div>
+            <div role="group" aria-label="Loading summary preview">
+              <Skeleton width="34%" height="2.75rem" />
+              <Skeleton width="96%" height="0.8rem" />
+              <Skeleton width="66%" height="0.8rem" />
             </div>
           </div>
           <SkeletonBlock
             role="group"
             aria-label="Loading result rows"
-            className={styles.tablePreview}
-            rows={4}
+            rows={3}
           />
         </div>
-      </div>
-    </Card>
+      )}
+    </div>
   );
 }

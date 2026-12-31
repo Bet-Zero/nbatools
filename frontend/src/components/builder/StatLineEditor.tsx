@@ -45,9 +45,7 @@ export default function StatLineEditor({ request, by, patch }: Props) {
         measures: next
           ? measures.with(i, next)
           : measures.filter((k) => k !== old),
-        having: having.flatMap((t) =>
-          t.column !== old ? [t] : next ? [{ ...t, column: next }] : [],
-        ),
+        having: having.filter((t) => t.column !== old),
         ...(ranked
           ? { rank_by: next, ...(!next && { top: undefined, within: [] }) }
           : {}),
@@ -64,6 +62,8 @@ export default function StatLineEditor({ request, by, patch }: Props) {
       <p>
         Each column uses the same games. Removing a column also removes its
         cutoffs and ranking.
+        {having.length > 0 &&
+          " Change or remove a cutoff before replacing its measure."}
       </p>
       <div className={styles.measures}>
         {measures.map((key, i) => (
@@ -72,6 +72,7 @@ export default function StatLineEditor({ request, by, patch }: Props) {
               Measure {i + 1}
               <select
                 value={key}
+                disabled={having.some((t) => t.column === key)}
                 onChange={(e) => updateColumn(i, e.target.value as ColumnId)}
               >
                 {Object.entries(catalog).map(([k, d]) => (

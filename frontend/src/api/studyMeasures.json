@@ -17,8 +17,6 @@
   "total_team_pts": "Team points in the same games · total",
   "avg_opp_pts": "Opponent points in the same games per game",
   "total_opp_pts": "Opponent points in the same games · total",
-  "avg_minutes": "Minutes played per game",
-  "total_minutes": "Minutes played · total",
   "avg_rest": "Days of rest per game",
   "total_rest": "Days of rest · total",
   "avg_rest_advantage": "Rest minus opponent rest per game",

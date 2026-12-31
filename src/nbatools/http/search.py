@@ -13,6 +13,7 @@ from nbatools.data.seasons import request_calendar
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine import EvidenceUnavailable, PlayerGameRequest
 from nbatools.engine.court import PasserEvidenceError
+from nbatools.engine.exploration import BoxRequest, game_boxes
 from nbatools.engine.models import MissingGroup
 from nbatools.engine.page import GenerationChanged, Page, answer, resolved_request
 from nbatools.engine.selection import UnsupportedOperation
@@ -44,31 +45,86 @@ def _serve_page(page: Page) -> dict:
     return _HISTORY.submit(copy_context().run, run).result()
 
 
-def failure(status: int, code: str, detail: str) -> tuple[int, dict]:
-    return status, {"ok": False, "error": code, "detail": detail}
+def failure(
+    status: int, code: str, detail: str, *, clause=None, resolve_as=None
+) -> tuple[int, dict]:
+    response = {"ok": False, "error": code, "detail": detail}
+    kind = {
+        "clarification": "choice",
+        "unsupported": "operation",
+        "missing_evidence": "evidence",
+        "generation_changed": "version",
+    }.get(code)
+    if clause:
+        response["problem"] = {
+            "kind": "choice" if code == "clarification" else "wording",
+            "clause": clause,
+            **({"resolve_as": resolve_as} if resolve_as else {}),
+        }
+    elif kind:
+        response["problem"] = {"kind": kind}
+    return status, response
 
 
 def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
     with request_calendar(), data_generation_context() as active:
         if endpoint == "/structured-query" and set(body) == {"identities"}:
             return identities(body["identities"])
+        if endpoint == "/structured-query" and set(body) == {"box"}:
+            try:
+                box = BoxRequest.model_validate(body["box"])
+                if box.generation != active:
+                    return failure(409, "generation_changed", "Data changed. Rerun the question.")
+                return 200, {"ok": True, **game_boxes(box)}
+            except ValidationError:
+                return failure(422, "validation_error", "Check game, season and data version.")
+            except EvidenceUnavailable:
+                return failure(
+                    422, "missing_evidence", "No verified box for this game and competition."
+                )
         notes = ()
-        if endpoint == "/query":
+        previous = None
+        if endpoint == "/structured-query" and set(body) == {"interpret", "previous"}:
+            from nbatools.interpretation.followup import refine
+
+            try:
+                previous = Page(request=body["previous"]).request
+            except ValidationError:
+                return failure(422, "validation_error", "Supply the previous resolved request.")
+            body = {"interpret": body["interpret"]}
+        preview = endpoint == "/structured-query" and set(body) == {"interpret"}
+        if preview:
+            body = {"query": body["interpret"]}
+            if len(json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()) > 4096:
+                return failure(422, "validation_error", "Shorten the question to 4 KiB.")
+        if endpoint == "/query" or preview:
             from nbatools.interpretation import Clarification, Unsupported, interpret
 
             if (
-                set(body) != {"query"}
+                set(body) not in ({"query"}, {"query", "page_size"})
                 or not isinstance(body["query"], str)
                 or not body["query"].strip()
             ):
                 return failure(422, "validation_error", "Supply one question.")
+            size = body.get("page_size", 20)
+            if type(size) is not int or not 1 <= size <= 50:
+                return failure(422, "validation_error", "Choose a page size from 1 to 50.")
             try:
-                request, notes = interpret(body["query"])
+                if previous is None:
+                    request, notes = interpret(body["query"])
+                else:
+                    request, notes = refine(previous, body["query"])
             except Clarification as exc:
-                return failure(422, "clarification", str(exc))
+                return failure(
+                    422,
+                    "clarification",
+                    str(exc),
+                    clause=getattr(exc, "clause", None),
+                    resolve_as=getattr(exc, "resolve_as", None),
+                )
             except Unsupported as exc:
-                return failure(422, "unsupported", str(exc))
-            page = Page(request=request)
+                return failure(422, "unsupported", str(exc), clause=getattr(exc, "clause", None))
+            page = Page(request=request, page_size=size)
         else:
             try:
                 page = Page.model_validate(body if "request" in body else {"request": body})
@@ -106,6 +162,8 @@ def run_search(endpoint: str, body: dict) -> tuple[int, dict]:
                 "json_budget_exceeded",
                 "The resolved search is too large to page. Use fewer conditions or IDs.",
             )
+        if preview:
+            return 200, dict(ok=True, request=envelope["request"], notes=notes, generation=active)
         try:
             result = _serve_page(page)
             result["notes"] = [*notes, *result["notes"]]
@@ -149,9 +207,27 @@ def identities(scope) -> tuple[int, dict]:
     )
     if len(teams) > 40 or len(players) > 1200:
         return failure(422, "missing_evidence", "Too many identities in this competition.")
+    clubs = labels.groupby("player_id").team_abbr.unique()
+    # Offer recognizable names for with/without questions from this same
+    # directory read. Favor regulars who also missed games. This orders
+    # suggestions only — it cannot establish overlap with a given player.
+    totals = labels.groupby("team_abbr").game_id.nunique()
+    rotation = labels.groupby(["team_abbr", "player_id"], as_index=False).agg(
+        minutes=("minutes", "sum"), appearances=("game_id", "nunique")
+    )
+    missed = rotation.team_abbr.map(totals) - rotation.appearances
+    rotation["weight"] = rotation.minutes * missed
+    candidates = rotation[rotation.weight > 0].sort_values(
+        ["weight", "player_id"], ascending=[False, True]
+    )
     return 200, {
         "ok": True,
         "generation": part.generation,
         "players": players.to_dict("records"),
+        "clubs": {str(pid): sorted(values) for pid, values in clubs.items()},
+        "split_options": {
+            club: group.player_id.head(3).tolist()
+            for club, group in candidates.groupby("team_abbr")
+        },
         "teams": sorted(teams.values(), key=lambda t: t["name"]),
     }

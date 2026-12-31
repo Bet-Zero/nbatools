@@ -238,3 +238,43 @@ def completed_ratings(season, kind):
         return result.reset_index().assign(season=season, as_of_date=cutoff), cutoff
     except (DataSourceError, ValueError, KeyError, OSError, TypeError) as exc:
         raise CoverageGap(f"Season ratings cannot be verified for {season} {kind}.") from exc
+
+
+def completed_player_ratings(season, kind, player_ids):
+    """Require an unfiltered NBA snapshot matching the player's entire sample."""
+    import numpy as np
+
+    from nbatools.data.data_source import DataSourceError
+    from nbatools.data.player_games import load_player_season
+
+    part = load_player_season(season, kind)
+    if part.ongoing:
+        raise CoverageGap(f"Player ratings require a completed season. {season} {kind} is ongoing.")
+    selected = part.rows[part.rows.player_id.isin(player_ids)]
+    if not selected.participation.isin(["played", "did_not_play"]).all():
+        raise CoverageGap(f"Unverified appearances for player ratings in {season} {kind}.")
+    played = selected[selected.participation.eq("played")]
+    ledger = played.groupby("player_id").agg(
+        player_name=("player_name", "last"), games_played=("game_id", "size")
+    )
+    if set(player_ids) != set(ledger.index):
+        raise CoverageGap(f"Missing player appearances for {season} {kind} ratings.")
+    result = ledger.loc[list(player_ids)].copy()
+    try:
+        suffix = f"{season}_{normalize_season_type(kind)}.csv"
+        source = read_csv(f"raw/player_season_advanced/{suffix}")
+        snapshot = source.set_index("player_id").loc[list(player_ids)]
+        if (
+            not snapshot.index.is_unique
+            or not snapshot.season.eq(season).all()
+            or not snapshot.season_type.eq(kind).all()
+            or not snapshot.as_of_date.eq(part.cutoff.isoformat()).all()
+            or not snapshot.games_played.eq(result.games_played).all()
+        ):
+            raise ValueError("Player rating scope differs from the game ledger")
+        for key in ("off_rating", "def_rating", "net_rating"):
+            score = pd.to_numeric(snapshot[key], errors="coerce")
+            result[key] = score.where(np.isfinite(score) & ((key == "net_rating") | score.gt(0)))
+        return result.reset_index().assign(season=season, as_of_date=part.cutoff), part.cutoff
+    except (DataSourceError, ValueError, KeyError, OSError, TypeError) as exc:
+        raise CoverageGap(f"Player ratings cannot be verified for {season} {kind}.") from exc

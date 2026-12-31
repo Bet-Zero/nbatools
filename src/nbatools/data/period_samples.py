@@ -545,3 +545,23 @@ def period_rows(
             f"The {season} {kind} {label} boxes could not be verified against final games. "
             "Conflicting or incomplete period records cannot establish this result."
         ) from exc
+
+
+def period_scores(rows, season, kind, game_ids):
+    """Expose only reconciled scores. OT is combined, halves are never added twice."""
+    from nbatools.data.player_games import team_rows
+
+    try:
+        partition = _partition(season, kind, team_rows(rows), False)
+    except (DataSourceError, NoPeriods, KeyError, OSError, ValueError):
+        return {}
+    selected = partition.rows
+    return {
+        game: {
+            int(team): {
+                r.period: int(r.pts) for r in group.itertuples() if r.period not in ("H1", "H2")
+            }
+            for team, group in game_rows.groupby("team_id")
+        }
+        for game, game_rows in selected[selected.game_id.isin(game_ids)].groupby("game_id")
+    }

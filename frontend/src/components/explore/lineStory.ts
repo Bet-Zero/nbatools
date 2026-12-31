@@ -1,0 +1,562 @@
+import { metricLabels, type GameResult } from "../../api/search";
+import { amount, plural, individualEvent } from "../../lib/resultDisplay";
+import { describeLine, attemptField, floorLabels } from "../../lib/statLines";
+import { describeScope } from "../../lib/search";
+import { timeLabel } from "../../lib/groupDisplay";
+import { name, cardValue, type Column } from "./boardColumns";
+import {
+  clubName,
+  dateCondition,
+  dateSpan,
+  gameScope,
+  shootingPhrase,
+  thresholdAction,
+} from "./gameScope";
+import { boxCount, linePhrase, shot, verifiedShots } from "./linePhrase";
+import { competition, sampleCount, sampleUnit } from "./split";
+
+import { observedSample, singleSample } from "./singleSample";
+
+const playerTurnovers =
+  "Team turnovers include only player credits across this sample.";
+export function turnoverDefinition(note: string) {
+  return (
+    note === "NBA TeamGameLogs totals include team-only turnovers." ||
+    note === playerTurnovers
+  );
+}
+export function displayNote(note: string) {
+  if (
+    note ===
+    "Box stats and margin use the period. Wins, losses and roles use the full game."
+  )
+    return "Stats cover the period. Wins, losses and roles refer to the full game.";
+  if (
+    note ===
+    "Only periods with time or credited activity count. At 0:00 with a credit, time played is unknown. Shared minutes require separate evidence."
+  )
+    return "Only periods with playing time or a credited play count. Time at 0:00 with a credit is unknown.";
+  if (note === playerTurnovers)
+    return "Only turnovers charged to individual players count.";
+  if (note === "NBA TeamGameLogs totals include team-only turnovers.")
+    return "Turnovers include those charged to the team as well as to individual players.";
+  return note;
+}
+export function routineNote(n: string) {
+  return (
+    n === "Regular season by default." ||
+    n === "Regulation quarters and halves exclude all overtime." ||
+    n === "Average interpreted as points per game." ||
+    n === "Team minutes use five times the verified game duration." ||
+    n ===
+      "Player minutes use the NBA log clock where both team totals match the verified game duration." ||
+    n ===
+      "Historical player minutes use reported box precision unless a more precise clock is verified. Unverified rounded zeros cannot supply playing time." ||
+    /^Default season: \d{4}-\d{2}\.$/.test(n) ||
+    n === "Counting statistics per game and combined shooting percentages." ||
+    n === "NBA TeamGameLogs totals include team-only turnovers."
+  );
+}
+
+const list = new Intl.ListFormat("en");
+const start = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// The same scope travels with the hero, even when a style shortens the prose.
+// The visible log is deliberately not an input to the answer.
+export function lineStory(result: GameResult, columns: Column[]) {
+  const observed = observedSample(result);
+  if (!observed && !singleSample(result)) return;
+  const { request: q } = result;
+  const row = result.rows[0],
+    s = row.sample,
+    n = s.performances;
+  const team = q.subject === "team";
+  const scope = gameScope(result);
+  const gameList = q.calculation === "games";
+  const multi = columns.length > 1;
+  const c = columns[0];
+  const who = name(row);
+  const number = cardValue(row, c);
+  // The engine mirrors a line's first field in the base calculation.
+  // A leading Games column must not turn the remaining measures into a count.
+  const counting = q.analysis ? c.key === "games" : q.calculation === "count";
+  const common = gameList || multi || counting || q.calculation === "record";
+  const unknown = c.get(row) == null && !gameList;
+  const made = shot[c.metric] && c.fraction;
+  const shooting = shootingPhrase(
+    c.metric,
+    number,
+    c.fraction
+      ? "rate"
+      : c.key.startsWith("total_") || (!q.analysis && q.calculation === "total")
+        ? "total"
+        : "average",
+  );
+  const code = attemptField(q.metric);
+  const dated =
+    scope?.queryDates &&
+    (!q.end_season || q.end_season === q.season) &&
+    !scope.career &&
+    !q.period
+      ? dateCondition(q)
+      : "";
+  const extra = [
+    dated ? competition(q) : scope?.queryDates,
+    q.game_ids?.length ? plural(q.game_ids.length, "selected game") : "",
+    q.minimum > 1 && "Minimum " + plural(q.minimum, "game"),
+    q.min_attempts &&
+      "Minimum " +
+        amount(q.min_attempts) +
+        " total " +
+        (code ? floorLabels[code] : "attempts"),
+    q.analysis && describeLine(q.analysis, false),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const basis = row.rate_inputs?.[c.key as keyof typeof row.rate_inputs] ?? [
+    s.numerator,
+    s.denominator,
+  ];
+  const shots =
+    made &&
+    basis[0] != null &&
+    basis[1] != null &&
+    (observed || c.get(row) == null || verifiedShots(basis, c.get(row)))
+      ? amount(basis[0]) + " of " + amount(basis[1])
+      : "";
+  const record =
+    s.wins != null && s.losses != null && s.wins + s.losses === n
+      ? amount(s.wins) + "–" + amount(s.losses)
+      : "";
+  let lead = "",
+    value = "",
+    end = "";
+  const simple = scope && scope.before;
+  const subject = start(scope?.who ?? (team ? clubName(who) : who));
+  const label = (text: string) =>
+    observed ? text.replace(/^(\d+) /, "$1 confirmed ") : text;
+  const games = label(scope?.games ?? plural(n, "qualifying game"));
+  // A fixed save or link has the resolved range, even when the original
+  // English coverage note isn't present. Never imply a player's debut.
+  const range =
+    scope && q.end_season && q.end_season !== q.season
+      ? q.season.replace("-", "–") +
+        " through " +
+        q.end_season.replace("-", "–")
+      : "";
+  const period = range
+    ? "in the " + q.season_type.toLowerCase()
+    : dated || (scope?.when ?? "");
+  const time = period ? " " + period + "." : ".";
+  const seasonGames = plural(
+    n,
+    q.season_type === "Playoffs" ? "playoff game" : "regular-season game",
+  );
+  const rangeMatchup =
+    range &&
+    scope?.opponent &&
+    !q.steps.length &&
+    !q.team_ids?.length &&
+    !observed &&
+    !q.period
+      ? " in " + seasonGames + " " + scope.matchup + "."
+      : "";
+  const within = rangeMatchup || " in " + games + time;
+  // Be especially clear when the sample reaches the database boundary.
+  // Do not imply the first recorded box is the start of a playing career.
+  const boundary =
+    (scope?.career || range) &&
+    (!s.start_date ||
+      s.start_date < `${Number(q.season.slice(0, 4)) + 1}-07-01`);
+  let facet = scope?.career
+    ? [
+        boundary ? "Data since " + q.season.replace("-", "–") : "Career search",
+        scope.tag,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : scope?.tag;
+  const years = dateSpan(s.start_date, s.end_date);
+  const shorterRun =
+    range &&
+    q.end_season &&
+    ((s.start_date &&
+      s.start_date.slice(0, 4) > String(Number(q.season.slice(0, 4)) + 1)) ||
+      (s.end_date && s.end_date.slice(0, 4) < q.end_season.slice(0, 4)));
+  const sampleSpan =
+    (shorterRun || scope?.career) &&
+    s.start_date &&
+    s.end_date &&
+    s.start_date <= s.end_date
+      ? s.start_date.slice(0, 7) === s.end_date.slice(0, 7)
+        ? years
+        : timeLabel("month", s.start_date.slice(0, 7)) +
+          " to " +
+          timeLabel("month", s.end_date.slice(0, 7))
+      : "";
+  const teams = row.team_abbrs ?? [];
+  let spokenRange = false;
+  const recorded = teams.length > 1 ? " for " + list.format(teams) : "";
+  if (
+    !team &&
+    multi &&
+    !gameList &&
+    !range &&
+    teams.length === 1 &&
+    !q.team_ids?.length &&
+    !scope?.matchup &&
+    !scope?.limit
+  )
+    facet = [teams[0], facet].filter(Boolean).join(" · ");
+  // A full calendar month is a useful label on its own. Keep partial
+  // ranges explicit in the description, even if all games fell in one month.
+  if (dated.startsWith("during ") && q.start_date && !scope?.limit) {
+    facet = [facet, timeLabel("month", q.start_date.slice(0, 7))]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  const playerTeam =
+    subject +
+    (subject.endsWith("s") ? "’ " : "’s ") +
+    (teams.length > 1 ? "teams" : "team");
+  const event = individualEvent(result, row);
+  const won =
+    !multi &&
+    c.metric === "win_pct" &&
+    c.fraction &&
+    q.calculation !== "record" &&
+    basis[0] === s.wins &&
+    basis[1] === n &&
+    s.wins != null &&
+    Number.isInteger(s.wins) &&
+    s.wins >= 0 &&
+    s.wins <= n &&
+    c.get(row) === s.wins / n;
+  const frequency = event?.rate ? event.count : won ? s.wins : undefined;
+  const outcome = q.steps.find((step) => "wl" in step);
+  const line = !observed && !gameList && linePhrase(row, columns);
+  // A mix of totals and averages may refer to the same stat twice. In a
+  // complete last-N sample, the record adds context without conflating them.
+  const recentLine =
+    multi &&
+    !line &&
+    !unknown &&
+    record &&
+    scope?.limit === n &&
+    q.steps.length === 1 &&
+    !q.analysis?.measures.some(
+      (k) => k === "wins" || k === "losses" || k === "win_pct",
+    );
+  const performance =
+    !observed &&
+    n === 1 &&
+    (q.analysis ? c.key.startsWith("avg_") : q.calculation === "average")
+      ? boxCount(c.metric, c.get(row))
+      : undefined;
+  if (gameList || recentLine) {
+    // For an explicit box credit, give the full count behind the leading
+    // per-game value. A generic game list still gets its team record.
+    const total =
+      gameList &&
+      !observed &&
+      q.metric !== "pts" &&
+      c.metric === q.metric &&
+      s.total === s.totals?.[q.metric]
+        ? s.total
+        : null;
+    const credit = boxCount(q.metric, total);
+    if (credit) {
+      lead = subject + credit.verb;
+      value = credit.figure;
+      end = within;
+    } else if (
+      q.metric === "plus_minus" &&
+      total != null &&
+      Number.isSafeInteger(total)
+    ) {
+      lead = subject + " had a plus/minus of ";
+      value = (total > 0 ? "+" : "") + amount(total);
+      end = within;
+    } else if (
+      gameList &&
+      outcome &&
+      c.key === "avg_pts" &&
+      Number.isFinite(c.get(row))
+    ) {
+      // A 5–0 record tells a fan nothing about the last five wins.
+      const scored = n === 1 && Number.isInteger(c.get(row));
+      lead = subject + (scored ? " scored " : " averaged ");
+      value = scored ? plural(c.get(row)!, "point") : number + " points";
+      end = within;
+    } else if (record && !outcome) {
+      const club =
+        !team &&
+        teams.length === 1 &&
+        !q.team_ids?.length &&
+        !scope?.matchup &&
+        q.steps.length === 1 &&
+        scope?.limit === n
+          ? teams[0]
+          : undefined;
+      lead = (club ?? (team ? subject : playerTeam)) + " went ";
+      value = record;
+      end = club
+        ? " in " +
+          subject +
+          (subject.endsWith("s") ? "’" : "’s") +
+          " last " +
+          plural(n, "game") +
+          time
+        : within;
+    } else {
+      lead = subject + " played ";
+      value = games;
+      end = time;
+    }
+  } else if (unknown) {
+    const none = basis[1] === 0;
+    lead =
+      subject + (none ? " had no attempts" : " has no verified " + c.title);
+    end = within;
+  } else if (frequency != null) {
+    if (event) facet = [start(event.name), facet].filter(Boolean).join(" · ");
+    lead = event
+      ? subject + " recorded a " + event.name + " in "
+      : (team ? subject : playerTeam) + " won ";
+    value = amount(frequency) + " of " + games;
+    end = time;
+  } else if (event) {
+    lead = subject + " recorded ";
+    value = plural(event.count, event.name);
+    end = within;
+  } else if (counting) {
+    const stats = q.steps.filter((step) => "stat" in step);
+    // When the window comes first, leadIn already describes its full
+    // scope. Only voice filters that apply to the selected games.
+    const withinWindow =
+      !!scope?.leadIn &&
+      !scope.matchup &&
+      !q.period &&
+      q.steps.length === stats.length + 1 &&
+      "last" in q.steps[0];
+    if (
+      simple &&
+      stats.length &&
+      !simple.details.length &&
+      (!scope.limit || withinWindow) &&
+      stats.every((t) => !t.owner || t.owner === "subject")
+    ) {
+      lead = subject + " " + list.format(stats.map(thresholdAction)) + " in ";
+      const includeSeason = range && !observed && simple.noun === "games";
+      spokenRange = !!includeSeason && !scope.career && !shorterRun;
+      value = includeSeason
+        ? seasonGames
+        : amount(n) +
+          (observed ? " confirmed " : " ") +
+          (n === 1
+            ? simple.noun
+                .replace(/losses$/, "loss")
+                .replace(/(win|game)s$/, "$1")
+            : simple.noun);
+      end =
+        (scope.matchup ? " " + scope.matchup : "") +
+        (spokenRange ? " from " + range + "." : includeSeason ? "." : time);
+    } else if (
+      team &&
+      outcome &&
+      simple &&
+      !scope.limit &&
+      !q.period &&
+      q.steps.every((step) => "wl" in step || "venue" in step)
+    ) {
+      lead = subject + (outcome.wl === "W" ? " won " : " lost ");
+      value = label(
+        sampleCount(n, simple.noun.replace(/(wins|losses)$/, "games")),
+      );
+      end =
+        (scope.opponent ? " against " + clubName(scope.opponent) : "") + time;
+    } else {
+      lead = subject + (team ? " played " : " appeared in ");
+      value = games;
+      end = time;
+    }
+  } else if (q.calculation === "record" && !q.analysis) {
+    lead = (team ? subject : playerTeam) + " went ";
+    value = number;
+    end = within;
+  } else if (performance && !line) {
+    lead = subject + performance.verb;
+    value = performance.figure;
+    end = within;
+  } else if (
+    line ||
+    (multi && !observed && c.key === "avg_pts" && Number.isFinite(c.get(row)))
+  ) {
+    lead = subject + " " + (line ? line.verb : "averaged") + " ";
+    value = line ? line.figure : number + " points";
+    end =
+      rangeMatchup ||
+      " in " +
+        games +
+        (!team && !range && !q.team_ids?.length && !scope?.matchup
+          ? recorded
+          : "") +
+        time;
+  } else if (multi) {
+    if (range && scope?.opponent && !q.steps.length && !q.team_ids?.length) {
+      lead = who + " faced " + clubName(scope.opponent) + " in ";
+      value = plural(
+        n,
+        q.season_type === "Playoffs" ? "playoff game" : "regular-season game",
+      );
+      end = ".";
+    } else {
+      // The line already carries the requested measures. State what
+      // connects the games, without reading every number back to the fan.
+      lead =
+        subject +
+        (scope?.limit && !scope.filtered && n === scope.limit
+          ? " played "
+          : " played in ");
+      value = games;
+      end =
+        (!team && !range && !q.team_ids?.length && !scope?.matchup
+          ? recorded
+          : "") + time;
+    }
+  } else if (shooting) {
+    lead = subject + shooting.verb;
+    value = shooting.figure;
+    end = within;
+  } else if (made) {
+    lead = subject + " shot ";
+    value = number;
+    end = " " + shot[c.metric] + within;
+  } else if (
+    !common &&
+    (q.calculation === "average" || c.key.startsWith("avg_"))
+  ) {
+    lead = subject + " averaged ";
+    const stat = metricLabels[c.metric as keyof typeof metricLabels];
+    value =
+      number +
+      " " +
+      (stat && !stat.includes("%") ? stat.toLowerCase() : c.title);
+    end = within;
+  } else if (
+    c.key.startsWith("total_") ||
+    (!q.analysis && q.calculation === "total")
+  ) {
+    lead = subject + " totaled ";
+    value =
+      number +
+      " " +
+      (metricLabels[c.metric as keyof typeof metricLabels]?.toLowerCase() ??
+        c.title);
+    end = within;
+  } else {
+    lead = subject + " posted ";
+    value = number + " " + c.title;
+    end = within;
+  }
+  const span =
+    range || scope?.career
+      ? q.season_type
+      : dated
+        ? start(dated.replace(/^(during|on) /, ""))
+        : competition(q);
+  const selection = start(
+    scope?.contextGames
+      ? label(scope.contextGames)
+      : games.replace(/^(his|their) last /, "Last "),
+  );
+  // In a direct count the number of qualifying games is already the
+  // headline. Keep any condition that isn't fully captured by its tag.
+  const countShown =
+    counting &&
+    !observed &&
+    !q.analysis &&
+    scope &&
+    !scope.limit &&
+    (!scope.matchup || (scope.opponent && !q.team_ids?.length)) &&
+    c.get(row) === n &&
+    !q.period &&
+    !event &&
+    !simple?.details.length &&
+    q.steps.every((step) => "stat" in step || "wl" in step || "venue" in step);
+  // An opponent takes over the tag. Venue alone fits beside it. With
+  // thresholds or an outcome the unit carries the full game description.
+  const against = countShown && scope.opponent && scope.before;
+  const context = [
+    frequency != null
+      ? amount(frequency) + " of " + selection.replace(/^Last /, "the last ")
+      : against
+        ? start(list.format(against.stats))
+        : !countShown && selection !== facet && selection,
+    gameList && !outcome && record && record + " record",
+    scope && (dated.startsWith("during ") && !scope.limit ? "" : span),
+    !range && !scope?.career && recorded.trim(),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const fallback = !scope
+    ? describeScope(q, result.identities, true, false)
+    : "";
+  return {
+    lead: scope?.leadIn
+      ? scope.leadIn +
+        (team
+          ? lead.replace(/^The /, "the ")
+          : lead.replace(subject, () => subject.replaceAll(" ", "\u00a0")))
+      : lead,
+    observed,
+    value,
+    end,
+    condition: facet,
+    countUnit:
+      against && (outcome || against.stats.length)
+        ? sampleUnit(n, against.noun)
+        : undefined,
+    focus: scope?.career || event ? undefined : scope?.focus,
+    coverage: (exactDates: boolean, classic: boolean) =>
+      range || scope?.career
+        ? [
+            recorded &&
+              "For " +
+                (teams.length === 2 ? list.format(teams) : teams.join(", ")),
+            !exactDates && sampleSpan,
+            // A late first match says nothing about whether earlier
+            // seasons were played. Keep the league boundary explicit.
+            scope?.career &&
+              !boundary &&
+              "League data since " + q.season.replace("-", "–"),
+            !scope?.career &&
+              !(classic && spokenRange) &&
+              (sampleSpan ? "Searched " + range : range),
+            boundary &&
+              (scope?.career || shorterRun || !s.start_date) &&
+              "Earlier games excluded",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "",
+    frequency: frequency == null ? undefined : won ? "win rate" : "of games",
+    shots,
+    overall: line && "overall" in line ? line.overall : undefined,
+    record,
+    years,
+    extra: scope ? extra : "",
+    fallback,
+    context,
+    career: scope?.career,
+  };
+}
+
+// Keep franchise transitions visible when they can affect this sample.
+// The full coverage notes remain in What counted for every result.
+export function outsideFranchiseEra(note: string, start?: string | null) {
+  const last = /^The .+ franchise played in .+ through (\d{4})[–-]\d\d\.$/.exec(
+    note,
+  );
+  return !!(last && start && Number(start.slice(0, 4)) > Number(last[1]) + 1);
+}

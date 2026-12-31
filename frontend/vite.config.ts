@@ -18,6 +18,19 @@ export default defineConfig({
     // Output built assets to src/nbatools/ui/dist for FastAPI to serve
     outDir: "../src/nbatools/ui/dist",
     emptyOutDir: true,
+    // Keep the React runtime independently cacheable across search revisions.
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "react",
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
   },
   test: {
     environment: "jsdom",

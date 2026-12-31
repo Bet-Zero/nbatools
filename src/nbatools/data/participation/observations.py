@@ -37,6 +37,15 @@ def _ids(values: pd.Series) -> pd.Series:
     return numbers.astype("int64")
 
 
+def has_inactive_reports(seasons: list[str], season_type: str) -> bool:
+    """The separate season archive is distinct from game-day reports."""
+    return season_type == "Regular Season" and any(
+        data_exists(f"data/raw/player_game_inactive/{season}_regular_season.{suffix}")
+        for season in seasons
+        for suffix in ("csv", "source.json")
+    )
+
+
 def load_observations(
     seasons: list[str], season_type: str, *, include_inactive: bool = True
 ) -> pd.DataFrame:
@@ -87,15 +96,7 @@ def load_observations(
         key = ("player_game_availability", data_source_cache_key(), season_type, season)
         frames.append(FRAME_CACHE.get_or_load(key, load))
     rows = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=_REQUIRED)
-    if (
-        not include_inactive
-        or season_type != "Regular Season"
-        or not any(
-            data_exists(f"data/raw/player_game_inactive/{season}_regular_season.{suffix}")
-            for season in seasons
-            for suffix in ("csv", "source.json")
-        )
-    ):
+    if not include_inactive or not has_inactive_reports(seasons, season_type):
         return rows
     from nbatools.pipeline.structured_participation import (
         load_season_inactive,
@@ -109,6 +110,57 @@ def load_observations(
     known = set(zip(rows.game_id, rows.player_id))
     extra = inactive.loc[[key not in known for key in zip(inactive.game_id, inactive.player_id)]]
     return pd.concat([rows, extra], ignore_index=True)
+
+
+def _listing(comment) -> str:
+    """Use explicit listing codes only. Never repeat free text or infer a medical cause."""
+    code = str(comment).partition("-")[0].strip().upper()
+    return {
+        "INACTIVE": "inactive",
+        "DND": "did_not_dress",
+        "DID NOT DRESS": "did_not_dress",
+        "NWT": "not_with_team",
+        "NOT WITH TEAM": "not_with_team",
+    }.get(code, "did_not_play")
+
+
+def box_nonparticipants(
+    players: pd.DataFrame, reports: pd.DataFrame
+) -> dict[int, dict[int, tuple[str, str]]]:
+    """Return additional explicit DNPs on this final, never a roster subtraction.
+
+    Existing box credits (including unresolved participation) always remain
+    with the original row. A conflicting report cannot supply a second line.
+    """
+    on_game = reports.loc[reports.game_id.eq(int(players.game_id.iat[0]))]
+    absent = on_game.loc[on_game.participation_state.eq("did_not_play")]
+    if absent.empty:
+        return {}
+    teams = players.drop_duplicates("team_id").set_index("team_id").team_abbr
+    minutes = absent.get("source_minutes", pd.Series(dtype=float))
+    if (
+        len(on_game) > 80
+        or on_game.player_id.duplicated().any()
+        or not pd.to_datetime(absent.game_date).eq(players.game_date.iat[0]).all()
+        or not absent.team_id.isin(teams.index).all()
+        or ("team_abbr" in absent and not absent.team_abbr.eq(absent.team_id.map(teams)).all())
+        or not absent.player_name.map(lambda s: isinstance(s, str) and bool(s.strip())).all()
+        or not minutes.dropna().astype(float).eq(0).all()
+    ):
+        raise ValueError("Unverified game-day nonparticipants")
+    listed = players.set_index("player_id")
+    additional: dict[int, dict[int, tuple[str, str]]] = {}
+    for row in absent.itertuples():
+        if row.player_id in listed.index:
+            original = listed.loc[row.player_id]
+            if original.team_id != row.team_id or original.participation != "did_not_play":
+                raise ValueError("Nonparticipant contradicts original final")
+            continue
+        additional.setdefault(int(row.team_id), {})[int(row.player_id)] = (
+            row.player_name,
+            _listing(getattr(row, "source_comment", None)),
+        )
+    return additional
 
 
 def resolve_observed_name(phrase: str, seasons: list[str], season_type: str) -> ResolutionResult:

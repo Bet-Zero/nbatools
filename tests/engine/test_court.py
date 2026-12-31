@@ -104,6 +104,46 @@ def test_clutch_actors_and_before_action_margin(restored_data):
     assert game["pts"] == 3 and game["reb"] is None and "team_pts" not in game["stats"]
 
 
+def test_shared_rotation_minutes(restored_data):
+    source = sources(restored_data)
+    brunson, anunoby = 1628973, 1628384
+    options = dict(player_ids=[brunson, anunoby], metric="minutes", game_ids=[FIRST, BLOWOUT])
+    question = query("on_off", court_minutes="together", **options)
+    if not (source / f"{BLOWOUT}-rotation.json").is_file():
+        with pytest.raises(EvidenceUnavailable):
+            execute(question)
+        return
+    # Independent sets of occupied deciseconds. Never sum the rounded box minutes.
+    together, apart = {}, {}
+    for gid in options["game_ids"]:
+        raw = json.loads((source / f"{gid}-rotation.json").read_text())
+        home = next(item["rowSet"] for item in raw["resultSets"] if item["name"] == "HomeTeam")
+        first, second = (
+            {t for r in home if r[4] == pid for t in range(int(r[7]), int(r[8]))}
+            for pid in (brunson, anunoby)
+        )
+        together[gid], apart[gid] = len(first & second), len(first - second)
+    assert together == {FIRST: 15041, BLOWOUT: 16281}
+    for clock, ticks in [("together", together), ("without", apart)]:
+        q = query("on_off", court_minutes=clock, **options)
+        response = execute(q)
+        (row,) = response.rows
+        assert row.value == sum(ticks.values()) / 600 and row.sample.games == 2
+        assert "plus_minus" not in row.sample.totals
+        result = answer(Page(request=q, drill=0, generation=response.generation))
+        games = result["rows"][0]["value"]
+        assert {g["game_id"]: g["stats"]["minutes"] for g in games} == {
+            key: value / 600 for key, value in ticks.items()
+        }
+        assert all(g["stats"]["clock_ranges"] and g["pts"] is None for g in games)
+    for overrides in (
+        dict(game_ids=[FIRST, DOUBLE_OT]),
+        dict(game_ids=[FIRST], player_ids=[brunson, 1628378]),
+    ):
+        with pytest.raises(EvidenceUnavailable):
+            execute(query("on_off", court_minutes="together", **(options | overrides)))
+
+
 def test_rotation_windows_and_intervals(restored_data):
     source = sources(restored_data)
     options = dict(player_ids=[1628973], metric="plus_minus", game_ids=[FIRST, BLOWOUT])

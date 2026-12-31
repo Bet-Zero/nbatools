@@ -6,7 +6,7 @@ import pandas as pd
 from nbatools.data.data_source import DataSourceError
 from nbatools.data.player_games import CoverageGap
 from nbatools.data.seasons import int_to_season
-from nbatools.data.verified import read_csv
+from nbatools.data.verified import inventory, read_csv
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.study import choices
@@ -17,14 +17,26 @@ MAX_TIMELINE_ROWS = 300_000
 MAX_WINDOW_ROWS = 400_000
 
 
-def _births(stage, players):
+def _births(stage, players, selection):
     """Season rosters are evidence about a person, never a dated game-team assignment."""
     parts = []
     for year in stage.years:
         remaining_query_work()
         season = int_to_season(year)
         try:
-            roster = read_csv(f"raw/rosters/{season}.csv")
+            # A birth date follows the person. Use the preceding roster
+            # only if the selected season has no roster at all, never to
+            # resolve a conflicting date or a failed verification.
+            path = f"raw/rosters/{season}.csv"
+            try:
+                roster = read_csv(path)
+            except ValueError:
+                if len(stage.years) != 1 or any(
+                    name == path or name.endswith("/" + path) for name in inventory()
+                ):
+                    raise
+                season = int_to_season(year - 1)
+                roster = read_csv(f"raw/rosters/{season}.csv")
         except (DataSourceError, OSError, ValueError, KeyError):
             continue
         if (
@@ -32,6 +44,8 @@ def _births(stage, players):
             or not roster.season.eq(season).all()
         ):
             continue
+        if season != int_to_season(year):
+            selection.note(f"No roster for {stage.season}. Using birth dates from {season}.")
         relevant = roster[roster.player_id.isin(players)]
         parts.append(relevant[["player_id", "birth_date"]])
     if not parts:
@@ -47,7 +61,12 @@ def attach_ages(stage, matched, selection):
     players = matched.player_id
     if selection.unresolved is not None:
         players = pd.concat([players, selection.unresolved.player_id])
-    dates = _births(stage, players.unique())
+    dates = _births(stage, players.unique(), selection)
+    missing = dates.reindex(players.unique()).isna().sum()
+    if missing:
+        selection.note(
+            f"Age is unverified for {missing} players. They cannot be confirmed in an age group."
+        )
     selection.note("Age is completed years on the game date from agreeing season roster dates.")
     if selection.unresolved is not None:
         selection.unresolved = _age(selection.unresolved, dates)
@@ -144,19 +163,35 @@ def _trajectories(stage, matched, selection):
     return frame.reset_index(drop=True), spaces
 
 
-def _career(rows, selection):
-    if "rookie" not in rows:
+def _career(rows, selection, stage):
+    starts = rows.sort_values(["game_date", "game_id"]).drop_duplicates("player_id")
+    if "rookie" in rows:
+        first = starts.set_index("player_id").rookie
+    elif stage.career_floor and len(starts):
+        from nbatools.data.basketball import attach
+
+        # Only the first observed season establishes a career start. A
+        # missing later roster cannot undo an already verified debut.
+        parts = []
+        for season, candidates in starts.groupby("season", observed=True):
+            remaining_query_work()
+            verified, notes = attach(candidates, season, stage.season_type, {"rookie"})
+            for note in notes:
+                selection.note(note)
+            parts.append(verified.set_index("player_id").rookie)
+        first = pd.concat(parts)
+    elif rows.empty:
+        return rows
+    else:
         raise CoverageGap("No evidence of career starts in this sample.")
-    first = (
-        rows.sort_values(["game_date", "game_id"])
-        .drop_duplicates("player_id")
-        .set_index("player_id")
-        .rookie
-    )
     verified = first.eq("yes").fillna(False)
     unverified = first.isna() | ~first.isin(["yes", "no"])
     if unverified.any():
-        selection.uncertain = True
+        if stage.career_floor:
+            unknown = starts[starts.player_id.isin(first.index[unverified])]
+            selection.omitted.update(zip(unknown.player_id, unknown.player_name, strict=True))
+        else:
+            selection.uncertain = True
     if not verified.any() and len(first):
         raise CoverageGap(
             "No career start is verified in this range. Include the player's rookie season."
@@ -287,6 +322,26 @@ def _windows(stage, rows, partitions, selection):
 
 
 def arrange(stage, matched, selection):
+    if floor := stage.career_floor:
+        # Even counting every disputed appearance, short careers cannot
+        # meet the floor. Never drop a possible appearance within a career.
+        counts = matched.player_id.value_counts()
+        if selection.unresolved is not None:
+            counts = counts.add(selection.unresolved.player_id.value_counts(), fill_value=0)
+        candidates = counts.index[counts >= floor]
+        matched = matched[matched.player_id.isin(candidates)].sort_values(["game_date", "game_id"])
+        # A later dispute cannot undo the first N confirmed appearances.
+        # Including those disputes could exhaust the alternative-history
+        # budget and withhold a perfectly verifiable opening sample.
+        number = matched.groupby("player_id", sort=False).cumcount() + 1
+        if selection.unresolved is not None:
+            unknown = selection.unresolved
+            last = matched[number == stage.window.size].set_index("player_id").game_date
+            end = unknown.player_id.map(last)
+            selection.unresolved = unknown[
+                unknown.player_id.isin(candidates) & (end.isna() | unknown.game_date.le(end))
+            ]
+        matched = matched[number <= stage.window.size]
     rows, cases = _trajectories(stage, matched, selection)
     w = stage.window
     subject = stage.subject + "_id"
@@ -297,7 +352,7 @@ def arrange(stage, matched, selection):
         partitions.append("team_id")
     rows = rows.sort_values([*partitions, "game_date", "game_id"]).reset_index(drop=True)
     if w and w.reset == "career":
-        rows = _career(rows, selection)
+        rows = _career(rows, selection, stage)
     rows["gap"] = rows.groupby(partitions, sort=False, observed=True).game_date.diff().dt.days
     rows["ordinal"] = rows.groupby(partitions, sort=False, observed=True).cumcount() + 1
     if w:

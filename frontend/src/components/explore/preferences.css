@@ -1,0 +1,283 @@
+dialog.searchSheet.preferencesSheet {
+  background: var(--bg-card);
+  width: min(100%, 427px);
+  --inside: var(--bg-page);
+  --gap: clamp(15px, 4.5vw, 21px);
+}
+.preferencesSheet .sheetHeading {
+  padding-block: 10px;
+}
+.preferencesSheet .sheetHeading h2 {
+  font-size: 1.3125rem;
+}
+.preferencesSheet .sheetHeading button {
+  color: var(--text-primary);
+}
+.preferencesSheet .prefTabs {
+  padding-inline: var(--gap);
+}
+.preferencesSheet .segments {
+  background: var(--inside);
+}
+.preferencesSheet .sheetBody {
+  padding-block: 0;
+}
+.preferencesSheet section {
+  padding-block: 15px;
+}
+.preferencesSheet section + section {
+  border-top: 1px solid var(--edge);
+}
+.preferencesSheet .sheetBody .segments button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--text-primary) 12%, var(--inside));
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.preferencesSheet section h3,
+.preferencesSheet .choiceLabel,
+.preferencesSheet .settingToggle > span {
+  font-size: 0.90625rem;
+  letter-spacing: -0.023em;
+  font-weight: 600;
+  margin: 0 0 9px;
+}
+.preferencesSheet .settingToggle > span {
+  margin: 0;
+}
+.preferencesSheet .settingToggle + .settingToggle {
+  margin-top: 16px;
+}
+.preferencesSheet .settingToggle input:checked {
+  background: #117956;
+}
+.preferencesSheet .settingToggle input[type="checkbox"]:checked::before {
+  background: white;
+}
+.preferencesSheet .settingToggle small,
+.preferencesSheet section > small {
+  display: block;
+  font-size: 0.78125rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+  letter-spacing: -0.012em;
+  line-height: 1.48;
+  margin: 5px 0 0;
+}
+.preferencesSheet section > small {
+  margin-top: 9px;
+}
+.themePalette {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.preferencesSheet .themePalette button {
+  flex-direction: column;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  background: var(--inside);
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.preferencesSheet .themePalette button[aria-pressed="true"] {
+  border-color: currentColor;
+  box-shadow: 0 0 0 0.6px currentColor;
+}
+.themePalette button i {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #ffffff2b;
+  border-radius: 7px;
+  background: var(--base);
+}
+.themePalette i::before {
+  content: "";
+  width: 60%;
+  height: 13px;
+  display: block;
+  border: 1px solid #8885;
+  background: var(--swatch);
+  border-radius: 4px;
+}
+.themePalette button[data-look="Black"] {
+  --base: #060606;
+  --swatch: #191919;
+}
+.themePalette button[data-look="Light"] {
+  --base: #f2f3f5;
+  --swatch: white;
+}
+.themePalette button[data-look="Blue"] {
+  --base: #0a1221;
+  --swatch: #132037;
+}
+.themePalette button[data-look="Graphite"] {
+  --base: #131415;
+  --swatch: #1f2022;
+}
+.preferencesSheet button[data-look="System"] {
+  grid-column: 1/-1;
+  flex-direction: row;
+  min-height: 39px;
+  gap: 4px;
+}
+.preferencesSheet button[data-look="System"] span {
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+.preferencesSheet .choiceField + .choiceField {
+  margin-top: 17px;
+}
+.chartHint,
+.tableSample,
+.homeSample > div,
+.prefBottom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.preferencesSheet .chartHint h3 {
+  margin: 0;
+}
+.chartHint span {
+  margin-left: auto;
+  font-weight: 550;
+  font-size: 0.8125rem;
+}
+.tableSample,
+.homeSample {
+  background: var(--inside);
+  border-radius: 12px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+.tableSample {
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  min-height: 44px;
+}
+.tableSample[data-spacing="Roomy"] {
+  min-height: 64px;
+}
+.tableSample small:last-of-type {
+  margin-left: auto;
+}
+.tableSample small,
+.tableSample b {
+  flex: none;
+  white-space: nowrap;
+}
+.tableSample :is(.crest, .clubMark) {
+  border: 1px solid currentColor;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 0.5625rem;
+  width: 24px;
+  height: 24px;
+  letter-spacing: -0.025em;
+}
+.tableSample span:has(.crest, .clubMark) {
+  flex: none;
+}
+.tableSample span:not(:has(*)) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tableSample .clubMark {
+  border: 0;
+}
+.homeSample {
+  text-align: center;
+  font-size: 0.75rem;
+}
+.homeSample > div {
+  background: var(--bg-card);
+  border-radius: 24px;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+}
+.homeSample > div svg:last-child {
+  margin-inline-start: auto;
+}
+.homeSample > span {
+  display: inline-block;
+  margin: 9px 3px 2px;
+  padding: 5px 9px;
+  border-radius: 20px;
+  border: 1px solid var(--edge);
+}
+.homeSample p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  margin: 8px 4px 0;
+}
+.preferencesSheet .dataCheck {
+  padding: 0 0 12px;
+}
+.preferencesSheet .dataCheck button {
+  padding: 10px;
+  display: flex;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  width: 100%;
+  text-align: left;
+}
+.preferencesSheet .dataCheck span {
+  color: inherit;
+}
+.prefBottom {
+  justify-content: space-between;
+  margin: 0 var(--gap);
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--edge);
+}
+.prefBottom small {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+.prefBottom button {
+  font-weight: 600;
+  font-size: 0.8125rem;
+}
+@media (min-width: 850px) {
+  dialog.preferencesSheet.searchSheet {
+    margin: 64px max(3vw, calc((100vw - 1270px) / 2)) auto auto;
+  }
+  .preferencesSheet .sheetLayout {
+    max-height: calc(100dvh - 90px);
+  }
+  .preferencesSheet::backdrop {
+    background: #0005;
+  }
+}
+@media (max-width: 365px) {
+  .preferencesSheet .sheetBody .segments button {
+    min-width: 0;
+    padding-inline: 3px;
+    flex: auto;
+    font-size: 0.75rem;
+  }
+  .preferencesSheet .sheetHeading h2 {
+    font-size: 1.125rem;
+  }
+  .preferencesSheet .themePalette button {
+    padding: 6px;
+  }
+  .preferencesSheet section {
+    padding-block: 12px;
+  }
+  .prefBottom small,
+  .prefBottom button {
+    font-size: 0.6875rem;
+  }
+}

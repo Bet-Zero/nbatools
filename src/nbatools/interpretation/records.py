@@ -160,8 +160,65 @@ def _apply_result(stage, result, notes):
     return _qualify(stage, "team", [rule], ["avg_margin", "avg_final_margin"], prior)
 
 
+def _record_words(text: str) -> str:
+    """Bind the actor of a superlative, the grain and how the stat is measured."""
+    duo = r"(?:shooter (?:and )?passer|passer (?:and )?shooter) (?:duos?|pairs?|combinations?)"
+    text = re.sub(
+        r"^(top|bottom) (players|teams) by ",
+        lambda m: m[2] + " " + ("descending" if m[1] == "top" else "ascending") + " by ",
+        text,
+    )
+    if m := re.match(
+        rf"^(?:who|(?:which|what) (?:(\d+) )?(teams?|players?|{duo})) "
+        r"(?:had|hit|made|recorded|scored|put up) (?:the )?(most|fewest) (.+)",
+        text,
+    ):
+        subject = m[2] or "players"
+        subject = {"team": "teams", "player": "players"}.get(subject, subject)
+        what = m[4]
+        if "scored" in m[0][: m.start(4)] and re.match(r"(?:per game|in |for |each )", what):
+            what = "points " + what
+        direction = "top" if m[3] == "most" else "bottom"
+        text = f"{direction} {m[1] or '1'} {subject} by {what}"
+    text = re.sub(
+        rf"^((?:top|bottom) \d+) {duo} (?:by|in|for) ",
+        r"\1 players by shooter and passer by ",
+        text,
+    )
+    if "clutch" in text:
+        # Unqualified volume over a set of actions is a sum of the
+        # matching credits. Keep per-game and percentage wording explicit.
+        if m := re.fullmatch(
+            r"(?:who led (teams|players)|(?:which|what) (teams|players) led)"
+            r" in (.+?)(?: top (\d+))?",
+            text,
+        ):
+            text = f"top {m[4] or '1'} {m[1] or m[2]} by {m[3]}"
+        text = re.sub(
+            r"^((?:top|bottom) \d+ (?:players|teams)) (?:in|by) "
+            r"(?=clutch (?:pts|points|turnovers?|tov|threes)\b(?! per game))",
+            r"\1 by total ",
+            text,
+        )
+        if m := re.fullmatch(r"(?:show|list|rank) (.+) (?:by|for each) (team|player)( .*)?", text):
+            what = line_words(m[1])
+            if re.fullmatch(
+                r"clutch (?:pts|tov|fg3?[am]|ft[am])"
+                r"(?: (?:and )?(?:pts|tov|fg3?[am]|ft[am]|fg_pct|fg3_pct|ft_pct))*",
+                what,
+            ):
+                text = m[2] + "s by total " + what + (m[3] or "")
+    return text
+
+
 def record_line(text, resolver):
     """Leave single-stat game questions on their established path."""
+    if (
+        _PERIOD.search(text)
+        or _COLLECTION.search(text)
+        or re.search(r"\b(?:clutch|corner|shots|break)\b", text)
+    ):
+        text = _record_words(text)
     # Translate outcome clauses into ordinary count or final-result
     # rankings, leaving dates, cutoffs, splits and other clauses in place.
     if _RESULT.search(text):
@@ -199,12 +256,21 @@ def record_line(text, resolver):
         words = _COLLECTION.sub(" ", words, count=1)
     words = line_words(" ".join(words.split()))
     words = re.sub(r"\btotal shots\b", "total fga", words)
+    if result and re.search(r"\b(?:efg_pct|fg_pct)\b", words):
+        words = re.sub(r"\b(minimum|min|at least) (\d+) attempts\b", r"\1 \2 fga", words)
     area = _AREA.search(words)
     shots = bool(area or re.search(r"\b(?:on|from) (?:all )?shots\b", words))
     clutch = bool(re.search(r"\bclutch\b", words))
     calculation = bool(_CALCULATION.search(words))
     if not (
-        collection or result or shots or calculation or _BOARD.search(words) or stat_line_cue(words)
+        collection
+        or result
+        or shots
+        or calculation
+        or _BOARD.search(words)
+        or stat_line_cue(words)
+        or clutch
+        and re.search(r"\b(?:teams|players) by total\b", words)
     ):
         return None
     if re.search(r"\b(?:first|second|1st|2nd) half of (?:the )?season\b", text):

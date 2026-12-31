@@ -45,3 +45,8 @@ htmlcov/
 coverage.xml
 *.bak
 *.backup
+
+# Private artwork, source catalogue and local simulation
+.artwork/
+frontend/src/assets/players/
+frontend/src/assets/teams/

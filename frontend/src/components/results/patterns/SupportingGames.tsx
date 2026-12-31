@@ -1,5 +1,16 @@
-import catalog from "../../../api/statLines.json";
-import { useId, useState } from "react";
+import { shortDate } from "../../explore/gameScope";
+import usePresentation from "../../../hooks/usePresentation";
+import { focusGame } from "../../../lib/gameFocus";
+import { BoxLink } from "../../explore/Games";
+import Art from "../../explore/Art";
+import { artSeason } from "../../../lib/artwork";
+import {
+  supportingKeys,
+  supportingMetric,
+  pairedBox,
+} from "../../../lib/gameOrder";
+import { sortableColumns, type Sorting } from "./sortableColumns";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Game, GameResult } from "../../../api/search";
 import { amount, gameStat } from "../../../lib/resultDisplay";
 import ResultTable, { type ResultTableColumn } from "../primitives/ResultTable";
@@ -28,90 +39,160 @@ const headers: Record<string, string> = {
   opp_possessions: "Opp poss",
   opp_pts: "Opp pts",
   elapsed: "Min",
+  clock_ranges: "Elapsed intervals (min:sec)",
 };
 
 export default function SupportingGames({
   result,
   games,
+  compact,
+  sorting,
+  highlight,
+  scrollOwner,
+  full,
+  page,
 }: {
   result: GameResult;
   games: Game[];
+  compact?: boolean;
+  sorting?: Sorting;
+  highlight?: number;
+  scrollOwner?: object;
+  full?: Game[];
+  page?: (offset: number) => void;
 }) {
   const [open, setOpen] = useState<Game | null>(null);
+  const [target, focus] = useState<Game>();
+  const root = useRef<HTMLDivElement>(null);
+  const pending = useRef(false);
+  useLayoutEffect(() => {
+    if (!pending.current || !target) return;
+    const i = (full ?? games).indexOf(target);
+    if (i < 0) return;
+    const button = root.current?.querySelector<HTMLButtonElement>(
+      '[data-box-entry="' + i + '"]',
+    );
+    if (!button) return;
+    pending.current = false;
+    focusGame(button);
+  }, [target, games, full]);
+  function returnTo(index: number) {
+    pending.current = true;
+    focus((full ?? games)[index]);
+    if (full) page?.(Math.floor(index / result.page_size) * result.page_size);
+  }
   const detailId = useId();
-  const metric = result.request.metric;
-  const shotBasis = {
-    fg_pct: ["fgm", "fga"],
-    fg3_pct: ["fg3m", "fg3a"],
-    ft_pct: ["ftm", "fta"],
-    efg_pct: ["fgm", "fga", "fg3m"],
-    ts_pct: ["pts", "fga", "fta"],
-    off_rating: ["pts", "possessions"],
-    def_rating: ["opp_pts", "opp_possessions"],
-    pace: ["possessions", "opp_possessions", "elapsed"],
-    net_rating: ["pts", "opp_pts", "possessions"],
-  };
-  const inputs = Object.hasOwn(shotBasis, metric)
-    ? shotBasis[metric as keyof typeof shotBasis]
-    : [];
-  const extras = [metric, ...inputs].filter((key) =>
-    games.some((game) => key in (game.stats ?? {})),
+  const pair = pairedBox(result);
+  const boxGame = useMemo(
+    () => (pair ? games.slice(0, 1) : undefined),
+    [pair, games],
   );
-  const common =
-    result.request.basis === "on_off"
-      ? ["minutes", "plus_minus"]
-      : result.request.basis === "clutch"
-        ? ["pts", "clutch_events", "fga"]
-        : ["pts", "reb", "ast"];
-  const keys = result.request.analysis
-    ? Array.from(
-        new Set([
-          // The outcome already has its own column.
-          ...result.request.analysis.measures
-            .flatMap((k) => catalog[k].inputs)
-            .filter((key) => key !== "wl"),
-          ...result.request.analysis.minimums.flatMap((m) =>
-            m.stat === "games" ? [] : [m.stat],
-          ),
-        ]),
-      )
-    : Array.from(new Set([...extras, ...common])).slice(0, 3);
+  const metric = supportingMetric(result);
+  const [more, setMore] = usePresentation(
+    scrollOwner ?? result,
+    "supportStats",
+    false,
+  );
+  const record = compact && result.request.calculation === "record";
+  const extra = compact && result.request.calculation !== "rate";
+  const keys = supportingKeys(result, games).filter(
+    (k) =>
+      !extra ||
+      more ||
+      (!record && k === metric) ||
+      sorting?.sort?.column === k,
+  );
+  const showOpponent =
+    compact &&
+    result.rows[0].team_abbrs?.length === 1 &&
+    games.every((g) => g.team_abbr === result.rows[0].team_abbrs?.[0]);
   const showSeconds =
     keys.includes("minutes") &&
     games.some((game) => typeof game.stats?.appearance_seconds === "number");
   const mixed = result.request.subject !== "team" && !result.rows[0]?.player_id;
   const columns: ResultTableColumn<Game>[] = [
     {
-      key: "date",
-      header: "Date · ID",
-      minWidth: "0",
+      key: pair ? "team" : "date",
+      rowHeader: !!sorting,
+      headerClassName: sorting ? styles.identity : undefined,
+      cellClassName: sorting ? styles.identity : undefined,
+      header: pair ? "Team" : "Date",
+      minWidth: compact ? "0" : "5rem",
       render: (game) => (
-        <button
-          type="button"
-          className={styles.player}
-          aria-expanded={open === game}
-          aria-controls={open === game ? detailId : undefined}
-          aria-label={`Game details for ${game.player_name || game.team_abbr} on ${game.game_date}, ${game.game_id}`}
-          onClick={() => setOpen(open === game ? null : game)}
-        >
-          <time dateTime={game.game_date}>{game.game_date}</time>
-          <small className={styles.detail}>{game.game_id}</small>
-          {mixed && <small className={styles.detail}>{game.player_name}</small>}
-        </button>
+        <div className={compact ? styles.dateBox : undefined}>
+          <button
+            type="button"
+            className={styles.player}
+            aria-expanded={open === game}
+            aria-controls={open === game ? detailId : undefined}
+            aria-label={`Game details for ${game.player_name || game.team_abbr} on ${game.game_date}, ${game.game_id}`}
+            onClick={() => setOpen(open === game ? null : game)}
+          >
+            {pair ? (
+              <>
+                <Art
+                  compact
+                  team={game.team_abbr}
+                  teamId={game.team_id}
+                  season={artSeason(result.request, game.stats?.season)}
+                />{" "}
+                {game.team_abbr}
+                <small className={styles.detail}>{game.venue}</small>
+              </>
+            ) : (
+              <time dateTime={game.game_date}>
+                {shortDate(game.game_date).replace(/, \d{4}$/, "")}{" "}
+                <small className={styles.detail}>
+                  {game.game_date.slice(0, 4)}
+                </small>
+              </time>
+            )}
+            {mixed && (
+              <small className={styles.detail}>{game.player_name}</small>
+            )}
+          </button>
+          {!pair && (
+            <BoxLink
+              compact={compact}
+              result={result}
+              games={full ?? games}
+              game={game}
+              onReturn={returnTo}
+              pageOnly={
+                !full &&
+                (result.has_more ||
+                  result.offset > 0 ||
+                  games.length < result.rows[0].sample.performances)
+              }
+            />
+          )}
+        </div>
       ),
     },
     {
       key: "matchup",
-      header: "Game",
-      nowrap: false,
-      minWidth: "0",
+      header: showOpponent ? "Opp" : "Game",
+      minWidth: showOpponent ? "3rem" : "5rem",
       render: (game) => (
         <>
-          {game.team_abbr} {game.venue === "away" ? "@" : "vs"}{" "}
-          {game.opponent_team_abbr}
+          <span style={{ whiteSpace: "nowrap" }}>
+            {!showOpponent && game.team_abbr + " "}
+            {game.venue === "away" ? "@" : "vs"}{" "}
+            {record && showOpponent && (
+              <>
+                <Art
+                  compact
+                  team={game.opponent_team_abbr}
+                  teamId={game.opponent_team_id}
+                  season={artSeason(result.request, game.stats?.season)}
+                />{" "}
+              </>
+            )}
+            {game.opponent_team_abbr}
+          </span>
           <small className={styles.detail}>
             {[
-              game.venue,
+              game.venue === "neutral" && "Neutral",
               game.stats?.role,
               game.stats?.round,
               game.stats?.network,
@@ -131,12 +212,18 @@ export default function SupportingGames({
           <strong className={game.wl === "W" ? styles.win : styles.loss}>
             {game.wl}
           </strong>
-          {game.stats?.team_pts != null && game.stats.opp_pts != null && (
-            <small className={styles.detail}>
-              {result.request.period && result.request.period + " "}
-              {game.stats.team_pts}–{game.stats.opp_pts}
-            </small>
-          )}
+          {result.request.period &&
+            game.stats?.final_team_pts != null &&
+            game.stats.final_opp_pts != null &&
+            " " + game.stats.final_team_pts + "–" + game.stats.final_opp_pts}
+          {!pair &&
+            game.stats?.team_pts != null &&
+            game.stats.opp_pts != null && (
+              <small className={styles.detail}>
+                {result.request.period && result.request.period + " "}
+                {game.stats.team_pts}–{game.stats.opp_pts}
+              </small>
+            )}
         </>
       ),
     },
@@ -146,8 +233,9 @@ export default function SupportingGames({
         key === "minutes" && showSeconds
           ? "Time"
           : (headers[key] ?? key.toUpperCase().replaceAll("_", " ")),
-      minWidth: "0",
-      numeric: true,
+      minWidth: key === "clock_ranges" ? "12rem" : "0",
+      numeric: key !== "clock_ranges",
+      nowrap: key === "clock_ranges" ? false : undefined,
       render: (game: Game) => {
         const stat =
           game.stats?.[key] ??
@@ -157,24 +245,78 @@ export default function SupportingGames({
           if (typeof seconds === "number") return amount(seconds) + "s";
           if (typeof stat === "number") return amount(stat) + "m";
         }
+        // A disputed input must remain visible beside an unavailable rate.
+        if (
+          key === metric &&
+          stat == null &&
+          result.request.period &&
+          game.stats
+        ) {
+          const s = game.stats;
+          const affected = keys.find(
+            (k) =>
+              k !== key &&
+              s[k] == null &&
+              s[k + "_min"] != null &&
+              s[k + "_max"] != null,
+          );
+          if (affected)
+            return (
+              <>
+                Uncertain
+                <small className={styles.detail}>
+                  {gameStat(affected, null, s)} {affected.toUpperCase()}
+                </small>
+              </>
+            );
+        }
         return gameStat(key, stat, game.stats);
       },
     })),
   ];
   return (
-    <>
-      <p className={styles.hint}>
-        Select a date for game details.
-        {showSeconds && " Times show reported seconds (s) or minutes (m)."}
-      </p>
+    <div ref={root}>
+      {boxGame?.length ? (
+        <div className={styles.hint + " spread"}>
+          Select a team for details.{" "}
+          <BoxLink result={result} games={boxGame} game={boxGame[0]} />
+        </div>
+      ) : (
+        <p
+          className={
+            extra ? styles.hint + " " + styles.statOptions : styles.hint
+          }
+        >
+          Select a date for game details.
+          {extra && (
+            <button
+              type="button"
+              aria-expanded={more}
+              onClick={() => setMore(!more)}
+            >
+              {more ? "Fewer stats" : "More stats"}
+            </button>
+          )}
+          {showSeconds && " Times show reported seconds (s) or minutes (m)."}
+        </p>
+      )}
       <ResultTable
-        columns={columns}
+        columns={sortableColumns(
+          pair ? columns.filter((c) => c.key !== "matchup") : columns,
+          sorting,
+        )}
+        scrollOwner={scrollOwner}
+        highlightRow={highlight ?? (target ? games.indexOf(target) : undefined)}
         rows={games}
-        className={styles.table}
+        className={
+          compact ? styles.table + " " + styles.selectedGames : styles.table
+        }
         ariaLabel={
           result.request.period && result.request.period !== "OT"
             ? "Supporting periods"
-            : "Supporting games"
+            : pair
+              ? "Team scores"
+              : "Supporting games"
         }
         rowDetail={
           open
@@ -184,15 +326,18 @@ export default function SupportingGames({
                   <GameDetails
                     id={detailId}
                     game={open}
+                    featured={metric}
                     request={result.request}
                   />
                 ),
               }
             : undefined
         }
-        highlightColumnKey={metric}
+        highlightColumnKey={
+          result.request.calculation === "record" ? "wl" : metric
+        }
         getRowKey={(row) => [row.game_id, row.team_id, row.player_id].join("-")}
       />
-    </>
+    </div>
   );
 }

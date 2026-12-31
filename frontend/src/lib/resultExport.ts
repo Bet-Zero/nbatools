@@ -1,7 +1,12 @@
+import { fileRow, primaryMeasure, type FileRow } from "./exportEvidence";
+import { splitDifference } from "./splitDifference";
 import { sourceLabel } from "./records";
 import type { SearchResult, StudyResult, Support } from "../api/study";
+import { attendanceFor, looseRateBound } from "./missedGames";
+import { attendanceRange } from "./studyDisplay";
 import { studyTitle } from "./studies";
-import type { GameResult, Participant, ResultRow } from "../api/search";
+import type { Game, GameResult, Participant, ResultRow } from "../api/search";
+import { byGame } from "./gameSeries";
 import { displayUnit, placement, valueText } from "./resultDisplay";
 import { describeRequest, shownLog } from "./search";
 
@@ -29,7 +34,9 @@ export function exportScope(result: SearchResult) {
         ? result.request.period && result.request.period !== "OT"
           ? "periods"
           : "games"
-        : "groups";
+        : byGame(result)
+          ? "games"
+          : "groups";
   if (!total)
     return (
       (result.complete === false ? "No confirmed " : "No qualifying ") + scope
@@ -94,10 +101,27 @@ function evidenceFields(row: ResultRow, result: GameResult): ReportRow {
   return cells;
 }
 
-function fields(row: ResultRow, result: GameResult): ReportRow {
+function fields(row: FileRow, result: GameResult): ReportRow {
   const lineup = result.request.basis === "lineup";
   return {
     ...row.values,
+    ...Object.fromEntries(
+      Object.entries(row.verified_only ?? {}).map(([k, v]) => [
+        "verified_" + k,
+        v,
+      ]),
+    ),
+    ...(row.sample_definition && {
+      sample_definition: JSON.stringify(row.sample_definition),
+    }),
+    ...Object.fromEntries(
+      Object.entries(row.line ?? {}).map(([k, v]) => [
+        k.endsWith("_pct") || k === "fta_rate"
+          ? k + "_fraction"
+          : k + "_per_game",
+        v,
+      ]),
+    ),
     ...Object.fromEntries(
       Object.entries(row.rate_inputs ?? {}).flatMap(([key, [num, den]]) => [
         [key + "_numerator", num],
@@ -108,23 +132,38 @@ function fields(row: ResultRow, result: GameResult): ReportRow {
     group: row.label ?? null,
     ...row.group,
     team_id: row.team_id ?? null,
-    team: row.team_name ?? null,
+    team:
+      row.team_name ??
+      (result.request.matchup?.kind === "frequency" && row.team_id
+        ? (row.label ?? null)
+        : null),
     team_abbrs: row.team_abbrs?.join(" · ") ?? null,
     player_id: row.player_id,
     player: row.player_name,
     venue: row.venue,
     ...evidenceFields(row, result),
+    ...(row.sample_basis && { sample_basis: row.sample_basis }),
     performances: row.sample.performances,
+    // A record's sortable value is a win fraction. The engine also
+    // returns totals and averages for the request's separate box metric.
+    ...(result.request.calculation === "record" &&
+      !result.request.analysis && {
+        calculation: result.request.calculation,
+        value_basis: "wins / team_games",
+        sample_metric: result.request.metric,
+      }),
     total: row.sample.total,
     average: row.sample.average,
     numerator: row.sample.numerator ?? null,
     denominator: row.sample.denominator ?? null,
-    ...(!lineup && {
-      wins: row.sample.wins ?? null,
-      losses: row.sample.losses ?? null,
-      games: row.sample.games ?? null,
-      team_games: row.sample.team_games ?? null,
-    }),
+    ...(!lineup &&
+      (result.request.matchup?.kind !== "frequency" ||
+        result.request.group_by === "team") && {
+        wins: row.sample.wins ?? null,
+        losses: row.sample.losses ?? null,
+        games: row.sample.games ?? null,
+        team_games: row.sample.team_games ?? null,
+      }),
     players: row.sample.players,
     ...(!lineup && {
       first_game: row.sample.start_date,
@@ -153,28 +192,86 @@ function playerFields(players: Participant[] = []) {
   return cells;
 }
 
-function exportRows(result: GameResult): ReportRow[] {
+function teamRank(result: GameResult, id?: number | null): ReportRow {
+  const member = result.matchup?.members?.find((m) => m.id === id);
+  return member
+    ? {
+        league_rank: member.rank ?? null,
+        league_wins: member.wins ?? null,
+        league_losses: member.losses ?? null,
+        qualifying_dates: member.days ?? null,
+      }
+    : {};
+}
+function exportedValue(result: GameResult, row: ResultRow) {
+  const key = primaryMeasure(result, row);
+  if (key && row.evidence?.uncertain_measures.includes(key))
+    return "No exact value";
+  return valueText(result, row);
+}
+function gameFields({ stats, participants, ...game }: Game) {
+  return { ...game, ...stats, ...playerFields(participants) };
+}
+
+type Series = ReturnType<typeof byGame>;
+function exportRows(result: GameResult, series: Series): ReportRow[] {
   const { rows, request } = result;
   const log = shownLog(result);
-  if (!log) {
+  if (!log || series) {
     return rows.map((row) => ({
       ...fields(row, result),
-      displayed_value: valueText(result, row),
-      value: Array.isArray(row.value) ? row.sample.performances : row.value,
+      ...(result.display_order && {
+        display_order: result.display_order,
+        drill_index: row.drill_index,
+      }),
+      ...teamRank(result, row.team_id),
+      ...(result.matchup?.cells && {
+        pair_records: JSON.stringify(
+          result.matchup.cells.filter((c) => c.team === row.team_id),
+        ),
+      }),
+      ...(row.game_ids.length && { game_ids: row.game_ids.join(" ") }),
+      // Grouped game lists carry a nested box per row. Keep the original
+      // count and box fields alongside the credit shown for this date.
+      ...(series &&
+        Array.isArray(row.value) && {
+          ...gameFields(row.value[0]),
+          group_answer: exportedValue(result, row),
+        }),
+      displayed_value: series ? series.value(row) : exportedValue(result, row),
+      value: series
+        ? (series.raw(row) ?? null)
+        : Array.isArray(row.value)
+          ? row.sample.performances
+          : row.value,
     }));
   }
   const { group, games } = log;
-  return games.map(({ stats, participants, ...game }) => ({
+  return games.map((game) => ({
     ...fields(group, result),
-    group_answer: valueText(result, group),
-    ...game,
-    ...stats,
-    ...playerFields(participants),
+    ...(result.display_order && { display_order: result.display_order }),
+    ...teamRank(result, group.team_id),
+    group_answer: exportedValue(result, group),
+    ...gameFields(game),
     metric: request.metric,
   }));
 }
 
 // Quote cells for CSV and neutralize formula-style text in spreadsheet readers.
+export function tabular(headings: string[], rows: string[][]) {
+  return [headings, ...rows]
+    .map((row) =>
+      row
+        .map((v) =>
+          /^-\d+(?:\.\d+)?%?$/.test(v)
+            ? v
+            : csvCell(v.replace(/[\r\n\t]/g, " ")),
+        )
+        .join("\t"),
+    )
+    .join("\r\n");
+}
+
 function csvCell(value: Field): string {
   if (value == null) return "";
   if (typeof value === "number") return String(value);
@@ -185,12 +282,37 @@ function csvCell(value: Field): string {
 export function report(
   result: SearchResult,
   format: "csv" | "txt" | "json",
+  export_scope = exportScope(result),
 ): string {
-  const export_scope = exportScope(result);
   if ("view" in result) return studyReport(result, format, export_scope);
+  const direction = result.request.split_difference;
+  const delta = direction && splitDifference(result);
+  const requested = direction
+    ? {
+        difference_direction: direction,
+        difference_measure: result.request.analysis?.measures[0] ?? "primary",
+        difference_value: delta?.amount ?? null,
+        difference_unit: delta?.rate
+          ? "percentage points"
+          : delta
+            ? displayUnit(result)
+            : null,
+      }
+    : undefined;
+  const file = {
+    ...result,
+    rows: result.rows.map((row) => fileRow(result, row)),
+  };
+  const series = byGame(file, true);
+  const unit = series?.label ?? displayUnit(result);
   if (format === "json")
     return JSON.stringify(
-      { export_scope, display_unit: displayUnit(result), result },
+      {
+        export_scope,
+        display_unit: unit,
+        ...requested,
+        result: file,
+      },
       null,
       2,
     );
@@ -198,12 +320,38 @@ export function report(
     export_scope,
     ...(result.definition_version && {
       definition_version: result.definition_version,
-      resolved_request: JSON.stringify(result.request),
       qualified_groups: result.qualified_group_count ?? result.group_count,
     }),
+    resolved_request: JSON.stringify(result.request),
+    ...requested,
+    ...(result.comparison && {
+      difference_first_id: result.comparison.first,
+      difference_second_id: result.comparison.second,
+      ...Object.fromEntries(
+        Object.entries(result.comparison.differences).map(([key, value]) => [
+          "difference_" + key,
+          value,
+        ]),
+      ),
+      ...Object.fromEntries(
+        Object.entries(result.comparison.relative).map(([key, value]) => [
+          "relative_change_" + key,
+          value,
+        ]),
+      ),
+    }),
+    ...(result.matchup && {
+      eligible: result.matchup.eligible,
+      unresolved: result.matchup.unresolved,
+      finals: result.matchup.finals,
+      tied_finals: result.matchup.ties ?? null,
+      excluded_finals: result.matchup.excluded ?? null,
+      matched_finals: result.matchup.successes ?? null,
+    }),
     metric: result.request.metric,
-    unit: displayUnit(result),
-    query: describeRequest(result.request),
+    unit,
+    ...(series && { source_unit: result.unit }),
+    query: describeRequest(result.request, result.identities),
     matched_performances: result.matched.performances,
     qualified_performances: result.qualified.performances,
     through: result.cutoff,
@@ -226,20 +374,29 @@ export function report(
     excluded: result.excluded ?? 0,
     notes: result.notes.join(" · "),
   };
-  const rows = exportRows(result);
+  const rows = exportRows(file, series);
   if (format === "txt")
     return [
       context.query,
+      requested &&
+        (requested.difference_value == null
+          ? "Difference unavailable in this selection"
+          : "Requested difference " +
+            requested.difference_value +
+            " " +
+            requested.difference_unit),
       ...(context.definition_version
         ? [
             "Definitions v" +
               context.definition_version +
               " · " +
               context.qualified_groups +
-              " qualifying groups",
-            "Resolved request " + context.resolved_request,
+              (context.qualified_groups === 1
+                ? " qualifying group"
+                : " qualifying groups"),
           ]
         : []),
+      "Resolved request " + context.resolved_request,
       export_scope,
       "Source through " + result.cutoff + " · " + result.generation,
       (result.display_complete && !result.complete
@@ -269,7 +426,19 @@ export function report(
       .filter(Boolean)
       .join("\n");
   const records: ReportRow[] = rows.length
-    ? rows.map((row) => ({ ...row, ...context }))
+    ? rows.map((row, i) => {
+        const sample = file.rows[i];
+        // A companion row comes from a different request on the same
+        // generation. Inline answers have no post-selection floors.
+        return {
+          ...row,
+          ...context,
+          ...(sample?.sample_definition && {
+            matched_performances: sample.sample.performances,
+            qualified_performances: sample.sample.performances,
+          }),
+        };
+      })
     : [context];
   const keys = [...new Set(records.flatMap((row) => Object.keys(row)))];
   return [keys, ...records.map((row) => keys.map((key) => row[key]))]
@@ -322,15 +491,35 @@ function studyReport(
   format: "csv" | "json" | "txt",
   export_scope: string,
 ) {
+  const attendance = attendanceFor(result);
+  const range = attendanceRange(result);
+  const coverage_note = range
+    ? `Possible missed-game rate ${range}. No missed-game rate is confirmed while roster dates or appearances remain unresolved.`
+    : attendance &&
+        result.rows.some((row) =>
+          looseRateBound(row.evidence.value_ranges[attendance.rate]),
+        )
+      ? "Roster dates remain unresolved. The raw bounds for " +
+        attendance.rate +
+        " use independent game counts and may exceed 100%. No missed-game rate is confirmed."
+      : undefined;
   if (format === "json")
-    return JSON.stringify({ export_scope, result }, null, 2);
+    return JSON.stringify({ export_scope, coverage_note, result }, null, 2);
   const context = {
     export_scope,
+    ...(coverage_note && { coverage_note }),
     resolved_request: JSON.stringify(result.request),
     generation: result.generation,
     through: result.cutoff,
     definition_version: result.definition_version,
-    scope: studyTitle(result.request),
+    scope: studyTitle(result.request, result.rows),
+    ...(result.order_by
+      ? {
+          display_order:
+            result.order_by.replace(/^-/, "") +
+            (result.order_by.startsWith("-") ? " desc" : " asc"),
+        }
+      : {}),
     coverage: result.complete ? "Complete" : "Partial",
     stages: JSON.stringify(result.stages),
     columns: JSON.stringify(result.columns),

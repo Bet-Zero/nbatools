@@ -1,0 +1,459 @@
+import type { GameResult, Game, ResultRow } from "../../api/search";
+import { gameValue } from "../../lib/gameOrder";
+import { logMeasures } from "./boardColumns";
+
+// A single row of a leaderboard or an unfinished split is not a solo answer.
+export function singleSubject(r: GameResult) {
+  return !r.request.sequence && matchesSubject(r);
+}
+function matchesSubject(r: GameResult) {
+  const { request: q, rows } = r,
+    row = rows[0];
+  const team = q.subject === "team",
+    ids = team ? q.team_ids : q.player_ids;
+  return !!(
+    row &&
+    r.group_count === 1 &&
+    rows.length === 1 &&
+    ids?.length === 1 &&
+    ids[0] === (team ? row.team_id : row.player_id) &&
+    (team ? row.team_name : row.player_name) &&
+    q.group_by === (q.subject ?? "player") &&
+    !r.context_only &&
+    !r.additional_possible_groups &&
+    !r.possible_entrants?.length &&
+    row.sample.performances > 0 &&
+    !q.rank &&
+    !q.matchup &&
+    !q.court_minutes &&
+    !q.split_by_player &&
+    !q.analysis?.within.length &&
+    !q.analysis?.rank_by &&
+    (!q.basis || q.basis === "game") &&
+    ["average", "rate", "record", "count", "total", "games"].includes(
+      q.calculation,
+    )
+  );
+}
+
+export function singleSample(r: GameResult, allowPeriod = false) {
+  return (
+    singleSubject(r) && (!r.request.period || allowPeriod) && verifiedSample(r)
+  );
+}
+
+export function verifiedDrill(r: GameResult) {
+  return singleSubject(r) && !r.request.period && verifiedSample(r, 0);
+}
+
+function verifiedSample(r: GameResult, drill?: number) {
+  const evidence = r.rows[0]?.evidence;
+  return (
+    !r.offset &&
+    !r.has_more &&
+    (r.drill ?? undefined) === drill &&
+    r.complete !== false &&
+    r.display_complete !== false &&
+    r.membership_complete !== false &&
+    (!evidence ||
+      (evidence.eligibility_complete &&
+        evidence.membership_complete &&
+        evidence.sample_complete &&
+        !evidence.uncertain_measures.length))
+  );
+}
+export function exclusionNote(r: GameResult) {
+  return (
+    "Excluded " +
+    r.excluded +
+    (r.excluded === 1 ? " row" : " rows") +
+    " with unresolved appearances or conditions."
+  );
+}
+
+// An incomplete answer can still identify every game that certainly
+// qualified. Keep these games in Research, separate from complete samples,
+// reusable metric caches, ranks, comparisons and uncertain period credits.
+export function observedSample(r: GameResult) {
+  const {
+    request: q,
+    rows: [row],
+    excluded: n,
+  } = r;
+  if (
+    !singleSubject(r) ||
+    r.complete !== false ||
+    !n ||
+    !Number.isSafeInteger(n) ||
+    n < 1 ||
+    r.offset ||
+    r.has_more ||
+    r.drill != null ||
+    r.counterpart ||
+    r.membership_complete === false ||
+    r.display_complete === true ||
+    r.rank_complete === false ||
+    r.population_note ||
+    q.period ||
+    q.limit ||
+    q.min_attempts ||
+    q.minimum !== 1 ||
+    q.split_difference ||
+    !r.notes.includes(exclusionNote(r)) ||
+    row.rank != null ||
+    (row.tied ?? 1) !== 1 ||
+    row.sample.games !== row.sample.performances ||
+    new Set(row.game_ids).size !== row.game_ids.length ||
+    row.game_ids.some((id) => !id) ||
+    !row.sample.start_date ||
+    !row.sample.end_date ||
+    row.missing?.length
+  )
+    return;
+  if (q.calculation === "games") {
+    if (
+      q.analysis ||
+      !Array.isArray(row.value) ||
+      !row.value.length ||
+      row.answer_value != null ||
+      !sameGames(r, row, row.game_ids, row.value)
+    )
+      return;
+  } else if (
+    !Number.isFinite(row.value) ||
+    row.value !== row.answer_value ||
+    // The answer contract identifies the first 100 games. Every later
+    // page is checked against this same row and its uncertainty below.
+    !Number.isSafeInteger(row.sample.performances) ||
+    row.game_ids.length !== Math.min(100, row.sample.performances)
+  )
+    return;
+
+  const plan = q.analysis,
+    e = row.evidence;
+  if (plan) {
+    if (
+      plan.top ||
+      plan.minimums.length ||
+      plan.having.length ||
+      !plan.measures.length ||
+      r.membership_complete !== true ||
+      !e?.membership_complete ||
+      !e.eligibility_complete ||
+      e.sample_complete ||
+      e.missing?.length ||
+      plan.measures.some((k) => {
+        const v = row.values?.[k],
+          limits = e.value_ranges[k];
+        return (
+          v == null ||
+          !Number.isFinite(v) ||
+          (!!limits &&
+            (!limits.every(Number.isFinite) || limits[0] > v || limits[1] < v))
+        );
+      })
+    )
+      return;
+  } else if (
+    e ||
+    (q.calculation === "rate" &&
+      !(row.sample.denominator != null && row.sample.denominator > 0))
+  )
+    return;
+  return {
+    result: r,
+    row,
+    drill: row.drill_index ?? 0,
+    label: "Confirmed games",
+    excluded: n,
+    note: exclusionNote(r),
+  };
+}
+
+// A game list carries only a short prefix of IDs. For longer answers the
+// server also bounds the IDs on the parent row. Verify the drill itself,
+// including each seam, before showing it or allowing a complete download.
+export function sameGames(
+  result: GameResult,
+  row: ResultRow,
+  ids: string[],
+  batch: Game[],
+  prior: Game[] = [],
+) {
+  return (
+    ids.length === batch.length &&
+    prior.length + batch.length <= row.sample.performances &&
+    batch.every((game, i) => {
+      const previous = i === 0 ? prior.at(-1) : batch[i - 1];
+      const index = prior.length + i;
+      const season = game.stats?.season;
+      const { season: start, end_season: end } = result.request;
+      return (
+        game.game_id === ids[i] &&
+        (!row.group?.game ||
+          (game.game_id === row.group.game &&
+            (!row.sample.wins || game.wl === "W") &&
+            (!row.sample.losses || game.wl === "L") &&
+            (!result.request.opponent_ids?.length ||
+              result.request.opponent_ids.includes(game.opponent_team_id)))) &&
+        (game.stats?.period ?? null) === (result.request.period ?? null) &&
+        (!row.game_ids[index] || row.game_ids[index] === game.game_id) &&
+        (!row.team_abbrs?.length || row.team_abbrs.includes(game.team_abbr)) &&
+        (!game.player_name ||
+          !row.player_name ||
+          game.player_name === row.player_name) &&
+        (!season || (season >= start && season <= (end ?? start))) &&
+        (index !== 0 ||
+          !row.sample.end_date ||
+          game.game_date === row.sample.end_date) &&
+        (index !== row.sample.performances - 1 ||
+          !row.sample.start_date ||
+          game.game_date === row.sample.start_date) &&
+        (row.player_id != null
+          ? game.player_id === row.player_id
+          : game.team_id === row.team_id) &&
+        (!previous || previous.game_date >= game.game_date) &&
+        (!row.sample.start_date || game.game_date >= row.sample.start_date) &&
+        (!row.sample.end_date || game.game_date <= row.sample.end_date)
+      );
+    })
+  );
+}
+export function sameSample(parent: GameResult, page: GameResult) {
+  const a = parent.rows[0],
+    b = page.rows[0];
+  const observed = observedSample(parent);
+  return (
+    page.group_count === 1 &&
+    page.rows.length === 1 &&
+    page.complete === parent.complete &&
+    page.membership_complete !== false &&
+    !page.context_only &&
+    !page.additional_possible_groups &&
+    !page.possible_entrants?.length &&
+    parent.definition_version === page.definition_version &&
+    (!parent.request.sequence ||
+      (a.group?.run &&
+        a.group.run === b.group?.run &&
+        a.answer_value === b.answer_value)) &&
+    (!a.group?.game ||
+      (a.group.game === b.group?.game &&
+        a.group[parent.request.subject ?? "player"] ===
+          b.group?.[parent.request.subject ?? "player"] &&
+        a.rank === b.rank &&
+        a.tied === b.tied &&
+        a.answer_value === b.answer_value &&
+        page.rank_complete === parent.rank_complete &&
+        page.excluded === parent.excluded &&
+        JSON.stringify(a.evidence) === JSON.stringify(b.evidence))) &&
+    a.player_name === b.player_name &&
+    a.team_name === b.team_name &&
+    JSON.stringify(a.team_abbrs) === JSON.stringify(b.team_abbrs) &&
+    JSON.stringify(a.sample) === JSON.stringify(b.sample) &&
+    (observed
+      ? page.excluded === observed.excluded &&
+        page.notes.includes(observed.note) &&
+        page.display_complete === parent.display_complete &&
+        page.membership_complete === parent.membership_complete &&
+        page.rank_complete === parent.rank_complete &&
+        page.population_note === parent.population_note &&
+        a.answer_value === b.answer_value &&
+        JSON.stringify(a.evidence) === JSON.stringify(b.evidence) &&
+        JSON.stringify(a.values) === JSON.stringify(b.values) &&
+        JSON.stringify(a.rate_inputs) === JSON.stringify(b.rate_inputs)
+      : page.display_complete !== false &&
+        (!a.evidence || !!b.evidence) &&
+        (!b.evidence ||
+          (b.evidence.eligibility_complete &&
+            b.evidence.membership_complete &&
+            b.evidence.sample_complete &&
+            !b.evidence.uncertain_measures.length)))
+  );
+}
+
+// Period rows carry one set of period stats per qualifying game (all
+// overtimes together for OT). Unsettled credits keep the detailed table.
+export function periodSample(r: GameResult) {
+  const {
+    request: q,
+    rows: [row],
+  } = r;
+  if (
+    !q.period ||
+    q.analysis ||
+    !singleSample(r, true) ||
+    r.complete !== true ||
+    row.evidence?.missing?.length ||
+    r.rank_complete === false ||
+    row.sample.performances !== row.sample.games
+  )
+    return;
+  if (q.calculation === "games") {
+    // Only the period credits verified for the whole sample may summarize
+    // a log. The embedded games are a prefix, never a second denominator.
+    const games = row.value;
+    if (
+      r.excluded ||
+      r.period_measure !== "games" ||
+      row.line ||
+      !row.evidence ||
+      r.membership_complete !== true ||
+      r.notes.some((n) => /affected period/i.test(n)) ||
+      !Array.isArray(games) ||
+      !games.length ||
+      new Set(row.game_ids).size !== games.length ||
+      !sameGames(r, row, row.game_ids, games) ||
+      logMeasures(q.metric)[0] !== q.metric ||
+      !logMeasures(q.metric).every((key) => {
+        const total = row.sample.totals?.[key];
+        return (
+          total != null &&
+          Number.isSafeInteger(total) &&
+          (total >= 0 || key === "plus_minus") &&
+          (key !== q.metric || total === row.sample.total)
+        );
+      })
+    )
+      return;
+  } else if (
+    !Number.isFinite(row.value) ||
+    !["average", "count", "rate", "total"].includes(q.calculation)
+  )
+    return;
+  return { result: r, row, drill: row.drill_index ?? 0, label: q.period };
+}
+
+// Runs are the only sequence type whose single result can safely use the
+// ordinary game log. Do not treat a list, window or number of runs as games.
+export function streakSample(r: GameResult) {
+  const {
+    request: q,
+    rows: [row],
+  } = r;
+  if (
+    (q.sequence !== "current" && q.sequence !== "longest") ||
+    q.calculation !== "count" ||
+    q.period ||
+    q.analysis ||
+    !matchesSubject(r) ||
+    !verifiedSample(r) ||
+    r.complete !== true ||
+    r.rank_complete === false ||
+    row.evidence?.missing?.length ||
+    r.excluded ||
+    (row.tied ?? 1) !== 1 ||
+    row.value !== row.answer_value ||
+    row.value !== row.sample.games ||
+    row.sample.games !== row.sample.performances ||
+    !row.sample.start_date ||
+    !row.sample.end_date ||
+    !row.group?.run ||
+    row.group.run !== row.game_ids[0]
+  )
+    return;
+  return { result: r, row, drill: row.drill_index ?? 0, label: "Streak" };
+}
+
+// A page can prove the named first-place value without containing every
+// game in the tie. An unresolved tie count requires explicit row evidence
+// for the position, value and eligibility of each confirmed game.
+export function namedMark(r: GameResult) {
+  const {
+    request: q,
+    rows,
+    rows: [first],
+  } = r;
+  const team = q.subject === "team",
+    subject = team ? "team" : "player";
+  const ids = team ? q.team_ids : q.player_ids;
+  const open = r.complete === false;
+  const selected = r.drill != null;
+  if (
+    !first ||
+    !q.rank ||
+    q.limit !== 1 ||
+    !q.include_ties ||
+    ids?.length !== 1 ||
+    !Array.isArray(q.group_by) ||
+    q.group_by.join() !== subject + ",game" ||
+    q.period ||
+    q.sequence ||
+    q.analysis ||
+    q.matchup ||
+    q.split_by_player ||
+    q.court_minutes ||
+    (q.basis && q.basis !== "game") ||
+    !["total", "rate"].includes(q.calculation) ||
+    r.offset ||
+    r.context_only ||
+    !Number.isSafeInteger(r.group_count) ||
+    r.group_count < rows.length ||
+    (selected
+      ? !open ||
+        rows.length !== 1 ||
+        r.has_more ||
+        !Number.isSafeInteger(r.drill) ||
+        r.drill! < 0 ||
+        r.drill! >= r.group_count
+      : !!r.has_more !== r.group_count > rows.length) ||
+    (open
+      ? !r.excluded || r.display_complete !== false
+      : !r.complete ||
+        r.display_complete === false ||
+        r.membership_complete === false ||
+        r.rank_complete === false ||
+        r.possible_entrants?.length ||
+        r.additional_possible_groups) ||
+    new Set(rows.map((x) => x.group?.game)).size !== rows.length
+  )
+    return;
+  const supported = rows.every((x) => {
+    const { sample: s, evidence: e, group } = x;
+    return !!(
+      group?.game &&
+      group[subject] === ids[0] &&
+      (team ? x.team_id : x.player_id) === ids[0] &&
+      (team ? x.team_name : x.player_name) &&
+      x.player_name === first.player_name &&
+      x.team_name === first.team_name &&
+      x.game_ids.length === 1 &&
+      group.game === x.game_ids[0] &&
+      s.start_date &&
+      s.start_date === s.end_date &&
+      s.games === 1 &&
+      s.performances === 1 &&
+      (q.calculation !== "rate" ||
+        (s.denominator != null && s.denominator > 0)) &&
+      x.rank === 1 &&
+      x.tied === r.group_count &&
+      Number.isFinite(x.answer_value) &&
+      (selected
+        ? Array.isArray(x.value) &&
+          x.value.length === 1 &&
+          sameGames(r, x, x.game_ids, x.value) &&
+          gameValue(x.value[0], q.metric) === x.answer_value
+        : x.value === first.value && x.answer_value === x.value) &&
+      !x.missing?.length &&
+      ((!e && !open && !r.excluded) ||
+        (e?.verified_rank === 1 &&
+          e.verified_tied === r.group_count &&
+          e.eligibility_complete &&
+          e.membership_complete &&
+          e.sample_complete &&
+          e.position_complete &&
+          e.ties_complete === !open &&
+          !e.missing?.length &&
+          !e.rank_range &&
+          !e.uncertain_measures.length))
+    );
+  });
+  if (supported) return open ? "open" : "fixed";
+}
+
+// An ordinary high or low drill needs complete, verified membership.
+export function gameSample(r: GameResult) {
+  if (r.rows.length !== 1 || !verifiedSample(r) || namedMark(r) !== "fixed")
+    return;
+  const row = r.rows[0];
+  return { result: r, row, drill: row.drill_index ?? 0, label: "Game" };
+}

@@ -8,7 +8,7 @@ from nbatools.interpretation.measures import COMPARISON, STAT, threshold
 
 _OTHER = (
     r"(?:(?P<against>against|vs|versus|facing) (?:the )?)?"
-    r"(?:(?P<group>teams?|opponents?) (?:that (?:were|are) |were |are |is )?)?"
+    r"(?:(?P<group>teams?|opponents?) (?:(?:(?:that|who) )?(?:were|are|is) )?)?"
 )
 _REST = re.compile(
     rf"\b{_OTHER}(?:(?:on|with) )?(?:the |a )?(?:"
@@ -18,12 +18,14 @@ _REST = re.compile(
     r")\b"
 )
 _STANDING = re.compile(
-    rf"\b{_OTHER}(?:with (?:a )?)?(?:(?P<early>pregame|pre game|final) )?"
+    rf"\b{_OTHER}(?:(?P<finished>(?:(?:that|who) )?finished(?: the season)?) )?"
+    r"(?:(?:with|(?:that |who )?(?:had|have)) (?:a )?)?(?:(?P<early>pregame|pre game|final) )?"
     r"(?:(?P<quality>winning|losing) (?:teams?|opponents?|records?)|"
-    rf"(?:win_pct (?:of )?)?(?:(?P<op>{COMPARISON}|at or above|at or below) *)?"
-    r"(?P<value>0?\.\d+|\d+%)(?: or (?P<suffix>better|worse|below|above))?"
+    rf"(?:win_pct (?:of )?)?(?:(?P<op>{COMPARISON}|at or above|at or below|at) *)?"
+    r"(?P<value>0?\.\d+|\d+%)(?P<suffix>\+| (?:or|and) (?:better|worse|below|above|higher|lower))?"
     r"(?: teams?| opponents?)?)"
-    r"(?: (?P<before>entering (?:the )?game|before (?:the )?game|at the time|pregame|at tipoff))?"
+    r"(?: (?P<before>(?:entering|before|going into) (?:the |each )?game|at the time|"
+    r"when they (?:played|met)|pregame|at (?:tipoff|game time)))?"
     r"(?![\w.%])"
 )
 _SEED = re.compile(
@@ -78,24 +80,34 @@ def _schedule(text, context, notes):
 
 
 def _quality(text, context, notes):
+    text = re.sub(
+        r"\b(sub|above|below|over|under)[ -](?=0?\.\d+\b)",
+        lambda m: ("below" if m[1] == "sub" else m[1]) + " ",
+        text,
+    )
+
     def standing(m):
         if m["value"] and re.match(rf" {STAT}\b", text[m.end() :]):
             return m[0]
         if not (m["against"] or m["group"] or "team" in m[0] or "opponent" in m[0]):
             return m[0]
-        early = m["early"] or m["before"]
-        if m["early"] == "final" and m["before"]:
+        pregame = m["early"] in {"pregame", "pre game"} or m["before"]
+        if pregame and (m["early"] == "final" or m["finished"]):
             raise Clarification("Choose standings or the opponent’s record entering each game.")
-        stat = "pregame_pct" if early and early != "final" else "standing_pct"
+        stat = "pregame_pct" if pregame else "standing_pct"
         if m["quality"]:
-            op = ">=" if m["quality"] == "winning" else "<"
+            op = ">" if m["quality"] == "winning" else "<"
             value = ".500"
             notes.append(f"Using winning percentage {op} .500.")
         else:
             if m["op"] and m["suffix"]:
                 raise Clarification("Choose a single winning percentage comparison.")
-            op = {"at or above": ">=", "at or below": "<="}.get(m["op"], m["op"])
-            op = op or ("<=" if m["suffix"] in {"worse", "below"} else ">=")
+            op = {"at or above": ">=", "at or below": "<=", "at": "="}.get(m["op"], m["op"])
+            if m["suffix"]:
+                op = "<=" if m["suffix"].endswith(("worse", "below", "lower")) else ">="
+            # A .500 team has an even record. Only explicit inclusive
+            # comparisons also select teams on either side of the boundary.
+            op = op or "="
             value = m["value"]
         owner = "opponent" if "opponent" in m[0] else _owner(m)
         if owner == "team":

@@ -1,3 +1,4 @@
+import { useIdentityArtwork } from "../../../lib/identityArtwork";
 import type { CSSProperties } from "react";
 import { Avatar, TeamBadge } from "../../../design-system";
 import {
@@ -36,6 +37,7 @@ export type EntityIdentityProps = PlayerProps | TeamProps;
  * for leaderboards.
  */
 export default function EntityIdentity(props: EntityIdentityProps) {
+  const art = useIdentityArtwork();
   const size = props.size ?? "md";
 
   if (props.kind === "player") {
@@ -49,7 +51,7 @@ export default function EntityIdentity(props: EntityIdentityProps) {
         <Avatar
           className={styles.mark}
           name={displayName}
-          imageUrl={player.headshotUrl}
+          imageUrl={art({ person: Number(player.playerId), team: props.teamAbbr ?? undefined }, player.headshotUrl)}
           size={size}
         />
         <span className={styles.label}>
@@ -75,7 +77,7 @@ export default function EntityIdentity(props: EntityIdentityProps) {
         className={styles.mark}
         abbreviation={team.teamAbbr ?? undefined}
         name={displayName}
-        logoUrl={team.logoUrl}
+        logoUrl={art({ teamId: Number(team.teamId), team: team.teamAbbr ?? undefined }, team.logoUrl)}
         size={size}
         showName={false}
         style={(team.styleVars ?? undefined) as CSSProperties | undefined}

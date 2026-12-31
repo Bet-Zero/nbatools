@@ -36,6 +36,24 @@
     "precision": 2,
     "maximum_fraction": 1.0
   },
+  "avg_minutes": {
+    "label": "Minutes played per game",
+    "metric": "minutes",
+    "calculation": "average",
+    "inputs": ["minutes"],
+    "unit": "min/G",
+    "denominator": "games",
+    "precision": 2
+  },
+  "total_minutes": {
+    "label": "Minutes played · total",
+    "metric": "minutes",
+    "calculation": "total",
+    "inputs": ["minutes"],
+    "unit": "min",
+    "denominator": null,
+    "precision": 2
+  },
   "avg_pts": {
     "label": "Points per game",
     "metric": "pts",

@@ -81,7 +81,7 @@ class AnalysisRequest(PlayerGameRequest):
         if (
             ((self.basis != "game" or self.period) and not self.named_sample)
             or self.sequence
-            or self.split_by_player
+            or (self.split_by_player and self.named_sample)
             or self.subject not in self.groups
         ):
             raise ValueError("Use game records grouped by subject for stat lines")

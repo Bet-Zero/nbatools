@@ -6,11 +6,12 @@ import numpy as np
 import pandas as pd
 
 from nbatools.data.period_samples import credit_limits
+from nbatools.data.player_games import CoverageGap
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.groups import Batch
 from nbatools.engine.player_games import LABEL_FIELDS, _dimensions, start_selection
 from nbatools.engine.qualification import GROUP_FIELDS, eligible_rows
-from nbatools.engine.selection import measure, missing_clock
+from nbatools.engine.selection import measure, missing_clock, qualification_clocks
 from nbatools.engine.stat_lines import calculate, totals_for
 from nbatools.engine.study.intervals import Upper, bound_credits
 from nbatools.engine.study.table import Table, guard, team_labels
@@ -29,7 +30,7 @@ def source_fields(stage):
             fields.add("team_clock")
         if stage.window.min_age or stage.window.max_age:
             fields.add("age")
-        if stage.window.reset == "career":
+        if stage.window.reset == "career" and not stage.career_floor:
             fields.add("rookie")
     return fields
 
@@ -62,7 +63,13 @@ def _annotate(stage, rows):
                 if field in rows:
                     rows[field] = rows[stat].fillna(rows[field])
     if "minutes" in fields and stage.subject == "player":
-        rows = rows.assign(minutes=rows.minutes.mask(missing_clock(rows)))
+        # Bound direct qualifications. Derived rates still need a verified clock.
+        if not stage.compute and any(
+            t.column in ("total_minutes", "avg_minutes") for t in stage.having
+        ):
+            rows = qualification_clocks(rows)
+        else:
+            rows = rows.assign(minutes=rows.minutes.mask(missing_clock(rows)))
     for k in stage.subtotals:
         if k in stage.groups:
             rows[_key(stage, k)] = rows[GROUP_FIELDS.get(k, k)].astype(object)
@@ -285,7 +292,8 @@ def summarize_games(stage, shape, request, selection, matched, inspect, cases=No
     specs = [GAME_MEASURES[k] for k in dict.fromkeys(("games", *stage.measures))]
     additive = [spec for spec in specs if spec.calculation not in DISTRIBUTIONS]
     inputs = {k for spec in additive for k in spec.inputs}
-    if stage.period:
+    bounded = stage.period or credit_limits("minutes")[0] in rows
+    if bounded:
         inputs.update({k for field in inputs for k in credit_limits(field) if k in rows})
     totals = totals_for(batch, rows, sorted(inputs - {"wl"}))
     if "wl" in inputs:
@@ -299,6 +307,9 @@ def summarize_games(stage, shape, request, selection, matched, inspect, cases=No
             optional[col] = optional[col].mask(optional.side_disputed.eq(True))
     items = _distributions([s for s in specs if s.calculation in DISTRIBUTIONS], rows, batch)
     days = rows.game_date.to_numpy(dtype="datetime64[D]").astype(int)
+    if stage.rank_age_days:
+        age_days = (rows.game_date - rows.birth_date).dt.days.to_numpy(dtype=float, na_value=np.nan)
+        items["age_days"] = batch.reduce(age_days, np.minimum)
     items["first_date"] = batch.reduce(days, np.minimum)
     items["last_date"] = batch.reduce(days, np.maximum)
     if spans is not None:
@@ -366,8 +377,17 @@ def summarize_games(stage, shape, request, selection, matched, inspect, cases=No
     _grid(stage, table)
     if optional is not None and not stage.subtotals:
         _bound_dates(table, dims, matched, optional)
+        if selection.single_roster and set(table.keys) == {"team", "game"}:
+            # Membership is one team on a date. Keep competing sides in
+            # the evidence, but don't add them together in a count.
+            schedule = pd.concat(
+                [frame[["game_id", "game_date"]] for frame in (matched, optional)]
+            ).drop_duplicates("game_id")
+            table.roster_dates = table.keys.game.map(schedule.set_index("game_id").game_date)
+            if table.keys.team.nunique() > 1:
+                table.note("Missed-game bounds allow one roster team per date.")
     table.ratios = game_ratios(additive, samples.totals, samples.games, table.values)
-    if stage.period:
+    if bounded:
         bound_credits(table, additive)
     if "intervals" in values:
         intervals = values["intervals"]
@@ -397,6 +417,18 @@ def game_table(stage, shape, source, previous, inspect, *, linked=False):
         from nbatools.engine.study.history import attach_ages
 
         matched = attach_ages(stage, matched, select)
+        needs_age = any(test.column == "avg_age" for test in stage.having) or (
+            stage.rank and (stage.rank.column == "avg_age" or stage.rank_age_days)
+        )
+        if needs_age and not matched.empty and matched.age.isna().all():
+            raise CoverageGap("No verified birth dates for age on the selected game dates.")
+        if needs_age and "player" in stage.groups and any(b.stat == "age" for b in stage.bands):
+            # A birthday can split a player's appearances across age groups.
+            # An unsplit unknown-age average cannot bound the true ordering.
+            for frame in (matched, select.unresolved):
+                if frame is not None:
+                    unknown = frame[frame.age.isna()]
+                    select.omitted.update(zip(unknown.player_id, unknown.player_name, strict=True))
     if stage.window:
         from nbatools.engine.study.spans import supported, windows
 

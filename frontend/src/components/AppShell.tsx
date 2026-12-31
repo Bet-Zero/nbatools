@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import styles from "./AppShell.module.css";
 
 interface AppShellProps {
+  landing?: boolean;
   header: ReactNode;
   status?: ReactNode;
   query: ReactNode;
@@ -11,6 +12,7 @@ interface AppShellProps {
 }
 
 export default function AppShell({
+  landing,
   header,
   status,
   query,
@@ -19,7 +21,7 @@ export default function AppShell({
   children,
 }: AppShellProps) {
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-landing={landing}>
       <div className={styles.container}>
         <header className={styles.header}>{header}</header>
 

@@ -1,0 +1,243 @@
+.searchSheet.answerOptions .sheetBody {
+  padding-bottom: max(env(safe-area-inset-bottom), 18px);
+}
+.searchSheet.answerOptions :is(h3, h4) {
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--text-secondary);
+  margin: 16px 0 10px;
+  letter-spacing: -0.01em;
+}
+.answerOptions .sheetBody > small,
+.answerOptions .choiceFoot small {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.optionRows {
+  margin-top: 10px;
+}
+.answerOptions .optionRows button,
+.answerOptions .optionDetails summary,
+.answerOptions .answerSteps button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 46px;
+  padding: 7px 0;
+  cursor: pointer;
+  text-align: left;
+  font-weight: 550;
+  font-size: 0.9375rem;
+  border-radius: 0;
+  border-block-start: 1px solid var(--edge);
+}
+.optionRows button span,
+.optionDetails summary span {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+.answerOptions .optionDetails summary::-webkit-details-marker {
+  display: none;
+}
+.optionDetails summary span::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+  margin: 0 3px 3px 8px;
+}
+.optionDetails[open] summary span::after {
+  transform: rotate(225deg);
+  margin-top: 6px;
+}
+.optionDetails + .optionRows {
+  margin: 0;
+}
+.optionDetails[open] + .optionRows {
+  margin-top: 12px;
+}
+.optionGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.searchSheet .optionGrid button {
+  border: 1px solid var(--edge);
+  background: var(--bg-card);
+  border-radius: 11px;
+  padding: 7px;
+  font-size: 0.875rem;
+  min-height: 45px;
+}
+.searchSheet .optionGrid button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--sent);
+  border-color: var(--ink);
+  font-weight: 600;
+}
+.choiceFoot {
+  min-height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.manageOptions {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  border-top: 1px solid var(--edge);
+}
+.answerOptions .manageOptions h3 {
+  margin: 0 auto 0 0;
+}
+.answerOptions .manageOptions button {
+  color: var(--ink);
+}
+.answerSteps {
+  list-style: none;
+  margin: 13px 0;
+  padding: 0;
+}
+.searchSheet .answerSteps button {
+  padding: 15px 0;
+  font-size: 0.875rem;
+  font-weight: 450;
+  line-height: 1.45;
+}
+.answerSteps button :nth-child(2) {
+  flex: 1;
+}
+.answerSteps button small {
+  display: block;
+  color: var(--ink);
+}
+.answerSteps button b {
+  font-size: 0.75rem;
+  text-align: right;
+  max-width: 28%;
+}
+.searchSheet .answerSteps button[aria-current] {
+  opacity: 1;
+  color: var(--ink);
+}
+.answerSteps button > span:first-child {
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+@media (hover: hover) {
+  .answerOptions button:hover:not(:disabled),
+  .answerOptions summary:hover {
+    color: var(--ink);
+  }
+}
+.searchSheet.columnPicker {
+  --gap: clamp(14px, 4.7vw, 21px);
+}
+.columnPicker::backdrop {
+  backdrop-filter: blur(4px);
+}
+.columnPicker .sheetHeading {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  border-bottom: 1px solid var(--edge);
+  margin: 0 var(--gap);
+  padding-inline: 0;
+}
+.columnPicker .sheetHeading h2 {
+  font-size: 1.05rem;
+  letter-spacing: -0.025em;
+}
+.columnPicker .sheetHeading button:first-of-type {
+  order: -1;
+  justify-self: start;
+  color: var(--text-primary);
+}
+.columnPicker .sheetHeading button:last-child {
+  justify-self: end;
+}
+.columnPicker .sheetBody {
+  padding-bottom: 5px;
+}
+.columnPicker .sheetBody p {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  margin: 12px 0 0;
+}
+.columnPicker .sheetBody h3 {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  margin: 16px 0 7px;
+}
+.statButtons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.searchSheet .statButtons button {
+  border-radius: 11px;
+  border: 1px solid var(--edge);
+  padding: 0 clamp(6px, 2.3vw, 11px);
+  gap: 3px;
+  background: var(--bg-card);
+  font: 550 0.8125rem/1.25 var(--font-sans);
+  justify-content: space-between;
+}
+.searchSheet .statButtons button[aria-pressed="true"] {
+  background: var(--sent);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.searchSheet .statButtons button span {
+  color: inherit;
+  font-size: 0.75rem;
+}
+.columnOrder {
+  margin: 10px 0 0;
+  padding: 0;
+}
+.columnOrder li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-top: 1px solid var(--edge);
+}
+.columnOrder li > span {
+  color: var(--ink);
+  font-size: 0.8rem;
+  width: 2ch;
+}
+.columnOrder li strong {
+  flex: 1;
+}
+.columnOrder button {
+  width: 44px;
+}
+.columnActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px var(--gap) max(10px, env(safe-area-inset-bottom));
+}
+.columnActions button:first-child {
+  color: var(--ink);
+}
+@media (max-width: 345px) {
+  .searchSheet .statButtons button {
+    font-size: 0.75rem;
+    padding-inline: 6px;
+  }
+}

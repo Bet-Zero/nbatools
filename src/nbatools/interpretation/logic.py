@@ -37,7 +37,7 @@ def bind_owners(text, conditions):
     """An owner on a group scopes each statistical leaf, including either OR branch."""
 
     def group(match):
-        conditions.append(_tree(match[1].split(), conditions))
+        conditions.append(condition_tree(match[1].split(), conditions))
         return f"!{len(conditions) - 1}"
 
     while _PREDICATES.search(text):
@@ -83,10 +83,10 @@ def player_predicate(step, expression, conditions):
             return dict(step, conditions=[c for child in children for c in child["conditions"]])
         return dict(tree, conditions=children)
 
-    return qualify(_tree(expression.split(), conditions))
+    return qualify(condition_tree(expression.split(), conditions))
 
 
-def _tree(tokens: list[str], conditions: list[dict], depth=1):
+def condition_tree(tokens: list[str], conditions: list[dict], depth=1):
     """A row must match one OR branch. AND binds more tightly within a branch."""
     if not tokens or depth > 6:
         raise Clarification("Check the order and nesting of the game conditions.")
@@ -109,12 +109,14 @@ def _tree(tokens: list[str], conditions: list[dict], depth=1):
         if parts:
             return {
                 "op": op,
-                "conditions": [_tree(t, conditions, depth + 1) for t in [*parts, tokens[start:]]],
+                "conditions": [
+                    condition_tree(t, conditions, depth + 1) for t in [*parts, tokens[start:]]
+                ],
             }
     if tokens[0] == "not":
-        return {"op": "not", "conditions": [_tree(tokens[1:], conditions, depth + 1)]}
+        return {"op": "not", "conditions": [condition_tree(tokens[1:], conditions, depth + 1)]}
     if tokens[0] == "(" and tokens[-1] == ")":
-        return _tree(tokens[1:-1], conditions, depth + 1)
+        return condition_tree(tokens[1:-1], conditions, depth + 1)
     if len(tokens) == 1 and tokens[0].startswith("!"):
         return conditions[int(tokens[0][1:])]
     raise Clarification("Connect game conditions with AND or OR.")
@@ -154,7 +156,7 @@ def compile_conditions(text: str, conditions: list[dict]):
             part.pop(0)
         if part[-1] == "and":
             part.pop()
-        tree = _tree(part, conditions)
+        tree = condition_tree(part, conditions)
         if tree.get("op") == "and":
             steps.extend(tree["conditions"])
         else:

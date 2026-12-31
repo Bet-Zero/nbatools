@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from nbatools.data.player_games import PlayerSeason, _join_boxes
 from nbatools.engine import EvidenceUnavailable, PlayerGameRequest, execute
+from nbatools.engine.court import _clock_slices
 from nbatools.engine.player_games import _evaluate
 
 
@@ -36,11 +37,27 @@ def request(**changes):
         {"minimum": 0},
         {"rank": "desc", "calculation": "games"},
         {"minimun": 1},
+        {"court_minutes": "together"},
+        {
+            "court_minutes": "without",
+            "basis": "on_off",
+            "player_ids": [1, 2],
+            "game_ids": ["0022300001"],
+            "metric": "plus_minus",
+        },
     ],
 )
 def test_invalid_request(changes):
     with pytest.raises(ValidationError):
         request(**changes)
+
+
+def test_rotation_boundaries_and_zero_duration_shifts():
+    first = [(9, 15), (0, 5), (6, 6), (15, 20)]
+    second = [(2, 4), (5, 9), (10, 17), (18, 18)]
+    assert _clock_slices(first, second, together=True) == [(2, 4), (10, 17)]
+    assert _clock_slices(first, second, together=False) == [(0, 2), (4, 5), (9, 10), (17, 20)]
+    assert not _clock_slices([(1, 2)], [(2, 3)], together=True)
 
 
 def test_unavailable_generation(tmp_path, monkeypatch):
@@ -76,6 +93,24 @@ def sample(*scores):
     )
 
 
+def test_ordered_appearance_clock_and_best_five():
+    season = sample(list(range(1, 13)))
+    season.rows["game_date"] = pd.date_range("2023-12-01", periods=12)
+    season.rows["wl"] = ["W"] * 10 + ["L"] * 2
+    win, last = dict(wl="W"), dict(last=10)
+    for steps, first, points in (([win, last], 1, 55), ([last, win], 3, 52)):
+        result = _evaluate(request(steps=steps, calculation="total"), season)
+        (row,) = result.rows
+        assert (row.sample.performances, row.value) == (11 - first, points)
+        assert row.game_ids == tuple(f"{i:010}" for i in range(10, first - 1, -1))
+    rolling = _evaluate(
+        request(sequence="rolling", width=5, rank="desc", calculation="total"), season
+    )
+    assert len(rolling.rows) == 8
+    assert rolling.rows[0].value == 8 + 9 + 10 + 11 + 12
+    assert rolling.rows[0].game_ids == tuple(f"{i:010}" for i in range(12, 7, -1))
+
+
 def test_unrounded_ranks_competition_ties_and_cutoff():
     # 1/22 and 1/21 both display as 0.05. Player 1 must still rank third.
     season = sample([1] + [0] * 21, [1] + [0] * 20, [2] + [0] * 41, [99])
@@ -83,6 +118,13 @@ def test_unrounded_ranks_competition_ties_and_cutoff():
     assert [(r.player_id, r.rank, r.tied) for r in result.rows] == [(2, 1, 2), (3, 1, 2), (1, 3, 1)]
     first = _evaluate(request(rank="desc", minimum=2, limit=1), season)
     assert first.rows == result.rows[:1] and first.qualified == result.qualified
+    # A legacy display limit still takes one row. A requested top rank must
+    # include the exact fraction tie and count the third qualifier separately.
+    cutoff = request(rank="desc", minimum=2, limit=1, include_ties=True)
+    tied = _evaluate(cutoff, season)
+    assert [r.player_id for r in tied.rows] == [2, 3]
+    assert tied.group_count == 2 and tied.qualified_group_count == 3
+    assert tied.qualified == result.qualified
     assert (first.matched.players, first.qualified.players) == (4, 3)
 
 

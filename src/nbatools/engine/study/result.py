@@ -172,7 +172,11 @@ def render_row(study, name, i):
     if ranges and not table.open_keys:
         evidence["rate_ranges"] = ranges
     meta = {
-        k: _number(v[i]) for k, v in table.meta.items() if isinstance(v, np.ndarray) and i < len(v)
+        k: _number(v[i])
+        for k, v in table.meta.items()
+        if isinstance(v, np.ndarray)
+        and i < len(v)
+        and not (k.endswith("boundary_date") and (table.open_keys or pd.isna(v[i])))
     }
     # Context fields describe a particular window, never a substitute
     # for a changing date or count in the table.
@@ -254,6 +258,25 @@ def _support(study, name, index, start, stop):
                 extras = {
                     k: _number(r[k]) for k in ("age", "gap", "ordinal", "birth_date") if k in r
                 }
+                # Only a one-game group can attribute its calculated tests
+                # to the individual record. Preserve unknowns as null.
+                if (
+                    "game" in stage.by
+                    and stage.subject in stage.by
+                    and not stage.window
+                    and not stage.subtotals
+                    and not stage.period
+                    and actions is None
+                ):
+                    tests = [f.id for f in stage.compute if f.op == "count_if"]
+                    if tests:
+                        row = render_row(study, table_name, i)
+                        for key in tests:
+                            extras["test_" + key] = (
+                                row["values"][key]
+                                if row["evidence"]["membership_complete"]
+                                else None
+                            )
                 if actions is None:
                     records.append(
                         dict(stage=table_name, game=asdict(game), context=extras, links=refs)
@@ -292,7 +315,20 @@ def _support(study, name, index, start, stop):
     )
 
 
-def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
+def _display_order(table, order_by):
+    """Permutation of canonical drill ordinals. Sort only disclosed exact values."""
+    key = order_by.removeprefix("-")
+    scores = table.values[key][table.order].astype(float)
+    if order_by.startswith("-"):
+        scores = -scores
+    if table.open_keys:
+        return np.arange(len(table.order))
+    unknown = table.missing[key][table.order] | table.changes[key][table.order]
+    scores[unknown | ~np.isfinite(scores)] = np.inf
+    return np.argsort(scores, kind="stable")
+
+
+def render(study, *, generation, view=None, offset=0, page_size=20, drill=None, order_by=None):
     name = view or study.request.stages[-1].name
     if name not in study.tables:
         raise MissingGroup("Unknown stage")
@@ -337,8 +373,28 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
         support = _support(study, name, order[0], offset, stop)
         more = support["count"] > stop
     else:
-        order = table.order[offset:stop]
+        ordinals = _display_order(table, order_by)[offset:stop] if order_by else None
+        order = table.order[ordinals] if order_by else table.order[offset:stop]
         more = total > stop
+    rows = [render_row(study, name, i) for i in order]
+    presentation = {}
+    if drill is None and order_by:
+        presentation["order_by"] = order_by
+        for row, index in zip(rows, ordinals, strict=True):
+            row["drill_index"] = int(index)
+    if drill is None and (offset or order_by or more):
+        stage = next(s for s in study.request.stages if s.name == name)
+        if stage.rank and stage.rank.within and table.coverage["complete"]:
+            # A short set of peer leaders (e.g. one per quarter) belongs
+            # together on every page. Never imply a partial set is all.
+            first = table.order[table.rank[table.order] == 1]
+            if 0 < len(first) <= 6:
+                presentation["leaders"] = [render_row(study, name, i) for i in first]
+        elif stage.rank and not stage.rank.within and (offset or order_by or page_size == 1):
+            # A sort or later page must never turn its first visible row into a leader.
+            presentation["leaders"] = [
+                render_row(study, name, i) for i in table.order[:2] if table.rank[i] == 1
+            ]
     unmatched = {
         parent: [identity(study.tables[parent], j) for j in ids[:8]]
         for parent, ids in table.meta.get("unmatched", {}).items()
@@ -376,7 +432,8 @@ def render(study, *, generation, view=None, offset=0, page_size=20, drill=None):
             for who, label in list(omitted.items())[:5]
         ],
         columns={k: asdict(v) for k, v in table.shape.columns.items()},
-        rows=[render_row(study, name, i) for i in order],
+        rows=rows,
+        **presentation,
         **table.coverage,
     )
 
@@ -390,4 +447,5 @@ def study_page(page, generation):
         offset=page.offset,
         page_size=page.page_size,
         drill=page.drill,
+        order_by=page.order_by,
     )

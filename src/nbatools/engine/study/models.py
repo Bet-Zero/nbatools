@@ -62,6 +62,8 @@ class Ranking(_Input):
     column: Ref
     order: Order
     within: Keys = ()
+    # Restrict the final display after ranking the entire peer group.
+    focus_id: Positive | None = None
     top: Positive | None = Field(default=None, le=100000)
     percentile: bool = Field(default=False, strict=True)
     weight: Ref | None = None
@@ -192,6 +194,42 @@ class Games(Source):
     def groups(self):
         return self.by or (self.subject,)
 
+    @property
+    def career_floor(self):
+        """An explicit player-game floor bounds who could need debut evidence."""
+        if (
+            not self.window
+            or self.window.reset != "career"
+            or self.groups != ("player",)
+            or self.subtotals
+            or self.window.mode != "first"
+        ):
+            return None
+        return max(
+            (
+                test.value
+                for test in self.having
+                if test.column == "games"
+                and test.op in {"ge", "eq", "gt"}
+                and isinstance(test.value, (float, int))
+                and test.value > 1
+            ),
+            default=None,
+        )
+
+    @property
+    def rank_age_days(self):
+        # Completed years are a per-game grouping. A precise rank also needs
+        # the actual date, and must never shadow a user-defined formula.
+        return (
+            self.rank is not None
+            and self.rank.column == "age_days"
+            and "avg_age" in self.measures
+            and {"player", "game"} <= set(self.groups)
+            and not self.subtotals
+            and not any(f.id == "age_days" for f in self.compute)
+        )
+
     def selection(self):
         """Validate subject, dates, conditions, ids, grouping and floors through v1."""
         return RecordSelection(
@@ -249,6 +287,7 @@ class Summary(Stage):
     kind: Literal["summary"]
     source: Name
     by: Keys
+    count_empty: bool = Field(default=False, strict=True)
     metrics: tuple[Aggregate, ...] = Field(min_length=1, max_length=12)
 
 
@@ -259,6 +298,7 @@ class Derive(Stage):
 
 class Ratings(Source):
     kind: Literal["ratings"]
+    player_ids: tuple[Positive, ...] | None = None
     measures: tuple[Literal["off_rating", "def_rating", "net_rating", "pace"], ...] = Field(
         min_length=1, max_length=4
     )

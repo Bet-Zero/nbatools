@@ -114,13 +114,17 @@ def compare(stage, shape, previous):
     i, j = i[retained], j[retained]
     keys = left.keys.iloc[i].reset_index(drop=True)
     guard(len(group) * len(shape.columns), 3_000_000, "comparison values")
-    values, missing, ratios, upper = {}, {}, {}, {}
+    values, missing, ratios, upper, sums = {}, {}, {}, {}, {}
     for name, t, idx in ((stage.left, left, a), (stage.right, right, b)):
         for k, arr in t.values.items():
             values[name + "." + k] = arr[idx]
             missing[name + "." + k] = t.missing[k][idx]
             if k in t.upper:
                 upper[name + "." + k] = t.upper[k].take(idx)
+            if k in t.sums:
+                sums[name + "." + k] = tuple(
+                    name + "." + arg if isinstance(arg, str) else arg for arg in t.sums[k]
+                )
             if k in t.ratios:
                 ratios[name + "." + k] = tuple(x[idx] for x in t.ratios[k])
     samples = Samples(keys, group, np.ones(len(group), dtype=int), {}, [], decisions=decisions)
@@ -136,6 +140,7 @@ def compare(stage, shape, previous):
             "from_team",
             "to_team",
             "change_date",
+            "boundary_date",
             "window_size",
             "window_start",
             "window_end",
@@ -143,7 +148,7 @@ def compare(stage, shape, previous):
             if key not in source.meta:
                 continue
             col = source.meta[key]
-            field = name + "." + key if key.startswith("window") else key
+            field = name + "." + key if key.startswith(("window", "boundary")) else key
             meta[field] = np.array([col[n] if n < len(col) else None for n in idx])
     if "change_date" in meta:
         notes.append(
@@ -161,6 +166,7 @@ def compare(stage, shape, previous):
         omitted=omitted,
         ratios=ratios,
         upper=upper,
+        sums=sums,
         shared={stage.right + "." + k: stage.on for k in right.values},
         labels=left.labels,
         excluded=excluded,
@@ -187,6 +193,8 @@ def derive(stage, shape, source):
         labels=source.labels,
         ratios=source.ratios.copy(),
         upper=source.upper.copy(),
+        sums=source.sums.copy(),
+        roster_dates=source.roster_dates,
         parents={stage.source: np.arange(len(source.keys))},
         open_keys=source.open_keys,
     )

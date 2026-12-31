@@ -1,5 +1,6 @@
 """Summarize selected rows without depending on the visible page or display precision."""
 
+from dataclasses import replace
 from typing import get_args
 
 import numpy as np
@@ -11,7 +12,7 @@ from nbatools.data.period_samples import credit_limits
 from nbatools.data.player_games import BOX, CoverageGap
 from nbatools.data.ratings import RATINGS, rating_value
 from nbatools.data.seasons import int_to_season
-from nbatools.engine.models import Advanced, Game, PlayerGameRequest, Sample, Shooting
+from nbatools.engine.models import ATTEMPTS, Advanced, Game, PlayerGameRequest, Sample, Shooting
 from nbatools.engine.selection import UnsupportedOperation, measure
 from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS, shooting_basis
 from nbatools.statistics.player_advanced_metrics import (
@@ -44,13 +45,6 @@ INDEPENDENT = {
     "distinct_players",
     "team_games",
 }
-ATTEMPTS = {
-    "fta_rate": "fga",
-    "fg_pct": "fga",
-    "efg_pct": "fga",
-    "ft_pct": "fta",
-    "fg3_pct": "fg3a",
-}
 LABELS = {
     "pts": "PPG",
     "ast": "APG",
@@ -71,6 +65,8 @@ LABELS = {
 
 def unit(request: PlayerGameRequest) -> str:
     metric, calc = request.metric, request.calculation
+    if request.matchup and request.matchup.kind == "frequency":
+        return "Win rate" if request.matchup.denominator == "eligible" else "Share of finals"
     if metric in CONTEXT_UNITS and calc not in INDEPENDENT:
         return CONTEXT_UNITS[metric]
     if request.basis == "clutch" and calc in ("games", "count"):
@@ -255,6 +251,12 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
         for field in side_measures.intersection(totals):
             totals[field] = number(sides[field].sum(min_count=len(sides)))
     divisor = len(sides) if metric in side_measures else n
+    if metric == "combined_pts" and n and sides.game_id.duplicated().any():
+        # Both perspectives contain the entire score. Keep both for
+        # inspection, but count the combined value once per NBA game.
+        games = sides.drop_duplicates("game_id")
+        divisor = len(games)
+        totals[metric] = number(games[metric].sum(min_count=divisor))
     total, average, numerator, denominator = measurement(
         metric, totals, divisor, wins, losses, partial="period" in rows
     )
@@ -286,13 +288,55 @@ def sample(rows: pd.DataFrame, metric: str) -> Sample:
     )
 
 
+def shooting_line(totals):
+    """Pooled fractions from the required credits, separately for each measure."""
+    return {
+        k: measurement(k, totals, 1, 0, 0)[1]
+        for k in sorted(SHOTS)
+        if all(totals.get(c) is not None for c in METRIC_DESCRIPTORS[k].required_columns)
+    }
+
+
+def drill_games(request, group, game_slice):
+    visible = group.iloc[game_slice or slice(None)]
+    records = games(visible)
+    if (
+        request.calculation not in ("average", "rate", "total", "record")
+        and not hasattr(request, "analysis")
+        or request.period
+        or request.sequence
+        or request.basis != "game"
+        or request.groups != (request.subject,)
+        or len(group) > 1500
+        or group.game_id.duplicated().any()
+    ):
+        return records
+    ordered = group.sort_values(["game_date", "game_id"]).set_index("game_id")
+    # Compute complete windows before slicing, including windows crossing a
+    # page boundary. A shotless game counts toward five but adds no attempts.
+    fields = [k for k in BOX if k in ordered]
+    window = ordered[fields].rolling(5, min_periods=5).sum()
+    totals = {k: window[k].to_numpy() for k in fields}
+    size = np.full(len(window), 5)
+    averages = {k: measurement(k, totals, size, 0, 0)[1] for k in fields} | shooting_line(totals)
+
+    def enriched(game):
+        index = window.index.get_loc(game.game_id)
+        points = {"rolling5_" + k: number(v[index]) for k, v in averages.items()}
+        return replace(game, stats=game.stats | shooting_line(game.stats) | points)
+
+    return tuple(map(enriched, records))
+
+
 def games(group: pd.DataFrame) -> tuple[Game, ...]:
     columns = [
         k
         for k in (
             *BOX,
             "margin",
+            "season",
             "presence_state",
+            "clock_ranges",
             "clutch_events",
             "assisted_fgm",
             "assisted_pts",

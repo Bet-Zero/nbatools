@@ -566,3 +566,16 @@ def test_pooled_unresolved_period_rate_is_distinct_from_zero_volume(inputs):
     finals.loc[(finals.player_id == 1) & (finals.game_id == "0000000001"), "fga"] += 1
     with pytest.raises(CoverageGap, match="unresolved period credit"):
         _original(dict(request, player_ids=[1, 11]))
+
+
+def test_period_rank_cutoff_includes_both_zeros_without_losing_the_old_cap(inputs):
+    # Both players participated but neither scored in either first quarter.
+    scope = dict(player_ids=[2, 12], metric="pts", calculation="total", rank="desc", limit=1)
+    old = _original(scope)
+    assert len(old.rows) == 1 and old.rows[0].tied == 2
+    tied = _original(scope | dict(include_ties=True))
+    assert tied.group_count == 2 and tied.rank_complete
+    assert {r.player_id for r in tied.rows} == {2, 12}
+    assert all(r.value == 0 and r.tied == 2 and r.rank == 1 for r in tied.rows)
+    page = _original(scope | dict(include_ties=True), group_slice=slice(1, 2))
+    assert len(page.rows) == 1 and page.rows[0].player_id == tied.rows[1].player_id

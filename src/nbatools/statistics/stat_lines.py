@@ -39,6 +39,18 @@ def definitions():
         "wins + losses",
         maximum_fraction=1.0,
     )
+    yield Measure(
+        "avg_minutes",
+        "Minutes played per game",
+        "minutes",
+        "average",
+        ("minutes",),
+        "min/G",
+        "games",
+    )
+    yield Measure(
+        "total_minutes", "Minutes played · total", "minutes", "total", ("minutes",), "min"
+    )
     for metric, label in {
         "pts": "Points",
         "reb": "Rebounds",

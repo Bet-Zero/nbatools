@@ -47,6 +47,7 @@ class Table:
     omitted: dict[str, dict[int, str]] = field(default_factory=dict)
     open_ranks: bool = False
     rating_date: date | None = None
+    roster_dates: pd.Series | None = None
     order: np.ndarray | None = None
     rank: np.ndarray | None = None
     ties: np.ndarray | None = None
@@ -59,6 +60,8 @@ class Table:
     coverage: dict = field(default_factory=dict)
     ratios: dict = field(default_factory=dict)
     upper: dict[str, intervals.Upper] = field(default_factory=dict)
+    # A later fraction may reuse one of the inputs to a bounded denominator.
+    sums: dict[str, tuple] = field(default_factory=dict)
     shared: dict[str, tuple[str, ...]] = field(default_factory=dict)
     translations: dict[str, tuple[str, str]] = field(default_factory=dict)
 
@@ -277,6 +280,8 @@ def finish(stage, table, *, dependent_budget=0):
     for f in stage.compute:
         remaining_query_work()
         table.values[f.id], table.missing[f.id] = _formula(table, f)
+        if f.op == "sum" and f.id in table.upper:
+            table.sums[f.id] = f.args
         if f.op in {"sum", "difference"}:
             left, right = f.args
             if isinstance(left, str) and right in table.shared:
