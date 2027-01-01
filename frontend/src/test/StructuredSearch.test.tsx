@@ -74,6 +74,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("puts the full tie count on its own line under the integrated table rank", () => {
+  const { container } = render(
+    <GameAnswer
+      result={answer()}
+      tools={() => null}
+      onOpen={vi.fn()}
+      onPage={vi.fn()}
+    />,
+  );
+  const row = within(container)
+    .getByRole("button", { name: "View games for First Player" })
+    .closest("tr")!;
+  expect(row.querySelector("td:first-child")).toHaveTextContent(/^1 2 tied$/);
+  expect(row.querySelector("td:first-child small")).toHaveTextContent(
+    /^2 tied$/,
+  );
+});
+
 it("uses explicit rank, ties, units and full samples regardless of column or row order", () => {
   const open = vi.fn();
   const page = vi.fn();
@@ -81,7 +99,7 @@ it("uses explicit rank, ties, units and full samples regardless of column or row
     <GameAnswer result={answer()} onOpen={open} onPage={page} />,
   );
   const result = screen.getByLabelText("Query result");
-  expect(result).toHaveTextContent("First Player6.95 APG Rank 1 · 2 tied");
+  expect(result).toHaveTextContent("First Player7.0 APG Rank 1 · 2 tied");
   expect(result).toHaveTextContent("50 qualifiers");
   expect(result).toHaveTextContent("20 games · 139 assists");
   expect(result).toHaveTextContent("Source through 2024-04-12");
@@ -135,13 +153,16 @@ it("keeps the sample for a partial log and requests a separate split from the sa
     ],
   });
   render(<GameAnswer result={log} onOpen={open} onPage={vi.fn()} />);
-  expect(screen.getByText("6.95 APG")).toBeVisible();
+  expect(screen.getByText("7.0 APG")).toBeVisible();
   expect(screen.getByText(/20 games · 139 assists/)).toBeVisible();
   expect(screen.getByText("1–1 of 20")).toBeVisible();
-  expect(screen.getByText("0022300123")).toBeVisible();
-  expect(screen.getByText("0022300123").closest("td")).toHaveTextContent(
-    "2024-04-09",
-  );
+  const date = screen.getByRole("button", { name: /Game details.*0022300123/ });
+  expect(date.querySelector("time")).toHaveAttribute("datetime", "2024-04-09");
+  expect(date).toHaveTextContent("Apr 9 2024");
+  fireEvent.click(date);
+  expect(
+    screen.getByRole("region", { name: "Game details" }),
+  ).toHaveTextContent("Game ID 0022300123");
   fireEvent.click(screen.getByRole("button", { name: "Split by venue" }));
   expect(open).toHaveBeenCalledWith({
     generation: "local-one",
@@ -249,7 +270,7 @@ it("sends exact inclusive bounds and preserves ordered steps through editing", a
     "equal",
   );
   await user.click(screen.getByRole("button", { name: "Move step 3 earlier" }));
-  await user.type(screen.getByLabelText("Player IDs (optional)"), "9, 12");
+  await user.type(screen.getByLabelText("Players (optional)"), "9, 12");
   await user.click(screen.getByRole("button", { name: "Search" }));
   expect(submit).toHaveBeenCalledWith({
     ...request,
@@ -280,44 +301,61 @@ function mockApi(search: (page: SearchPage) => Promise<Response>) {
   );
 }
 
-it("resumes all three unfinished drafts when switching between search modes", async () => {
+it("resumes each unfinished draft when switching between search modes", async () => {
   const api = vi.fn();
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
   await user.type(screen.getByLabelText("Ask an NBA question"), "Luka in");
-  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
+  await user.click(screen.getByText("Advanced research"));
+  await user.click(screen.getByRole("button", { name: "Game builder" }));
   await user.selectOptions(
-    screen.getByRole("combobox", { name: "Season" }),
+    await screen.findByRole("combobox", { name: "Season" }),
     "2024-25",
   );
-  await user.type(screen.getByLabelText("Player IDs (optional)"), "Luka Don");
+  await user.type(screen.getByLabelText("Players (optional)"), "Luka Don");
   await user.click(screen.getByRole("button", { name: "+ Last games" }));
   fireEvent.change(screen.getByLabelText("Last games per player"), {
     target: { value: "12" },
   });
   const compare = () =>
     user.click(screen.getByRole("button", { name: "Compare & calculate" }));
+  await user.click(screen.getByRole("button", { name: "Team matchups" }));
+  // Matchups and Compare are both loaded on first use. Wait for the
+  // actual labelled control in each editor before changing its draft.
+  const firstSeason = () =>
+    screen.findByRole("combobox", { name: "First season" }, { timeout: 4000 });
+  await user.selectOptions(await firstSeason(), "2021-22");
   await compare();
-  const example = () =>
-    screen.getByRole("combobox", { name: "Starting example" });
-  await user.selectOptions(example(), "Repeat seasons against top defenses");
+  const example = await screen.findByRole(
+    "combobox",
+    { name: "Starting example" },
+    { timeout: 4000 },
+  );
+  await user.selectOptions(example, "Repeat seasons against top defenses");
   await user.click(screen.getByRole("button", { name: "Load example" }));
-  const step = () => screen.getAllByRole("textbox", { name: "Step name" })[0];
-  fireEvent.change(step(), { target: { value: "my_defenses" } });
+  await user.click(screen.getByText("defenses", { selector: "summary span" }));
+  const step = await screen.findByDisplayValue("defenses");
+  fireEvent.change(step, { target: { value: "my_defenses" } });
   await user.click(screen.getByRole("button", { name: "Ask a question" }));
   expect(screen.getByLabelText("Ask an NBA question")).toHaveValue("Luka in");
   expect(screen.queryByRole("form", { name: "Build a search" })).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Builder" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
+  const advanced = screen.getByText("Advanced research").closest("details")!;
+  expect(advanced).toHaveAttribute("open");
+  await user.click(
+    within(advanced).getByRole("button", { name: "Game builder" }),
+  );
   expect(screen.getByRole("combobox", { name: "Season" })).toHaveValue(
     "2024-25",
   );
-  expect(screen.getByLabelText("Player IDs (optional)")).toHaveValue(
-    "Luka Don",
-  );
+  expect(screen.getByLabelText("Players (optional)")).toHaveValue("Luka Don");
   expect(screen.getByLabelText("Last games per player")).toHaveValue(12);
   await compare();
-  expect(step()).toHaveValue("my_defenses");
+  expect(screen.getByDisplayValue("my_defenses")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Team matchups" }));
+  expect(await firstSeason()).toHaveValue("2021-22");
   await user.click(screen.getByRole("button", { name: "Game builder" }));
   expect(screen.getByLabelText("Last games per player")).toHaveValue(12);
   expect(api).not.toHaveBeenCalled();
@@ -342,6 +380,7 @@ it("ignores late replies after editing and keeps known zero visible", async () =
       Response.json({
         ok: true,
         result: answer({
+          page_size: 25,
           rows: [],
           group_count: 0,
           has_more: false,
@@ -353,8 +392,12 @@ it("ignores late replies after editing and keeps known zero visible", async () =
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "Builder" }));
-  const form = within(screen.getByRole("form", { name: "Build a search" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
+  await user.click(screen.getByText("Advanced research"));
+  await user.click(screen.getByRole("button", { name: "Game builder" }));
+  const form = within(
+    await screen.findByRole("form", { name: "Build a search" }),
+  );
   await user.click(form.getByRole("button", { name: "Search" }));
   await user.selectOptions(
     form.getByRole("combobox", { name: "Calculation" }),
@@ -362,29 +405,38 @@ it("ignores late replies after editing and keeps known zero visible", async () =
   );
   await user.click(form.getByRole("button", { name: "Search" }));
   expect(await screen.findByText("0 matching performances")).toBeVisible();
-  await act(async () => resolve(Response.json({ ok: true, result: answer() })));
-  expect(screen.queryByText("6.95 APG")).toBeNull();
+  await act(async () =>
+    resolve(Response.json({ ok: true, result: answer({ page_size: 25 }) })),
+  );
+  expect(screen.queryByText("7.0 APG")).toBeNull();
   expect(screen.getByText("0 matching performances")).toBeVisible();
 });
 
 it("refuses a changed version on page two and offers a fresh search", async () => {
   const api = vi
     .fn()
-    .mockResolvedValueOnce(Response.json({ ok: true, result: answer() }))
+    .mockResolvedValueOnce(
+      Response.json({ ok: true, result: answer({ page_size: 25 }) }),
+    )
     .mockResolvedValueOnce(
       Response.json({
         ok: true,
-        result: answer({ offset: 20, generation: "other" }),
+        result: answer({ page_size: 25, offset: 25, generation: "other" }),
       }),
     )
     .mockResolvedValueOnce(
-      Response.json({ ok: true, result: answer({ generation: "other" }) }),
+      Response.json({
+        ok: true,
+        result: answer({ page_size: 25, generation: "other" }),
+      }),
     );
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "Builder" }));
-  await user.click(screen.getByRole("button", { name: "Search" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
+  await user.click(screen.getByText("Advanced research"));
+  await user.click(screen.getByRole("button", { name: "Game builder" }));
+  await user.click(await screen.findByRole("button", { name: "Search" }));
   await user.click(await screen.findByRole("button", { name: "Next" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "The data changed",
@@ -393,8 +445,11 @@ it("refuses a changed version on page two and offers a fresh search", async () =
   await user.click(
     screen.getByRole("button", { name: "Run again with latest data" }),
   );
-  expect(await screen.findByText("Data version other")).toBeVisible();
-  expect(api).toHaveBeenLastCalledWith({ request });
+  const source = await screen.findByText("Data version other");
+  expect(source).not.toBeVisible();
+  await user.click(screen.getByText("Calculation details"));
+  expect(source).toBeVisible();
+  expect(api).toHaveBeenLastCalledWith({ request, page_size: 25 });
 });
 
 it("translates only on natural submit and reuses its resolved request when editing", async () => {
@@ -410,7 +465,7 @@ it("translates only on natural submit and reuses its resolved request when editi
       if (JSON.parse(init.body).identities)
         return Response.json({ ok: true, players: [], teams: [] });
       posts.push([url, JSON.parse(init.body)]);
-      return Response.json({ ok: true, result: answer() });
+      return Response.json({ ok: true, result: answer({ page_size: 25 }) });
     }),
   );
   const user = userEvent.setup();
@@ -419,10 +474,10 @@ it("translates only on natural submit and reuses its resolved request when editi
     screen.getByLabelText("Ask an NBA question"),
     question + "{Enter}",
   );
-  expect(await screen.findByText("6.95 APG")).toBeVisible();
-  expect(posts).toEqual([["/query", { query: question }]]);
+  expect(await screen.findByText("7.0 APG")).toBeVisible();
+  expect(posts).toEqual([["/query", { query: question, page_size: 25 }]]);
   await user.click(screen.getByRole("button", { name: "Edit search" }));
-  expect(screen.queryByText("6.95 APG")).toBeNull();
+  expect(screen.queryByText("7.0 APG")).toBeNull();
   expect(screen.getByRole("combobox", { name: "Measure" })).toHaveValue("ast");
   expect(screen.getByRole("combobox", { name: "Outcome" })).toHaveValue("W");
   expect(screen.getByRole("combobox", { name: "Stat" })).toHaveValue("pts");
@@ -434,6 +489,8 @@ it("translates only on natural submit and reuses its resolved request when editi
   expect(posts[1]).toEqual([
     "/structured-query",
     {
+      generation: "local-one",
+      page_size: 25,
       request: {
         ...request,
         player_ids: null,
@@ -525,7 +582,7 @@ it("displays the grouped basis, identity, and percentage without re-averaging ro
     <GameAnswer result={shooting} onOpen={vi.fn()} onPage={vi.fn()} />,
   );
   const result = screen.getByLabelText("Query result");
-  expect(result).toHaveTextContent("58.33% FG");
+  expect(result).toHaveTextContent("58.3% FG");
   expect(result).toHaveTextContent("7/12");
   expect(result).toHaveTextContent("Team without Another Player");
   rerender(
@@ -540,12 +597,13 @@ it("displays the grouped basis, identity, and percentage without re-averaging ro
       onPage={vi.fn()}
     />,
   );
-  expect(result).toHaveTextContent("31.42% AST");
+  expect(result).toHaveTextContent("31.4% AST");
   rerender(
     <GameAnswer
       result={{
         ...shooting,
         unit: "USG%",
+        note_info: [{ code: "usage_basis" }],
         notes: [
           "Estimated usage uses player and team FGA + 0.44 × FTA + TOV and minutes played.",
         ],
@@ -556,7 +614,7 @@ it("displays the grouped basis, identity, and percentage without re-averaging ro
       onPage={vi.fn()}
     />,
   );
-  expect(result).toHaveTextContent("37.87% Estimated usage");
+  expect(result).toHaveTextContent("37.9% Estimated usage");
   expect(result).toHaveTextContent("0.44 × FTA");
   expect(result).toHaveTextContent("minute share × team actions");
   expect(
@@ -768,7 +826,7 @@ it("retries a failed name lookup without losing the typed name", async () => {
       busy={false}
     />,
   );
-  const field = screen.getByLabelText("Player IDs (optional)");
+  const field = screen.getByLabelText("Players (optional)");
   await user.type(field, "Test Player");
   await user.click(await screen.findByRole("button", { name: "Retry names" }));
   expect(await screen.findByText(/Enter names or IDs/)).toBeVisible();
@@ -872,7 +930,7 @@ it("compares on and off by identity, with signed points and matched games", () =
   });
   render(<GameAnswer result={result} onOpen={vi.fn()} onPage={vi.fn()} />);
   const card = screen.getByLabelText("Query result");
-  expect(card).toHaveTextContent("+33 on · -4 off");
+  expect(card).toHaveTextContent("+33 on · −4 off");
   expect(card).toHaveTextContent("2 matched games");
 });
 
@@ -915,18 +973,21 @@ it("restores keyboard focus and scroll position after opening supporting games",
   mockApi(async (page) => {
     const result =
       page.drill == null
-        ? answer()
+        ? answer({ page_size: 25 })
         : answer({
+            page_size: 25,
             drill: page.drill,
             has_more: false,
-            rows: [{ ...answer().rows[1], value: [] }],
+            rows: [{ ...answer({ page_size: 25 }).rows[1], value: [] }],
           });
     return Response.json({ ok: true, result });
   });
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "Builder" }));
-  await user.click(screen.getByRole("button", { name: "Search" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
+  await user.click(screen.getByText("Advanced research"));
+  await user.click(screen.getByRole("button", { name: "Game builder" }));
+  await user.click(await screen.findByRole("button", { name: "Search" }));
   const choice = { name: "View games for First Player" };
   const first = await screen.findByRole("button", choice);
   first.focus();
@@ -1049,24 +1110,34 @@ it("keeps malformed and mismatched pages out of results and local history", asyn
   const api = vi
     .fn()
     .mockResolvedValueOnce(
-      Response.json({ ok: true, result: { ...answer(), rows: [null] } }),
+      Response.json({
+        ok: true,
+        result: { ...answer({ page_size: 25 }), rows: [null] },
+      }),
     )
     .mockResolvedValueOnce(
-      Response.json({ ok: true, result: answer({ offset: 20 }) }),
+      Response.json({
+        ok: true,
+        result: answer({ page_size: 25, offset: 20 }),
+      }),
     )
-    .mockResolvedValueOnce(Response.json({ ok: true, result: answer() }));
+    .mockResolvedValueOnce(
+      Response.json({ ok: true, result: answer({ page_size: 25 }) }),
+    );
   mockApi(api);
   const user = userEvent.setup();
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "Builder" }));
-  await user.click(screen.getByRole("button", { name: "Search" }));
+  await user.click(screen.getByRole("button", { name: "Guided search" }));
+  await user.click(screen.getByText("Advanced research"));
+  await user.click(screen.getByRole("button", { name: "Game builder" }));
+  await user.click(await screen.findByRole("button", { name: "Search" }));
   for (let i = 0; i < 2; i++) {
     expect(await screen.findByRole("alert")).toHaveTextContent("valid answer");
     expect(screen.queryByLabelText("Query result")).toBeNull();
     expect(localStorage.getItem("nbatools_history_v1")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Retry" }));
   }
-  expect(await screen.findByText("6.95 APG")).toBeVisible();
+  expect(await screen.findByText("7.0 APG")).toBeVisible();
 });
 
 it("keeps selected players, secondary splits and attempt floors visible across measure and subject changes", () => {
@@ -1092,11 +1163,11 @@ it("keeps selected players, secondary splits and attempt floors visible across m
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
   change("Subject", "team");
   expect(screen.getByLabelText("Then by")).toHaveValue("venue");
-  expect(screen.getByLabelText("Player IDs (optional)")).toHaveValue("9");
+  expect(screen.getByLabelText("Players (optional)")).toHaveValue("9");
   search();
   expect(submit).not.toHaveBeenCalled();
   expect(screen.getByRole("alert")).toHaveTextContent("Clear the player list");
-  change("Player IDs (optional)", "");
+  change("Players (optional)", "");
   change("Measure", "pts");
   expect(screen.getByLabelText("Minimum attempts")).toHaveValue(20);
   search();
@@ -1286,7 +1357,7 @@ it("admits named-player rate conditions in team searches and labels game lows", 
   );
 });
 
-it("distinguishes game extremes from rate answers and preserves rating units", () => {
+it("distinguishes game extremes from rate answers and preserves rating units", async () => {
   const high = answer({
     request: { ...request, metric: "usg_pct", calculation: "high" },
     unit: "USG%",
@@ -1308,7 +1379,12 @@ it("distinguishes game extremes from rate answers and preserves rating units", (
   );
   const result = screen.getByLabelText("Query result");
   expect(result).toHaveTextContent("Game high");
-  expect(result).toHaveTextContent("49.95% Estimated usage");
+  expect(result).toHaveTextContent("50.0% Estimated usage");
+  const { report } = await import("../lib/resultExport");
+  expect(JSON.parse(report(high, "json")).result.rows[0].value).toBe(
+    49.9534735104,
+  );
+  expect(report(high, "csv")).toContain("49.9534735104");
   rerender(<GameAnswer result={low} onOpen={vi.fn()} onPage={vi.fn()} />);
   expect(result).toHaveTextContent("Game low");
   expect(result).toHaveTextContent("95.43 Defensive rating");
@@ -1386,6 +1462,7 @@ it("reports contextual win percentages without a totals column or a fake opening
     unit: "Pregame win %",
     excluded: 1,
     complete: true,
+    note_info: [{ code: "excluded_context", count: 1 }],
     notes: ["Excluded 1 row without a prior record in this competition."],
     rows: [
       {
@@ -1615,7 +1692,7 @@ it("keeps stat-line fractions, scope, identifiers and distinctions on links and 
   expect(JSON.parse(report(result, "json")).result.request).toEqual(q);
   const open = vi.fn();
   render(<GameAnswer result={result} onOpen={open} onPage={vi.fn()} />);
-  expect(screen.getByText("56.67%")).toBeInTheDocument();
+  expect(screen.getByText("56.7%")).toBeInTheDocument();
   expect(screen.getByText("17/30")).toBeInTheDocument();
   expect(screen.getByText("Missing")).toBeInTheDocument();
   fireEvent.click(
@@ -1647,6 +1724,7 @@ it("distinguishes qualified groups without a rankable rate", () => {
     qualified_group_count: 5,
     group_count: 0,
     has_more: false,
+    note_info: [{ code: "zero_attempts", key: "ft_pct" }],
     notes: ["FT% is undefined with zero attempts."],
   });
   render(<GameAnswer result={result} onOpen={vi.fn()} onPage={vi.fn()} />);
@@ -1694,6 +1772,7 @@ it("keeps confirmed positions beside provisional cutoffs in the table and downlo
     rank_complete: false,
     possible_entrants: ["Another Player"],
     additional_possible_groups: 1,
+    note_info: [{ code: "possible_additions" }],
     notes: ["Possible additions include Another Player."],
     rows: [
       {
@@ -1727,10 +1806,10 @@ it("keeps confirmed positions beside provisional cutoffs in the table and downlo
   const card = screen.getByLabelText("Query result");
   expect(card).toHaveTextContent("The top 2 can change.");
   expect(card).toHaveTextContent("Possible additions include Another Player.");
-  expect(screen.getByText("75.00%").closest("tr")).not.toHaveTextContent(
+  expect(screen.getByText("75.0%").closest("tr")).not.toHaveTextContent(
     "Provisional",
   );
-  const second = screen.getByText("50.00%").closest("tr");
+  const second = screen.getByText("50.0%").closest("tr");
   expect(second).toHaveTextContent("May leave top 2");
   expect(second).toHaveTextContent("Provisional · 2–3");
   fireEvent.click(
@@ -1808,7 +1887,10 @@ it("labels a possible tie and never exports a provisional legacy position as def
   expect(text).toContain("verified position 3");
   expect(text).toContain("tie status Uncertain");
   expect(text).not.toContain("rank 3");
-  expect(report(result, "csv")).not.toContain('"rank"');
+  const csv = report(result, "csv");
+  // Preserve the requested direction without a definitive rank column.
+  expect(csv).toContain(JSON.stringify(result.request).replaceAll('"', '""'));
+  expect(csv.split("\r\n", 1)[0]).not.toMatch(/"(rank|tied)"/);
 });
 
 it("scopes a legacy display to confirmed rows and separates the wider qualification note", async () => {
@@ -1830,4 +1912,71 @@ it("scopes a legacy display to confirmed rows and separates the wider qualificat
   fireEvent.click(summary);
   expect(note).toBeVisible();
   expect(report(result, "csv")).toContain("Qualification can change");
+});
+
+it("does not mistake absent season boxes for zero performances or diagnose a data outage", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url) => {
+      if (url === "/health") return Response.json({ status: "ok" });
+      if (url === "/freshness")
+        return Response.json({ status: "unknown", seasons: [] });
+      return Response.json(
+        {
+          ok: false,
+          error: "missing_evidence",
+          detail:
+            "No boxes for selected player IDs in this season and competition.",
+          problem: { kind: "evidence" },
+        },
+        { status: 422 },
+      );
+    }),
+  );
+  render(<App />);
+  const input = screen.getByLabelText("Ask an NBA question");
+  fireEvent.change(input, { target: { value: "Sam Wing points in 2025-26" } });
+  fireEvent.submit(input.closest("form")!);
+  const notice = await screen.findByRole("alert");
+  expect(input).toHaveValue("Sam Wing points in 2025-26");
+  expect(notice).toHaveTextContent(/box scores.*season/i);
+  expect(notice).not.toHaveTextContent(
+    /IDs|coverage is incomplete|0 games|0 PPG/i,
+  );
+});
+
+it("never offers a venue split that would invalidate a signed comparison in a drill", () => {
+  const log = answer({
+    request: {
+      ...request,
+      rank: null,
+      player_ids: [12],
+      split_by_player: 9,
+      split_difference: "with_minus_without",
+    },
+    drill: 0,
+    rows: [
+      {
+        ...answer().rows[0],
+        group: { player: 12, presence: "with" },
+        value: [],
+      },
+    ],
+  });
+  const { rerender } = render(
+    <GameAnswer result={log} onOpen={vi.fn()} onPage={vi.fn()} />,
+  );
+  expect(screen.queryByText(/by venue/)).toBeNull();
+  const { split_difference, ...ordinary } = log.request;
+  expect(split_difference).toBe("with_minus_without");
+  rerender(
+    <GameAnswer
+      result={{ ...log, request: ordinary }}
+      onOpen={vi.fn()}
+      onPage={vi.fn()}
+    />,
+  );
+  expect(
+    screen.getByRole("button", { name: "Compare both groups by venue" }),
+  ).toBeVisible();
 });

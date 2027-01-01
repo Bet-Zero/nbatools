@@ -232,6 +232,53 @@ def test_unlocated_attempt_cannot_reach_any_quarter_and_role_cutoff(restored_dat
     ]
 
 
+def test_per_quarter_leaders_are_independent_of_table_order_and_page(restored_data):
+    totals = defaultdict(int)
+    ids = defaultdict(set)
+    for game in source(restored_data, "team_game_period_stats"):
+        if game["period_family"] != "quarter":
+            continue
+        key = "Q" + game["period_value"], int(game["team_id"])
+        totals[key] += int(float(game["pts"]))
+        ids[key].add(game["game_id"])
+    assert len(totals) == 120 and all(len(games) == 82 for games in ids.values())
+    leaders = {
+        (period, tid): value / 82
+        for (period, tid), value in totals.items()
+        if value == max(n for (q, _), n in totals.items() if q == period)
+    }
+    top = [
+        (period, tid)
+        for (period, tid), value in totals.items()
+        if sum(n > value for (q, _), n in totals.items() if q == period) < 3
+    ]
+    q, _ = interpret(
+        "Which three teams scored the most points per game in each quarter in 2024–25?"
+    )
+    result = answer(Page(request=q, page_size=25))
+    assert result["complete"] and result["group_count"] == len(top) == 12
+    assert {(row["keys"]["period"], row["keys"]["team"]) for row in result["rows"]} == set(top)
+    for start in (0, 4):
+        small = answer(
+            Page(
+                request=q,
+                page_size=2,
+                offset=start,
+                generation=restored_data.name,
+                order_by="avg_pts",
+            )
+        )
+        assert {
+            (row["keys"]["period"], row["keys"]["team"]): row["values"]["avg_pts"]
+            for row in small["leaders"]
+            if row["rank"] == 1
+        } == leaders
+        assert len(small["leaders"]) == 4
+        assert [row["values"]["avg_pts"] for row in small["rows"]] == sorted(
+            totals[k] / 82 for k in top
+        )[start : start + 2]
+
+
 def test_final_winners_losing_q3_feed_fourth_quarter_effective_shooting(restored_data):
     teams = {side(r): r for r in source(restored_data, "team_game_stats")}
     q3 = {
@@ -456,6 +503,18 @@ def test_observed_team_changes_feed_a_role_filtered_quarter_comparison(restored_
     ]
     result = query(*steps)
     assert result["complete"] and result["group_count"] == len(expected) == 17
+    # Derive the same first appearance boundary and per-side floor from prose.
+    translated, _ = interpret(
+        "Top starters by Q3 PPG change before and after switching teams in 2024-25, minimum 8 games"
+    )
+    from_text = answer(Page(request=translated, page_size=5))
+    assert from_text["group_count"] == len(expected) and from_text["complete"]
+    assert [r["keys"]["player"] for r in from_text["rows"]] == sorted(
+        expected, key=expected.get, reverse=True
+    )[:5]
+    for r in from_text["rows"]:
+        assert r["values"]["difference"] == float(expected[r["keys"]["player"]])
+
     assert [r["keys"]["player"] for r in result["rows"]] == sorted(
         expected, key=expected.get, reverse=True
     )
@@ -463,6 +522,7 @@ def test_observed_team_changes_feed_a_role_filtered_quarter_comparison(restored_
         pid = row["keys"]["player"]
         assert row["values"]["gain"] == float(expected[pid])
         for name, rows in zip(("prior", "later"), data[pid], strict=True):
+            assert row["context"][name + ".boundary_date"] == changes[pid]
             assert row["values"][name + ".games"] == len(rows)
             assert row["rate_inputs"][name + ".fg_pct"] == [total(rows, "fgm"), total(rows, "fga")]
     leader = result["rows"][0]["keys"]["player"]
@@ -642,3 +702,53 @@ def test_regulation_shooting_in_wins_through_a_full_game_milestone(restored_data
     ]
     assert [r["game"]["game_id"] for r in records] == ordered(boxes[leader])
     assert {r["links"][0]["row"]["values"]["day"] for r in records} == {dates[leader]}
+
+
+def test_final_win_after_losing_q3_sorted_by_q4_participation_across_pages(restored_data):
+    """A display sort is independent of the requested eFG% rank and of its denominator."""
+    key = "2025-26_regular_season"
+    wins = {side(r) for r in source(restored_data, "team_game_stats", key) if r["wl"] == "W"}
+    q3 = {
+        side(r): r
+        for r in source(restored_data, "team_game_period_stats", key)
+        if r["period_value"] == "3"
+    }
+    lost = {
+        s
+        for s, row in q3.items()
+        if float(row["pts"]) < float(q3[s[0], row["opponent_team_id"]]["pts"])
+    }
+    by_player = defaultdict(list)
+    for r in source(restored_data, "player_game_period_stats", key):
+        if r["period_value"] == "4" and side(r) in wins and side(r) in lost and plays(r):
+            by_player[int(r["player_id"])].append(r)
+    rates = {
+        pid: Fraction(2 * total(rows, "fgm") + total(rows, "fg3m"), 2 * total(rows, "fga"))
+        for pid, rows in by_player.items()
+        if total(rows, "fga") >= 40
+    }
+    question = "Q4 eFG% in wins after losing Q3 minimum 40 attempts in 2025-26"
+    request, _ = interpret(question)
+    base = Page(request=request, generation=restored_data.name, page_size=25, order_by="-games")
+    displayed = []
+    originals = sorted(rates, key=lambda p: (-rates[p], p))
+    expected = sorted(originals, key=lambda pid: -len(by_player[pid]))
+    for start in range(0, len(expected), 25):
+        result = answer(base.model_copy(update={"offset": start}))
+        assert result["complete"] and result["group_count"] == len(expected)
+        assert result["leaders"][0]["keys"]["player"] == originals[0]
+        displayed.extend(result["rows"])
+    assert [r["keys"]["player"] for r in displayed] == expected
+    for r in displayed:
+        pid = r["keys"]["player"]
+        assert r["values"]["games"] == len(by_player[pid])
+        assert r["values"]["efg_pct"] == float(rates[pid])
+        assert r["rank"] == 1 + sum(x > rates[pid] for x in rates.values())
+        assert r["drill_index"] == originals.index(pid)
+    chosen = displayed[25]
+    inspected = answer(
+        Page(request=request, generation=restored_data.name, drill=chosen["drill_index"])
+    )
+    assert [r["game"]["game_id"] for r in inspected["support"]["records"]] == ordered(
+        by_player[expected[25]]
+    )

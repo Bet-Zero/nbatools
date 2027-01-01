@@ -356,7 +356,19 @@ export default function GameFields({
   earlier: Map<string, Shape>;
   change: (p: Partial<GameStage>) => void;
 }) {
-  const { names, retry } = useIdentities(s);
+  const hasConditions = !!(
+    isAction(s) ||
+    s.player_ids ||
+    s.team_ids ||
+    s.opponent_ids ||
+    s.game_ids ||
+    s.steps?.length
+  );
+  const [looking, setLooking] = useState(false);
+  const { names, retry } = useIdentities(
+    s,
+    looking || hasConditions || !!s.window,
+  );
   const [texts, setTexts] = useState<Record<string, string>>({});
   const subject = s.subject ?? "player";
   const by = s.by?.length ? s.by : [subject];
@@ -412,16 +424,8 @@ export default function GameFields({
         </label>
       </div>
       <details
-        open={
-          !!(
-            isAction(s) ||
-            s.player_ids ||
-            s.team_ids ||
-            s.opponent_ids ||
-            s.game_ids ||
-            s.steps?.length
-          )
-        }
+        open={hasConditions}
+        onToggle={(event) => setLooking(event.currentTarget.open)}
         className={styles.section}
       >
         <summary>Players, teams and game filters</summary>

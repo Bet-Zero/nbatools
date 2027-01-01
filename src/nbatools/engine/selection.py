@@ -25,6 +25,7 @@ from nbatools.engine.models import (
     Teams,
     Threshold,
 )
+from nbatools.notes import Note, SubjectCounts, missing_boxes
 from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS, shooting_basis
 from nbatools.statistics.box_scores import double_digit_event, game_score
 from nbatools.statistics.player_advanced_metrics import ADVANCED_INPUTS, advanced_rates
@@ -51,6 +52,25 @@ def missing_clock(rows):
     if "exact_minutes" in rows:
         missing |= rows.minutes.eq(0) & rows.exact_minutes.isna()
     return missing
+
+
+def qualification_clocks(rows):
+    """Keep missing playing time missing, but retain its bounds for eligibility.
+
+    A positive witness can prove an appearance with a reported zero and
+    no scorer clock. Use the same conservative resolution as a box test.
+    A verified zero-tick appearance has no uncertainty.
+    """
+    if rows is None:
+        return None
+    missing = missing_clock(rows)
+    if "minutes_resolution" not in rows:
+        return rows.assign(minutes=rows.minutes.mask(missing))
+    low, high = credit_limits("minutes")
+    return rows.assign(
+        minutes=rows.minutes.mask(missing),
+        **{low: rows.minutes, high: rows.minutes + rows.minutes_resolution.where(missing, 0)},
+    )
 
 
 class UnsupportedOperation(ValueError):
@@ -207,14 +227,32 @@ class Selection:
     no_roster: set[int] = field(default_factory=set)
     missing_reports: set[int] = field(default_factory=set)
     omitted: dict[int, str] = field(default_factory=dict)
+    single_roster: bool = False
+    selection_count: int | None = None
 
     def note(self, message: str):
         if message not in self.notes:
             self.notes.append(message)
 
-    def exclude(self, count: int, reason: str):
+    def exclude(
+        self,
+        count: int,
+        reason: str,
+        *,
+        code: str = "excluded_other",
+        key: str | None = None,
+        by_subject: SubjectCounts | None = None,
+    ):
         self.excluded += count
-        self.note(f"Excluded {count} {'row' if count == 1 else 'rows'} {reason}")
+        self.note(
+            Note(
+                code,
+                f"Excluded {count} {'row' if count == 1 else 'rows'} {reason}",
+                count=count,
+                key=key,
+                by_subject=by_subject,
+            )
+        )
 
     def presence(self, rows: pd.DataFrame, step: Presence, *, negate=False) -> pd.Series:
         side = "team_id" if step.side == "team" else "opponent_team_id"
@@ -237,9 +275,21 @@ class Selection:
             and not player.loc[played.fillna(True), "team_id"].isin(rows[side]).any()
         ):
             name = player.player_name.iloc[0] if len(player) else f"Player #{step.player_id}"
-            self.note(f"{name} has no appearance on that side in this scope.")
+            self.note(
+                Note(
+                    "no_appearance",
+                    f"{name} has no appearance on that side in this scope.",
+                    player_id=step.player_id,
+                )
+            )
             if step.state == "without":
-                self.note("Without includes all eligible games on that side.")
+                self.note(
+                    Note(
+                        "all_without",
+                        "Without includes all eligible games on that side.",
+                        player_id=step.player_id,
+                    )
+                )
         invert = negate and step.state == "with"
         if invert:
             played = ~played
@@ -344,7 +394,9 @@ class Selection:
             and possible.participation.eq("unknown").all()
             and set(possible[key]) <= set(matched[key])
         ):
-            self.note("Excluded rows add zero. Appearance counts may be incomplete.")
+            self.note(
+                Note("zero_credit", "Excluded rows add zero. Appearance counts may be incomplete.")
+            )
         else:
             self.uncertain = True
 
@@ -352,18 +404,38 @@ class Selection:
         self, request: PlayerGameRequest, rows: pd.DataFrame, *, track_windows=False
     ) -> pd.DataFrame:
         key = "team_id" if request.subject == "team" else "player_id"
-        if request.subject == "team" and not request.team_ids and request.group_by == "all":
+        # An attendance study retains team/game keys for inspection before
+        # counting. Use the same candidate clubs as a scalar missed-game query.
+        game_rows = (
+            request.named_sample
+            and request.basis == "game"
+            and not request.period
+            and set(request.groups) == {"team", "game"}
+        )
+        if request.subject == "team" and (request.group_by == "all" or game_rows):
+            conditions = list(self.conjunctions(request.steps))
             missed = [
                 s
-                for s in self.conjunctions(request.steps)
+                for s in conditions
                 if isinstance(s, Presence) and s.state == "missed" and s.side == "team"
             ]
-            if len(missed) == 1:
+            self.single_roster = len(missed) == 1
+            simple = not game_rows or all(
+                isinstance(s, (Presence, Location, Outcome)) for s in conditions
+            )
+            if self.single_roster and not request.team_ids and simple:
                 appearances = self.players[self.players.player_id.eq(missed[0].player_id)]
+                # Never discard a whole season with no appearances. Adjacent
+                # competitions can still bracket every game on a player's team.
                 if not appearances.empty and set(rows.season) <= set(appearances.season):
                     candidates = appearances[["season", "team_id"]].drop_duplicates()
                     rows = rows.merge(candidates, on=["season", "team_id"], validate="many_to_one")
-                    self.note("Missed games use the teams represented by the player each season.")
+                    self.note(
+                        Note(
+                            "missed_teams",
+                            "Missed games use the teams represented by the player each season.",
+                        )
+                    )
         identifiers = [
             ("player_id", request.player_ids),
             ("team_id", request.team_ids),
@@ -380,9 +452,7 @@ class Selection:
             and not (key == "team_id" and request.season_type == "Playoffs")
             and not set(subject_ids) <= set(rows[key])
         ):
-            raise CoverageGap(
-                f"No boxes for selected {request.subject} IDs in this season and competition."
-            )
+            raise CoverageGap(missing_boxes(request.subject))
         if subject_ids:
             rows = rows[rows[key].isin(subject_ids)]
         if request.start_date:
@@ -440,6 +510,22 @@ class Selection:
 
                 original = mask
                 mask = window(mask)
+                # A later condition can hide how many appearances entered
+                # the window. Retain its verified size only on a single
+                # subject's ordinary clock. Never infer it from a log page.
+                if (
+                    subject_ids
+                    and len(subject_ids) == 1
+                    and request.basis == "game"
+                    and not request.period
+                    and not request.sequence
+                    and not request.split_by_player
+                    and not request.matchup
+                    and not self.uncertain
+                    and sum(isinstance(s, Last) for s in request.steps) == 1
+                    and not mask.isna().any()
+                ):
+                    self.selection_count = int(mask.sum())
                 if mask.isna().any():
                     if track_windows:
                         # An older match can enter only if fewer than N confirmed
@@ -466,12 +552,20 @@ class Selection:
                                 )
                             )
                             self.note(
-                                "Uncertain games may affect the ordered window. "
-                                "Bounds include possible replacements for disputed games."
+                                Note(
+                                    "window_bounds",
+                                    "Uncertain games may affect the ordered window. "
+                                    "Bounds include possible replacements for disputed games.",
+                                )
                             )
                     else:
                         self.uncertain = True
-                        self.note("Uncertain games may affect the ordered window.")
+                        self.note(
+                            Note(
+                                "window_unresolved",
+                                "Uncertain games may affect the ordered window.",
+                            )
+                        )
                 context_mask = window(context_mask)
                 rows = rows[mask.fillna(True) | context_mask.fillna(True)]
                 mask = mask.loc[rows.index]
@@ -494,8 +588,11 @@ class Selection:
             scope = rows[context_mask.fillna(False)].drop_duplicates(["game_id", "team_id"])
             wins = int(scope.wl.eq("W").sum())
             self.note(
-                f"No verified roster dates. Other filters give {wins}–{len(scope) - wins} "
-                "for context only, not a missed-game record."
+                Note(
+                    "no_membership",
+                    f"No verified roster dates. Other filters give {wins}–{len(scope) - wins} "
+                    "for context only, not a missed-game record.",
+                )
             )
         uncertain = rows[mask.isna()]
         if self.missing_reports.intersection(uncertain.index):
@@ -505,11 +602,17 @@ class Selection:
             if count and request.named_sample:
                 self.excluded += count
                 self.note(
-                    f"The supporting sample omits {count} {'row' if count == 1 else 'rows'} "
-                    "with unresolved appearances or conditions."
+                    Note(
+                        "excluded_support",
+                        f"The supporting sample omits {count} {'row' if count == 1 else 'rows'} "
+                        "with unresolved appearances or conditions.",
+                        count=count,
+                    )
                 )
             elif count:
-                self.exclude(count, "with unresolved appearances or conditions.")
+                self.exclude(
+                    count, "with unresolved appearances or conditions.", code="excluded_conditions"
+                )
             self.unresolved = uncertain
         selected = rows[mask.fillna(False)].copy(deep=False)
         if request.sequence and "_verified_order" in selected:
@@ -518,7 +621,10 @@ class Selection:
             if ambiguous_adjacency(request, selected):
                 self.uncertain = True
                 self.note(
-                    "Unverified participation could change adjacency. "
-                    "Runs and windows show only confirmed consecutive games."
+                    Note(
+                        "adjacency",
+                        "Unverified participation could change adjacency. "
+                        "Runs and windows show only confirmed consecutive games.",
+                    )
                 )
         return selected

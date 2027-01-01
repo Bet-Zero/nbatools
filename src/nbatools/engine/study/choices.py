@@ -8,6 +8,7 @@ import numpy as np
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.uncertainty import MAX_ALTERNATIVES, MAX_RESOLUTIONS
+from nbatools.notes import Note
 
 MAX_CHOICES = 8
 
@@ -106,9 +107,13 @@ def omit(stage, selection, rows, ids, reason):
     examples = ", ".join(str(v) for v in labels.iloc[:5])
     count = len(affected)
     selection.note(
-        f"Withheld {count} {stage.subject}{'s' if count != 1 else ''} ({examples}"
-        f"{', …' if count > 5 else ''}) due to {reason}. "
-        "Narrow the seasons or window to check these groups."
+        Note(
+            "withheld",
+            f"Withheld {count} {stage.subject}{'s' if count != 1 else ''} ({examples}"
+            f"{', …' if count > 5 else ''}) due to {reason}. "
+            "Narrow the seasons or window to check these groups.",
+            count=count,
+        )
     )
 
 

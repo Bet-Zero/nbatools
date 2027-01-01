@@ -11,8 +11,8 @@ from itertools import product
 import numpy as np
 
 from nbatools.data.period_samples import credit_limits
-from nbatools.engine.stat_lines import COMPARE
 from nbatools.engine.stat_lines import calculate as measures
+from nbatools.engine.stat_lines import compare_limits
 from nbatools.engine.uncertainty import Samples
 from nbatools.statistics.arithmetic import arithmetic, game_ratios
 from nbatools.statistics.studies import point_difference
@@ -97,14 +97,7 @@ def compare(table, test, lo, other):
     """Return true for the whole interval, or mark possible changes inside it."""
     top = _end(table, test.column, lo)
     high = _end(table, test.value, other)
-    if test.op in ("eq", "ne"):
-        overlap = (top >= other) & (lo <= high)
-        equal = (top == lo) & (high == other) & (top == high)
-        return (equal if test.op == "eq" else ~overlap), overlap & ~equal
-    op = COMPARE[test.op]
-    a = op(lo, high)
-    b = op(top, other)
-    return a & b, a ^ b
+    return compare_limits(test.op, lo, top, other, high)
 
 
 def _ends(table, key, lower):
@@ -112,6 +105,25 @@ def _ends(table, key, lower):
     if key in table.upper:
         end = table.upper[key]
         yield end.values, end.ratios
+
+
+def _corners(table, formula, a, b):
+    """Evaluate x/(x+y) with the same x on both sides of the division.
+
+    With a fixed denominator sign, extrema lie at corners of the two
+    addends, not at unrelated extremes of x and the precomputed sum.
+    Retain the exact fractions for later formulas and comparisons.
+    """
+    first, second = formula.args
+    terms = table.sums.get(second, ())
+    if formula.op in {"share", "ratio", "change", "per_minute"} and first in terms:
+        other = terms[1] if terms[0] == first else terms[0]
+        c = table.values[other] if isinstance(other, str) else np.full(len(a), other)
+        for x in _ends(table, first, a):
+            for y in (x,) if other == first else _ends(table, other, c):
+                yield x, arithmetic("sum", x[0], y[0], x[1], y[1])
+        return
+    yield from product(_ends(table, first, a), _ends(table, second, b))
 
 
 def calculate(table, formula, a, b):
@@ -125,7 +137,7 @@ def calculate(table, formula, a, b):
     divide = op in {"change", "share", "per_minute", "ratio"}
     zero = (b == 0) & (top == 0) if divide else False
     crosses = (b <= 0) & (top >= 0) & ~zero if divide else False
-    corners = product(_ends(table, first, a), _ends(table, second, b))
+    corners = _corners(table, formula, a, b)
 
     def evaluate(x, y):
         return arithmetic(op, x[0], y[0], x[1], y[1], pp)

@@ -1,0 +1,327 @@
+.guideWrap,
+.guided {
+  --ink: var(--accent);
+  --edge: color-mix(in srgb, currentColor 17%, transparent);
+  width: min(100%, 680px);
+  margin-inline: auto;
+  color: var(--text-primary);
+  letter-spacing: -0.015em;
+}
+.guideWrap {
+  margin-top: 11px;
+}
+.guideTop,
+.guideActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.guideTop {
+  margin-bottom: 10px;
+}
+.guideTop h2 {
+  font:
+    700 1.5rem/1.18 "DM Sans",
+    var(--font-sans);
+  letter-spacing: -0.055em;
+  margin: 0;
+}
+.guideTop button,
+.guided button,
+.advancedNav button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--ink, var(--accent));
+  font: 550 0.8125rem/1.4 var(--font-sans);
+  background: none;
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  letter-spacing: -0.014em;
+}
+.guided button:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+.guideTop button:hover,
+.guideActions button:hover,
+.guideAdvanced button:hover,
+.goFurther:hover {
+  text-decoration: underline;
+}
+.guided {
+  display: block;
+}
+.guided * {
+  min-width: 0;
+}
+.guided .guidePreview {
+  background: var(--bg-card);
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  padding: 15px 16px;
+  margin-bottom: 16px;
+}
+.guidePreview b {
+  display: block;
+  color: var(--accent);
+  text-transform: uppercase;
+  font: 700 0.6875rem var(--font-sans);
+  letter-spacing: 0.08em;
+  margin-bottom: 6px;
+}
+.guidePreview h3,
+.guideStart strong {
+  font:
+    600 1.125rem/1.35 "DM Sans",
+    var(--font-sans);
+  margin: 0;
+  color: var(--text-primary);
+  letter-spacing: -0.038em;
+}
+.guideStart button {
+  width: 100%;
+  border-bottom: 1px solid var(--edge);
+  padding: 17px 0;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 14px;
+  color: var(--text-secondary);
+}
+.guideStart strong {
+  font-weight: 700;
+  font-size: 1.0625rem;
+}
+.guideStart small {
+  display: block;
+  font-size: 0.78125rem;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.guideStart button:hover strong,
+.guideStart button:hover > svg,
+.guideRow > button:hover {
+  color: var(--ink);
+}
+.guideStart button > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 13px;
+  background: var(--bg-card);
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+}
+.guideStart button > svg {
+  margin-left: auto;
+  flex: none;
+}
+.guideAdvanced {
+  margin: 10px 0;
+  text-align: center;
+}
+.guideAdvanced summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.guideAdvanced[open] summary svg,
+.guidePreview button[aria-expanded="true"] span svg {
+  transform: rotate(180deg);
+}
+.guideAdvanced button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  padding: 4px 12px;
+}
+.guidePreview > button {
+  width: 100%;
+  justify-content: space-between;
+  font-weight: 400;
+  color: var(--text-secondary);
+  margin: 0 0 -10px;
+}
+.guidePreview > button span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 550;
+}
+.guidePreview .rowEditor {
+  margin-top: 16px;
+  padding-bottom: 1px;
+}
+.guidePreview .segments {
+  background: var(--bg-page);
+}
+.guideRow {
+  border-bottom: 1px solid var(--edge);
+}
+.guided > .choiceField {
+  margin-bottom: 10px;
+}
+.guideRow > button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  min-height: 52px;
+  gap: 7px;
+  padding: 9px 0;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.guideRow > button span {
+  flex-shrink: 0;
+  max-width: 42%;
+}
+.guideRow > button strong {
+  font-size: 0.875rem;
+  font-weight: 550;
+  margin-left: auto;
+  text-align: right;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.guideRow > button svg {
+  flex: none;
+}
+.guideRow > button[aria-expanded="true"],
+.guideRow > button[aria-expanded="true"] strong {
+  color: var(--ink);
+}
+.rowEditor {
+  display: grid;
+  gap: 11px;
+  padding-bottom: 14px;
+}
+.rowEditor details summary {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rowEditor details summary::after {
+  content: "";
+  height: 6px;
+  width: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.rowEditor details[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.rowEditor small {
+  font-size: 0.78125rem;
+  color: var(--text-secondary);
+}
+.guided .personOptions button {
+  justify-content: start;
+  gap: 10px;
+  padding-inline: 6px;
+  color: var(--text-primary);
+  font-weight: 550;
+  border-bottom: 1px solid var(--edge);
+}
+.guided .personOptions {
+  max-height: min(28dvh, 217px);
+}
+.guided .personOptions button:hover {
+  background: var(--bg-card);
+}
+.guided .personOptions button svg {
+  color: var(--ink);
+}
+.guidePicks {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.guidePicks button {
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  padding: 7px 11px;
+  border: 1px solid var(--edge);
+  min-height: 40px;
+  border-radius: 11px;
+}
+.guidePicks button[aria-pressed="true"],
+.guidePicks button:hover {
+  color: var(--ink);
+  border-color: currentColor;
+  background: var(--accent-muted);
+}
+.countPicks button {
+  width: 100%;
+  justify-content: space-between;
+}
+.guided .primaryAction {
+  background: var(--text-primary);
+  margin: 18px 0 5px;
+}
+.guided .goFurther {
+  display: flex;
+  margin: auto;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.guideTop > button {
+  gap: 2px;
+}
+@media (max-width: 360px) {
+  .guideTop h2 {
+    font-size: 1.3125rem;
+  }
+  .guideTop button {
+    font-size: 0.75rem;
+  }
+  .guideStart button {
+    gap: 11px;
+  }
+  .guideStart button > span {
+    width: 38px;
+    height: 38px;
+  }
+  .guideStart small {
+    font-size: 0.75rem;
+  }
+  .guidePreview h3 {
+    font-size: 1.0625rem;
+  }
+  .guideActions button {
+    font-size: 0.75rem;
+  }
+}
+.statPicks {
+  display: flex;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.statPicks details[open] {
+  width: 100%;
+}
+.statPicks details summary {
+  min-height: 40px;
+}
+@media (min-width: 860px) {
+  .guideWrap {
+    margin-top: 0;
+  }
+  .guided .guideStart button {
+    min-height: 83px;
+  }
+}

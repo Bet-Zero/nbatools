@@ -1,0 +1,131 @@
+.answerCard .linkBars,
+.answerCard .linkReadings {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  --display: "DM Sans", var(--font-sans);
+}
+.linkReadings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  gap: 10px 12px;
+}
+.linkReadings > div {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 5;
+  row-gap: 3px;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.linkReadings span {
+  font-weight: 550;
+  font-size: 0.8125rem;
+}
+.linkReadings strong {
+  font: 700 1.375rem/1.15 var(--display);
+  letter-spacing: -0.036em;
+}
+.linkReadings small,
+.explore .linkedData small {
+  color: var(--text-secondary);
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.linkReadings small {
+  text-wrap: balance;
+}
+.Minimal .linkReadings strong {
+  font-size: 1.125rem;
+}
+.explore .linkedData {
+  width: 100%;
+  table-layout: fixed;
+}
+.explore .linkedData tr > :first-child {
+  width: 54%;
+  text-align: left;
+  white-space: normal;
+}
+.explore .linkedData :is(th, td) {
+  text-align: center;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  padding: 8px 3px;
+}
+.explore .linkedData tr > :nth-child(2) {
+  width: 15%;
+}
+.explore .linkedData th button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+  color: var(--ink);
+  min-height: 30px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.explore .linkedData th button svg {
+  flex-shrink: 0;
+}
+.explore .linkedData th small {
+  text-wrap: balance;
+  margin: 2px 0;
+}
+
+.linkValue {
+  line-height: 1.25;
+}
+.linkValue > span {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+.explore .linkedData[data-multiple]:not([data-bounded]) {
+  table-layout: auto;
+}
+.explore .linkedData[data-multiple] tr > :first-child {
+  width: 5.35rem;
+}
+.explore .linkedData[data-multiple] tr > :nth-child(2) {
+  width: 1.95rem;
+}
+.explore .linkedData[data-multiple]:not([data-bounded]) :is(th, td) {
+  padding-inline: 2px;
+}
+.explore .linkedData[data-multiple]:not([data-bounded]) td.featured {
+  letter-spacing: -0.02em;
+}
+.explore .linkedData[data-multiple]:not([data-bounded]) :is(thead th, small) {
+  letter-spacing: normal;
+  overflow-wrap: normal;
+}
+.explore .linkedData[data-multiple]:not([data-bounded]) tr > :first-child {
+  padding-inline-start: 0;
+}
+.explore .linkedData[data-multiple]:not([data-bounded]) th small {
+  letter-spacing: -0.02em;
+}
+.explore .linkedData[data-multiple] td {
+  white-space: nowrap;
+}
+.explore .linkedData[data-multiple] td small {
+  white-space: normal;
+  text-wrap: balance;
+}
+
+.linkReadings[data-bounded] .linkValue strong {
+  font-size: 1.125rem;
+}
+.explore .linkedData[data-bounded] tr > :first-child {
+  width: 45%;
+}
+.explore .linkedData[data-bounded] tr > :nth-child(2) {
+  width: 3.5rem;
+}
+.explore .linkedData[data-bounded][data-multiple] tr > :first-child {
+  width: 6.5rem;
+}
+.explore .linkedData[data-bounded] td {
+  white-space: normal;
+}

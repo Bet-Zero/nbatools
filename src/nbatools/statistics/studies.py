@@ -45,7 +45,6 @@ def game_measures():
     for field, label, unit, subjects in (
         ("team_pts", "Team points in the same games", "PTS", ("player", "team")),
         ("opp_pts", "Opponent points in the same games", "PTS", ("player", "team")),
-        ("minutes", "Minutes played", "min", ("player", "team")),
         ("rest", "Days of rest", "days", ("player", "team")),
         ("rest_advantage", "Rest minus opponent rest", "days", ("player", "team")),
         ("margin", "Scoring margin", "PTS", ("player", "team")),
@@ -76,7 +75,7 @@ def game_measures():
         "intervals",
     )
     for measure in MEASURES.values():
-        if measure.calculation != "total":
+        if measure.calculation != "total" or measure.metric == "minutes":
             continue
         for method, prefix in (("median", "Median"), ("sd", "Population SD")):
             yield replace(
@@ -164,6 +163,21 @@ def point_difference(formula, columns):
     return columns[source].unit in {"fraction", "relative change"}
 
 
+def _box_sum(a, b):
+    """A combined box count has its own unit. Keep per-game and total bases separate."""
+    parts = []
+    per_game = a.unit.endswith("/G")
+    for col in (a, b):
+        if col.unit != col.dimension or col.unit.endswith("/G") != per_game:
+            return None
+        parts.extend(col.unit.removesuffix("/G").strip("()").split("+"))
+    order = ("PTS", "REB", "AST", "STL", "BLK")
+    if len(set(parts)) != len(parts) or not set(parts) <= set(order):
+        return None
+    terms = "+".join(k for k in order if k in parts)
+    return f"({terms})/G" if per_game else terms
+
+
 def formula_column(formula, columns):
     """Check dimensions at the exact grain where a formula executes."""
     if formula.op == "count_if":
@@ -179,6 +193,8 @@ def formula_column(formula, columns):
         raise ValueError("Use dates as boundaries or order them by time")
     like = a.dimension == b.dimension
     desc = f"{op} ({formula.args[0]}, {formula.args[1]})"
+    if op == "sum" and not like and (unit := _box_sum(a, b)):
+        return Column(formula.id, unit, unit, 2, desc, a.denominator)
     if op in {"sum", "difference", "share", "change"} and not like:
         raise ValueError("Use like units in a difference, change, sum or share")
     if point_difference(formula, columns):
@@ -211,6 +227,15 @@ def formula_column(formula, columns):
             unit = (a.unit if left else "1") + "/" + b.unit
             dimension = (a.dimension if left else "1") + "/" + b.dimension
         return Column(formula.id, unit, dimension, 4, desc, str(formula.args[1]))
+    if op == "product" and a.unit.endswith("/min") and not (left and right):
+        # A minutes normalization changes the rate's unit. It is not
+        # interchangeable with a per-minute rate for a later subtraction.
+        scale = formula.args[1 if left else 0]
+        if 1 < scale and int(scale) == scale:
+            unit = a.unit.removesuffix("/min") + f"/{int(scale)} min"
+            return Column(
+                formula.id, unit, unit, 3, desc + f" per {int(scale)} minutes", a.denominator
+            )
     if op == "product" and left and right:
         return Column(formula.id, a.unit + " × " + b.unit, a.dimension + "*" + b.dimension, 3, desc)
     return Column(formula.id, a.unit, a.dimension, 3, desc)

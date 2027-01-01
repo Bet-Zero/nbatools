@@ -59,12 +59,23 @@ class BoundedDataFrameCache:
         self,
         key: Hashable,
         loader: Callable[[], pd.DataFrame],
+        *,
+        retain: bool = True,
     ) -> pd.DataFrame:
-        """Return a cached frame or coalesce one load for concurrent callers."""
-        return self._get_or_load(key, loader, retry_expired_leader=True)
+        """Reuse cached and concurrent reads, even during a one-pass scan.
+
+        A scan can decline to retain its own large intermediate frames.
+        Existing cache entries and concurrent waiters are unaffected.
+        """
+        return self._get_or_load(key, loader, retry_expired_leader=True, retain=retain)
 
     def _get_or_load(
-        self, key: Hashable, loader: Callable[[], pd.DataFrame], *, retry_expired_leader: bool
+        self,
+        key: Hashable,
+        loader: Callable[[], pd.DataFrame],
+        *,
+        retry_expired_leader: bool,
+        retain: bool,
     ) -> pd.DataFrame:
         with self._lock:
             cached = self._entries.get(key)
@@ -94,16 +105,17 @@ class BoundedDataFrameCache:
                 # The shared loader's request expired. A waiter with time left
                 # can elect another loader once, within its own budget.
                 remaining_query_work()
-                return self._get_or_load(key, loader, retry_expired_leader=False)
+                return self._get_or_load(key, loader, retry_expired_leader=False, retain=retain)
 
         try:
             frame = loader()
             if not isinstance(frame, pd.DataFrame):
                 raise TypeError("DataFrame cache loaders must return pandas DataFrame values")
-            frame_bytes = _frame_bytes(frame)
-            with self._lock:
-                if load_epoch == self._epoch:
-                    self._store(key, frame, frame_bytes)
+            if retain:
+                frame_bytes = _frame_bytes(frame)
+                with self._lock:
+                    if load_epoch == self._epoch:
+                        self._store(key, frame, frame_bytes)
             future.set_result(frame)
             return frame
         except BaseException as exc:

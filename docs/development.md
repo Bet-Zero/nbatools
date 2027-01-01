@@ -34,6 +34,14 @@ The equivalent English request is
 Pipe the same JSON into `.venv/bin/python -m tools.measure_search` for local cold
 and warm response time, file opens, peak RSS and uncompressed response bytes.
 
+In the production build, check that the first query starts one answer module
+download. Block it in Chromium, wait for the calculation, unblock the file
+and choose **Retry**. Search should check `/assets/manifest.json` for the same
+build and request the same file with a fresh query string. Expect one
+calculation, one addition to Recent when enabled, and focus on the answer.
+Repeat from a shared link. Cancel a slow first load and check that the draft
+remains editable. The development server has no build manifest.
+
 ## Player-game checks
 
 Run the offline examples and negative controls with

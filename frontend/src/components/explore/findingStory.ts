@@ -1,0 +1,393 @@
+import { seasonDashes, seasonLabel } from "../../lib/displayDates";
+import { metricLabels, type GameResult } from "../../api/search";
+import {
+  amount,
+  displayUnit,
+  plural,
+  valueText,
+} from "../../lib/resultDisplay";
+import { groups } from "../../lib/search";
+import {
+  clubName,
+  conditionStat,
+  shortDate,
+  shootingPhrase,
+  thresholdAction,
+} from "./gameScope";
+import type { planGame } from "./gameFinding";
+import { groupSample } from "./groupSample";
+import { missedLeaderScope } from "./rankAnswer";
+import { shot } from "./linePhrase";
+
+type Finding = NonNullable<ReturnType<typeof planGame>>;
+const named = (who: string, team: boolean) =>
+  team ? clubName(who).replace(/^the /, "The ") : who;
+
+function performance(r: GameResult, plan: Extract<Finding, { kind: "game" }>) {
+  const { request: q } = r;
+  const { row, subject, opponent, result, score } = plan.games[0];
+  const value = valueText(r, row);
+  const ties = plan.selected ? 1 : plan.standing.tied;
+  if (ties > 1 && !plan.named)
+    return (
+      plural(ties, "performance") +
+      " tied for " +
+      (q.rank === "asc" ? "the lowest" : "the highest") +
+      " mark at " +
+      value +
+      " " +
+      displayUnit(r) +
+      "."
+    );
+  if (!subject || !row.sample.start_date) return;
+  const date = " on " + shortDate(row.sample.start_date) + ".";
+  if (score)
+    return score.winner + " beat " + score.loser + " " + score.points + date;
+  if (
+    q.metric === "combined_pts" &&
+    row.sample.performances === 2 &&
+    q.subject === "team"
+  )
+    return (
+      subject.replace(" vs ", " and ") +
+      " combined for " +
+      value +
+      " points" +
+      date
+    );
+  const who = named(subject, q.subject === "team");
+  const open = !plan.selected && plan.named && !plan.standing.tiesCertain;
+  const end = open
+    ? " in " + plural(ties, "confirmed game") + "."
+    : ties > 1
+      ? " in each of " + plural(ties, "game") + "."
+      : (result ? " in a " + (result === "W" ? "win" : "loss") : "") +
+        (opponent ? " against " + opponent : "") +
+        date;
+  const stat = metricLabels[q.metric].toLowerCase();
+  if (shot[q.metric])
+    return who + " shot " + value + " " + shot[q.metric] + end;
+  const shooting = shootingPhrase(
+    q.metric,
+    value,
+    q.calculation === "rate" ? "rate" : "total",
+  );
+  if (shooting) return who + shooting.verb + shooting.figure + end;
+  if (q.metric === "pts")
+    return (
+      who + " scored " + value + (value === "1" ? " point" : " points") + end
+    );
+  if (q.metric === "minutes")
+    return who + " played " + value + " minutes" + end;
+  if (q.metric === "opp_pts")
+    return who + " allowed " + value + " points" + end;
+  if (q.metric === "margin" && result && !open && ties === 1) {
+    const margin = row.answer_value ?? row.value;
+    if (
+      typeof margin === "number" &&
+      Number.isSafeInteger(margin) &&
+      margin !== 0 &&
+      margin > 0 === (result === "W")
+    ) {
+      const side =
+        q.subject === "team"
+          ? who
+          : who + (who.endsWith("s") ? "’ team" : "’s team");
+      return (
+        side +
+        (result === "W" ? " won" : " lost") +
+        (opponent ? " against " + opponent : "") +
+        " by " +
+        plural(Math.abs(margin), "point") +
+        date
+      );
+    }
+  }
+  if (q.metric === "margin" || q.metric === "abs_margin" || stat.includes("%"))
+    return who + " recorded " + value + " " + displayUnit(r) + end;
+  return (
+    who +
+    (q.metric === "plus_minus" ? " had a " : " had ") +
+    value +
+    " " +
+    (value === "1" ? stat.replace(/s$/, "") : stat) +
+    end
+  );
+}
+
+export function streakPhrase(
+  r: GameResult,
+  p:
+    | { kind: "streaks"; who?: string | null; count: number }
+    | { kind: "streak"; who?: string | null; games?: number },
+) {
+  const { request: q } = r;
+  const [s] = q.steps;
+  const two = q.steps.length === 2 && q.steps.find((t) => "wl" in t);
+  const stat = q.steps.find((t) => "stat" in t);
+  if (
+    !p.who ||
+    (q.steps.length !== 1 && !(two && stat)) ||
+    q.opponent_ids?.length ||
+    (q.team_ids?.length && q.subject !== "team") ||
+    q.min_attempts ||
+    q.game_ids?.length ||
+    q.start_date ||
+    q.end_date ||
+    q.period
+  )
+    return;
+  const who = named(p.who, q.subject === "team");
+  const condition = stat && conditionStat(stat);
+  const threshold = condition?.words;
+  const event = condition?.event;
+  const decision = two || ("wl" in s ? s : undefined);
+  const outcome = decision ? (decision.wl === "W" ? "win" : "loss") : "";
+  if (!threshold && !outcome) return;
+  const noun = outcome || event || "game";
+  const test = threshold && (!event || outcome) ? " with " + threshold : "";
+  const length =
+    p.kind === "streaks" ? q.minimum : (p.games ?? Number(r.rows[0].value));
+  if (!length) return;
+  if (p.kind === "streak" && stat && !event && !decision)
+    return (
+      who +
+      " " +
+      thresholdAction(stat) +
+      " in " +
+      amount(length) +
+      (length === 1 ? " game" : " straight games")
+    );
+  const run =
+    (length > 1 ? " straight " : " ") +
+    (length === 1 ? noun : noun === "loss" ? "losses" : noun + "s") +
+    test;
+  if (p.kind === "streaks")
+    return (
+      who +
+      " had " +
+      plural(p.count, "streak") +
+      " of " +
+      "at least " +
+      length +
+      run
+    );
+  return (
+    who +
+    (q.sequence === "longest" ? " put together " : " recorded ") +
+    amount(length) +
+    run
+  );
+}
+
+function firstPlace(r: GameResult, plan: Extract<Finding, { kind: "leader" }>) {
+  const { request: q } = r;
+  const { row, possible, value } = plan.entries[0];
+  const who = q.subject === "team" ? row.team_name : row.player_name;
+  const metric = q.analysis
+    ? plan.unit
+    : (q.calculation === "total" ? "total " : "") +
+      metricLabels[q.metric].toLowerCase() +
+      (q.calculation === "average" ? " per game" : "");
+  if (plan.entries.length > 1 || plan.more)
+    return { sentence: "The tie for first in " + metric + " is confirmed." };
+  if (!who) return;
+  const club =
+    q.team_ids?.length === 1 && q.subject !== "team"
+      ? r.identities?.teams.find((t) => t.id === q.team_ids?.[0])
+      : undefined;
+  const team = club?.name;
+  const absence = missedLeaderScope(r);
+  const order =
+    q.rank === "asc"
+      ? " had the lowest " + metric
+      : " led" + (team ? " " + clubName(team) : "") + " in " + metric;
+  // Only a sole first place with confirmed ties, position and membership
+  // reaches this path. A range for the total doesn't reopen that race.
+  const note =
+    possible && !q.analysis && q.calculation === "total" && q.rank === "desc"
+      ? " Unresolved games can’t change the leader."
+      : possible || !value
+        ? " The exact figure is uncertain."
+        : "";
+  return {
+    sentence:
+      named(who, q.subject === "team") + (absence?.claim ?? order + ".") + note,
+    specific: !!absence,
+    condition: absence?.condition,
+  };
+}
+
+// A plan supplies the statistical claims we can make. Never infer winners
+// from preview order or aggregate a page to describe the whole population.
+function gameVolume(row: GameResult["rows"][number]) {
+  const { games, performances } = row.sample;
+  if (games != null) return plural(games, "game");
+  return plural(
+    performances,
+    row.group?.player || row.group?.team ? "game" : "performance",
+  );
+}
+
+export function findingStory(r: GameResult, plan: Finding) {
+  const { request: q } = r;
+  const team = q.subject === "team";
+  const season = seasonLabel(q);
+  const format = seasonDashes;
+  const scope = format(plan.scope);
+  function withSeason(line: string) {
+    return plan.scope === season
+      ? { sentence: line + " during the " + season + ".", scope: "" }
+      : { sentence: line + ".", scope };
+  }
+  const n = r.qualified.games;
+  const who = "who" in plan && plan.who ? named(plan.who, team) : undefined;
+  if (plan.kind === "selection") return { sentence: plan.sentence, scope: "" };
+  if (plan.kind === "leader") {
+    const first = firstPlace(r, plan);
+    return (
+      first && {
+        sentence: first.sentence,
+        scope: first.specific
+          ? season + (plan.noMinimum ? " · No minimum games set" : "")
+          : scope,
+        condition: first.condition,
+      }
+    );
+  }
+  if (plan.kind === "provisional")
+    return {
+      sentence: plan.example
+        ? "The leader among verified games could change as missing records are resolved."
+        : "The available games do not settle who finished first or tied for the lead.",
+      scope,
+    };
+  if (plan.kind === "game") {
+    const sentence = performance(r, plan);
+    return sentence && { sentence, scope };
+  }
+  if (plan.kind === "streaks" || plan.kind === "streak") {
+    const sentence = streakPhrase(r, plan);
+    if (sentence)
+      return {
+        sentence: sentence + " during the " + season + ".",
+        runSeason: season,
+        scope:
+          plan.kind === "streak" && q.minimum > 1
+            ? "Minimum " + plural(q.minimum, "game") + " per streak"
+            : "",
+      };
+    return {
+      sentence: who
+        ? who +
+          " recorded " +
+          (plan.kind === "streaks"
+            ? plural(plan.count, "qualifying streak")
+            : "a run of " + plural(Number(r.rows[0].value), "game")) +
+          "."
+        : "There were " + plural(r.group_count, "qualifying streak") + ".",
+      scope,
+    };
+  }
+  if (plan.kind === "calendar" || plan.kind === "breakdown") {
+    const by = groups(q)
+      .filter((k) => k !== (q.subject ?? "player"))
+      .join();
+    if (who && n && n === r.qualified.performances) {
+      const result = plan.who && groupSample(r, plan.who);
+      if (result && result.kind === "overall") {
+        if (!result.context) return { sentence: result.line + ".", scope };
+        return {
+          sentence:
+            result.line +
+            (q.end_season || result.dates
+              ? "."
+              : " during the " + season + "."),
+          scope: q.end_season || result.dates ? season : "",
+          context: result.context,
+        };
+      }
+      if (by === "opponent")
+        return withSeason(
+          who +
+            " faced " +
+            plural(r.group_count, "opponent") +
+            " in " +
+            plural(n, "game"),
+        );
+      if (by === "month" || by === "season")
+        return withSeason(
+          who +
+            " played " +
+            plural(n, "game") +
+            " across " +
+            plural(r.group_count, by),
+        );
+      if (by === "venue" || by === "outcome" || by === "role")
+        return withSeason(
+          who +
+            " played " +
+            plural(n, "game") +
+            " across the " +
+            (by === "venue"
+              ? "venues"
+              : by === "outcome"
+                ? "wins and losses"
+                : "roles") +
+            " shown",
+        );
+    }
+    const point = plan.points[0];
+    if (point && typeof point.row.value === "number")
+      return {
+        sentence:
+          (who ? who + " recorded " : "The first result was ") +
+          valueText(r, point.row) +
+          " " +
+          displayUnit(r) +
+          " in " +
+          gameVolume(point.row) +
+          " (" +
+          point.label +
+          ").",
+        scope,
+      };
+  }
+  if (plan.kind === "performance" && who)
+    return {
+      sentence:
+        who +
+        " ranked first with " +
+        valueText(r, r.rows[0]) +
+        " " +
+        displayUnit(r) +
+        (plan.span ? " across " + gameVolume(r.rows[0]) : " in one game") +
+        ".",
+      scope,
+    };
+  if (plan.kind === "measure" || plan.kind === "count") {
+    const row = r.rows[0];
+    if (plan.kind === "count")
+      return {
+        sentence:
+          (who ? who + " had " : "There were ") +
+          valueText(r, row) +
+          " " +
+          displayUnit(r) +
+          " that met the conditions.",
+        scope,
+      };
+    return {
+      sentence:
+        (who ?? "The selected side") +
+        " recorded " +
+        valueText(r, row) +
+        " " +
+        displayUnit(r) +
+        " in " +
+        gameVolume(row) +
+        ".",
+      scope,
+    };
+  }
+}

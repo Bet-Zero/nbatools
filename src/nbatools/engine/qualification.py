@@ -9,6 +9,7 @@ from nbatools.data.player_games import CoverageGap
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.analysis import AnalysisRequest
 from nbatools.engine.summary import ATTEMPTS
+from nbatools.notes import Note
 
 GROUP_FIELDS = {
     "player": "player_id",
@@ -71,7 +72,12 @@ def eligible_rows(request, matched, selection, *, partitions=()):
                         # Use the same joint resolver as for a disputed appearance.
                         if selection.unresolved is None:
                             selection.unresolved = matched.iloc[:0].copy()
-                        selection.note("Missing attempts can affect qualification for a minimum.")
+                        selection.note(
+                            Note(
+                                "missing_attempts",
+                                "Missing attempts can affect qualification for a minimum.",
+                            )
+                        )
                 eligible &= lower.ge(minimum)
     needed = request.sample_keys if isinstance(request, AnalysisRequest) else set(request.groups)
     attributes = sorted(needed & {"role", "position", "division", "conference", "round", "series"})
@@ -85,6 +91,11 @@ def eligible_rows(request, matched, selection, *, partitions=()):
         if unknown.any():
             missing = int(unknown.sum())
             selection.uncertain = True
-            selection.exclude(missing, f"with unknown {', '.join(attributes)} from groups.")
+            selection.exclude(
+                missing,
+                f"with unknown {', '.join(attributes)} from groups.",
+                code="excluded_group",
+                key=",".join(attributes),
+            )
             eligible &= ~unknown
     return matched if eligible.all() else matched[eligible].copy(deep=False)

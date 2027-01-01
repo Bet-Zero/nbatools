@@ -79,6 +79,60 @@ Structured input bypasses English interpretation.
    missed games. A required source with no usable evidence raises
    `EvidenceUnavailable`.
 
+## Presenting a Search answer
+
+[answerFor](../frontend/src/components/explore/answer.ts) adapts a game
+result or a named stage to the same facts. Use the resolved request, typed
+measure keys and original sample references. Keep grouping, filter order,
+qualification, rank certainty, value bounds and evidence together. A single
+qualifier is still a field. A visible page cannot establish a leader.
+
+[Presentation](../frontend/src/components/explore/presentation.ts) connects
+these decisions to Inline, Board and Research. Choose the finding before
+style or density. Use the same readings and verified gaps in cards, tables,
+charts and graphics. Keep source numbers in CSV and JSON. Sorting and
+selection must retain the original drill identity and generation. Trend
+points use actual games. They need not have the same units as a summary
+per 36 minutes. See the [Search review standard](product.md#search-review-standard).
+
+Both result types carry `club` on the row. Only a single verified club
+over the selected sample supplies its ID, abbreviation and first and last
+seasons. An explicit null rules out guessing from visible games, a portrait
+or a player's current team. Sorting and loading another page must leave
+the choice unchanged. Display and export permissions are independent.
+
+A tie can extend beyond the first page. Use the verified rank and tie
+size for the lead, the listed samples for examples and `group_club`
+for identity across the ranked selection. Never infer a sole leader,
+a shared club or a denominator from the first visible row.
+
+Attach a [coded note](../src/nbatools/notes.py) where a method or coverage
+decision is made. Each entry in `note_info` describes the same position
+in `notes`, including after a follow-up. Use its code, measure or participant
+and count alongside the sample proof. Never match the wording. Keep unknown
+and older notes readable and never grant a restricted shortcut on a
+missing annotation. Raw notes remain in the explanation and data files.
+
+A single performance can carry the game's date, teams and result on
+either contract. On a game high or low, `performance` also identifies one
+matching appearance, its position in the full sample and how many times
+the mark was reached. The example never changes the scope of the drill,
+establishes a rank or resolves an uncertain value. For explicit game
+selections, both contracts can supply `identities.games` before filters.
+Describe the original selection only when every requested game has one
+consistent identity. Keep the qualifying count with its own result.
+
+On a newly opened study link, a condition on a scorer in a
+team record query can supply only a player ID. A unique
+`{id, name}` for that condition in the same generation's identities is
+sufficient. Otherwise disclose the unresolved participant. Neither case
+warrants guessing from the wording or requesting more games.
+
+For a Pacers record conditioned on Haliburton's assists and turnovers,
+the study drill may include team totals but omit `participants`. Only
+matching player credits belong in the log. The verified full-game box
+can show the player's numbers when opened.
+
 ## Current HTTP behavior
 
 The public paths are in [the HTTP contract](../contracts/public_http_routes.json).
@@ -95,9 +149,74 @@ Both transports share safe errors, deadlines, input limits and rate controls.
   five games per log and 100 IDs per numeric row. A changed generation gives
   HTTP 409. A version never selects storage.
   `{"identities":{"season":"2025-26","season_type":"Regular Season"}}`
-  returns bounded names and IDs for the form.
+  returns bounded names and IDs, including optional per-team suggestions
+  for participation splits. Those suggestions are prompts only. The engine
+  resolves the search and checks participation against the selected sample.
+  Autocomplete waits for a pause in typing. Restoring focus to a draft
+  does not fetch names. Quick edit uses existing IDs until the name fields
+  open. Closed research steps wait for the first expansion to load editors.
+  Revisiting a Search step uses its session snapshot. Running a Saved or
+  Recent question checks the latest data again. A fixed definition can
+  reuse its complete first page only after a fresh `GET /freshness` confirms
+  the generation. Relative English and explicit refreshes run again.
+- Identical in-flight reads share a transport until the last reader cancels.
+  The tab keeps up to eight complete first pages for 90 seconds
+  (64,000 serialized characters each) and eight season directories for two
+  minutes. A resolved English stat line is used only for edits to that answer.
+  Switching columns does not reset the 90 seconds. A new English search
+  always goes to interpretation. A pinned edit can select an engine column for one
+  player or team if the original sample, totals, opposite split and signed
+  difference all support that exact column. It never calculates averages
+  from rounded labels or raw logs. New definitions, qualifications, missing
+  columns and uncertain cases still go to the server.
+- A signed teammate split adds `split_difference` (`with_minus_without` or
+  `without_minus_with`) to a whole-game request for one player and one
+  measure. Omit it for ordinary splits and one-sided questions. Keep the
+  teammate in `split_by_player`. In a complete two-row result, read
+  `differences.primary` or `differences[request.analysis.measures[0]]`.
+  This is always source row 0 minus row 1. Orient it by both rows'
+  `group.presence` (`with`, `without`) before sorting. A missing key,
+  partial page or uncertain sample cannot establish a signed answer.
+- Game logs open from one page in newest-first order. An additional page
+  is requested when moving past the loaded games. Sorting, filtering and
+  full-sample exports require every page. The browser reuses up to six
+  complete named logs of at most 100 games for five minutes after a drill.
+  Reuse requires matching
+  generation, cutoff, subject, ordered conditions and complete ordered
+  game IDs, plus coverage of the new measures. A generation change clears
+  reusable answer, log, directory and box entries.
+  For a simple with/without question, a first drill (`drill: 0`, no offset)
+  can opt in with `pair_logs: true`. The server derives the opposite
+  condition and returns its own `counterpart` drill only if both complete
+  logs fit in the requested game page. The second page size is the first
+  page's unused capacity. No extra games are sent on the initial search.
+- `{"interpret":"…"}` on the same endpoint resolves wording for review without
+  executing a search. An unresolved follow-up sends
+  `{"interpret":"…","previous":{…}}` with the last resolved request.
+  “Against Boston” replaces a single opponent and “by month” can add a
+  grouping. The browser checks the returned definition and generation before
+  running it as a structured search. Local edits such as a change of stat
+  need no interpretation request. Ambiguous windows and multi-step edits
+  can require clarification. A clarification, rejected edit or data change
+  preserves the previous answer and history. The server keeps no conversation state.
+- `{"box":{…}}` checks the generation, season, season type
+  and game ID before returning a paired final box. An optional `nearby` list
+  batches up to three adjacent game IDs in the same scope. A separate
+  single-game call with `include_inactive` checks additional participation
+  evidence. Neither operation writes data.
+- A study page can supply `order_by` with an available column, prefixed by
+  `-` for descending. Sorting precedes paging, with unknowns last. Use each
+  row's original `drill_index` to inspect it. Sorting leaves ranks, upstream
+  results and eligibility unchanged.
 - `POST /query` takes `{"query":"…"}`. Both modes share the generation,
-  Detroit request day, execution, deadline and response. Unresolved meaning
+  Detroit request day, execution, deadline and response. Both accept an optional
+  `page_size` of 1–50 (default 20). The browser requests 25 by default and
+  combines two bounded responses for a 100-row page. Sharing a card needs
+  no extra rows. When a table spans multiple pages, Table, Both and full
+  data exports reuse the table's checked rows. Returning to Card pauses
+  any collection started by Share and keeps its progress. Full exports collect
+  pages serially, checking generation, cutoff, definition, scope and offsets.
+  Ambiguity or an unsupported question
   returns `clarification` or `unsupported`. Invalid inputs and missing sources
   use `validation_error` and `missing_evidence`. See `/routes` for the request schema.
 - Stored feedback uses separate credentials and is disabled by default. Admin
@@ -110,7 +229,12 @@ requests. Maximum JSON depth, total object members and total array items are
 ordered steps at 32, predicate nodes at 48, predicate depth at four and
 each ID selection at 64. Validate enough room for the resolved drill request.
 There are three concurrent slots and a process-local ten-per-minute client
-limit. A timeout keeps its slot until work exits. When an admitted R2
+limit. Bulk table and log continuations consult the last ten query response
+times in this tab. When the window is full, Resume waits for space for the
+remaining pages, up to one window. The browser keeps verified rows and
+does not replay requests automatically. Other tabs can still use slots.
+The server's admission checks and retry delays remain authoritative.
+A timeout keeps its slot until work exits. When an admitted R2
 connection or read times out, both search paths return HTTP 504 so callers
 can retry. A slow read cannot establish missing basketball evidence.
 
@@ -181,6 +305,11 @@ summary. Peer keys must be a proper subset of the summary keys.
 Existing single-measure period, lineup, event, on/off and sequence requests
 retain their contract. Use named stages for new record combinations. The
 frontend catalog is checked against the Python definitions in the engine tests.
+Both scalar requests and named stages draw box-score credits, units and
+per-game labels from the shipped `statLines.json` catalog. A new credit
+can inherit these on both routes. Result columns, caller annotations and
+saved links cannot register a measure. Keep special calculations and
+their eligibility rules separate from these display terms.
 
 ## Named stages
 

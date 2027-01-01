@@ -4,6 +4,7 @@ from typing import get_args
 
 import pandas as pd
 
+from nbatools.data.clubs import club
 from nbatools.data.court_evidence import EVENT_STATS
 from nbatools.data.optional import ActionLimit, action_rows, lineups, on_off
 from nbatools.data.player_games import CoverageGap
@@ -12,6 +13,7 @@ from nbatools.data.shots import SHOT_STATS
 from nbatools.deadlines import QueryWorkExpired
 from nbatools.engine.models import Context, PlayerRow, Presence, Sample, Shooting, Threshold
 from nbatools.engine.selection import UnsupportedOperation, threshold
+from nbatools.notes import Note
 
 CREDITS = {*EVENT_STATS, "clutch_events"}
 ROTATION = {"minutes", "plus_minus"}
@@ -164,6 +166,71 @@ def validate_basis(request, conditions, drill):
         raise UnsupportedOperation("Compare matched on/off minutes or differentials by player.")
 
 
+def _clock_slices(first, other, *, together):
+    """Partition the first player's verified time. Zero-length shifts add no time."""
+    changes = {}
+    for flag, spans in ((1, first), (2, other)):
+        for start, end in spans:
+            changes[start] = changes.get(start, 0) + flag
+            changes[end] = changes.get(end, 0) - flag
+    wanted = 3 if together else 1
+    state = previous = 0
+    result = []
+    for tick in sorted(changes):
+        if state == wanted and tick > previous:
+            if result and result[-1][1] == previous:
+                result[-1] = (result[-1][0], tick)
+            else:
+                result.append((previous, tick))
+        previous = tick
+        state += changes[tick]
+    return result
+
+
+def _elapsed(ticks):
+    minutes, seconds = divmod(ticks, 600)
+    return f"{minutes}:{seconds // 10:02}.{seconds % 10}"
+
+
+def _teammate_minutes(request, intervals, games, keys):
+    first, other = request.player_ids
+    on = intervals[intervals.presence_state.eq("on")]
+    pairs = on[on.player_id.eq(first)].merge(
+        on[on.player_id.eq(other)],
+        on=["game_id", "team_id"],
+        suffixes=("", "_other"),
+        validate="one_to_one",
+    )
+    if len(pairs) != len(request.game_ids):
+        raise CoverageGap("Both players must have verified rotations as teammates in every game.")
+    together = request.court_minutes == "together"
+    spans = [
+        _clock_slices(a, b, together=together)
+        for a, b in zip(pairs._spans, pairs._spans_other, strict=True)
+    ]
+    # The individual scoring differentials are not valid for a partial shift.
+    clocks = pairs[keys].assign(
+        presence_state=request.court_minutes,
+        minutes=[sum(b - a for a, b in ranges) / 600 for ranges in spans],
+        clock_ranges=[
+            ", ".join(f"{_elapsed(a)}–{_elapsed(b)}" for a, b in ranges) or "No interval"
+            for ranges in spans
+        ],
+    )
+    derived = games.merge(clocks, on=keys, validate="one_to_one")
+    if len(derived) != len(pairs):
+        raise CoverageGap("Missing games for these rotations.")
+    relation = "with" if together else "without"
+    return derived, Note(
+        "shared_intervals",
+        f"{pairs.player_name.iloc[0]} on the court {relation} {pairs.player_name_other.iloc[0]}. "
+        "Only verified rotation intervals count. Ranges use elapsed game time, including overtime. "
+        "Each matched game counts once, even with zero qualifying minutes.",
+        key=request.court_minutes,
+        count=len(pairs),
+    )
+
+
 def court_rows(request, rows, *, detail=False):
     """Replace the entire statistical basis. Preserve final outcome and identities only."""
     games = rows[rows.game_id.isin(request.game_ids)]
@@ -205,13 +272,22 @@ def court_rows(request, rows, *, detail=False):
                 explanation += (
                     "Q4 and overtime, 5:00 or less, within five points before the action. "
                 )
-            return derived, (
+            return derived, Note(
+                "clutch_credits" if request.basis == "clutch" else "shot_credits",
                 f"Checked {games.game_id.nunique()} games. {explanation}"
                 f"{derived.game_id.nunique()} games with qualifying actions before game filters. "
                 "Wins and losses are final outcomes. "
-                "A game counts only for subjects with a matching action."
+                "A game counts only for subjects with a matching action.",
+                count=len(request.game_ids),
             )
-        intervals = on_off(request.season, request.season_type, request.game_ids)
+        intervals = on_off(
+            request.season,
+            request.season_type,
+            request.game_ids,
+            include_spans=bool(request.court_minutes),
+        )
+        if request.court_minutes:
+            return _teammate_minutes(request, intervals, games[labels], keys)
         stats = [*keys, "presence_state", "minutes", "plus_minus"]
         derived = games[labels].merge(intervals[stats], on=keys, validate="one_to_many")
         if (
@@ -219,9 +295,11 @@ def court_rows(request, rows, *, detail=False):
             or not derived.groupby(keys).presence_state.nunique().eq(2).all()
         ):
             raise ValueError("Unpaired rotation measurements")
-        return derived, (
+        return derived, Note(
+            "matched_intervals",
             "On and off use matched NBA rotation intervals from the same games. "
-            "Plus/minus is the team scoring differential in those intervals."
+            "Plus/minus is the team scoring differential in those intervals.",
+            count=len(request.game_ids),
         )
     except QueryWorkExpired:
         raise
@@ -297,6 +375,7 @@ def lineup_rows(request, part):
                 team_name=teams.loc[unit.team_id],
                 group={"lineup": unit.lineup_id, "team": unit.team_id},
                 team_abbrs=(unit.team_abbr,),
+                club=club(unit.team_id, unit.team_abbr, request.season, request.season),
                 label=unit.team_abbr + " · " + unit.lineup_name,
                 answer_value=value,
             )
@@ -304,8 +383,9 @@ def lineup_rows(request, part):
     return (
         selected,
         _unit_sample(units),
-        (
+        Note(
+            "season_lineups",
             "NBA LeagueLineupViz season figures for five-player units with at least 10 minutes. "
-            "The source contains no individual game logs."
+            "The source contains no individual game logs.",
         ),
     )

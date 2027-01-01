@@ -6,11 +6,13 @@ from itertools import product
 import numpy as np
 import pandas as pd
 
+from nbatools.data.clubs import common_club
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.study import choices
 from nbatools.engine.study.table import Table, guard
 from nbatools.engine.uncertainty import MAX_ALTERNATIVES, MAX_RESOLUTIONS, Samples
+from nbatools.notes import Note
 
 
 def lookup(facts, reference, on):
@@ -114,13 +116,17 @@ def compare(stage, shape, previous):
     i, j = i[retained], j[retained]
     keys = left.keys.iloc[i].reset_index(drop=True)
     guard(len(group) * len(shape.columns), 3_000_000, "comparison values")
-    values, missing, ratios, upper = {}, {}, {}, {}
+    values, missing, ratios, upper, sums = {}, {}, {}, {}, {}
     for name, t, idx in ((stage.left, left, a), (stage.right, right, b)):
         for k, arr in t.values.items():
             values[name + "." + k] = arr[idx]
             missing[name + "." + k] = t.missing[k][idx]
             if k in t.upper:
                 upper[name + "." + k] = t.upper[k].take(idx)
+            if k in t.sums:
+                sums[name + "." + k] = tuple(
+                    name + "." + arg if isinstance(arg, str) else arg for arg in t.sums[k]
+                )
             if k in t.ratios:
                 ratios[name + "." + k] = tuple(x[idx] for x in t.ratios[k])
     samples = Samples(keys, group, np.ones(len(group), dtype=int), {}, [], decisions=decisions)
@@ -129,13 +135,18 @@ def compare(stage, shape, previous):
     notes = []
     if omitted:
         notes.append(
-            "Some subjects exceeded the linked comparison budget. Narrow the seasons or subjects."
+            Note(
+                "comparison_limit",
+                "Some subjects exceeded the linked comparison budget. Narrow "
+                "the seasons or subjects.",
+            )
         )
     for name, source, idx in ((stage.left, left, i), (stage.right, right, j)):
         for key in (
             "from_team",
             "to_team",
             "change_date",
+            "boundary_date",
             "window_size",
             "window_start",
             "window_end",
@@ -143,12 +154,15 @@ def compare(stage, shape, previous):
             if key not in source.meta:
                 continue
             col = source.meta[key]
-            field = name + "." + key if key.startswith("window") else key
+            field = name + "." + key if key.startswith(("window", "boundary")) else key
             meta[field] = np.array([col[n] if n < len(col) else None for n in idx])
     if "change_date" in meta:
         notes.append(
-            "Observed team changes. Short windows are included. This comparison does not "
-            "establish cause."
+            Note(
+                "observed_changes",
+                "Observed team changes. Short windows are included. This comparison does not "
+                "establish cause.",
+            )
         )
     return Table(
         shape,
@@ -161,10 +175,18 @@ def compare(stage, shape, previous):
         omitted=omitted,
         ratios=ratios,
         upper=upper,
+        sums=sums,
         shared={stage.right + "." + k: stage.on for k in right.values},
         labels=left.labels,
         excluded=excluded,
         parents={stage.left: i, stage.right: j},
+        # A league benchmark is not an additional sample for this player.
+        clubs=tuple(
+            common_club((left.club(x), right.club(y)))
+            if {"team", "player"}.intersection(stage.on)
+            else left.club(x)
+            for x, y in zip(i, j, strict=True)
+        ),
         parent_cases={stage.left: a, stage.right: b},
         open_keys=left.open_keys or right.open_keys,
         meta=meta,
@@ -187,6 +209,9 @@ def derive(stage, shape, source):
         labels=source.labels,
         ratios=source.ratios.copy(),
         upper=source.upper.copy(),
+        sums=source.sums.copy(),
+        roster_dates=source.roster_dates,
         parents={stage.source: np.arange(len(source.keys))},
+        clubs=source.clubs,
         open_keys=source.open_keys,
     )

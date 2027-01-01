@@ -21,6 +21,7 @@ from nbatools.data.schemas import (
 )
 from nbatools.data.verified import inventory, verify
 from nbatools.deadlines import QueryWorkExpired, remaining_query_work
+from nbatools.notes import Note
 
 WINDOWS = {
     "Q1": ("quarter", "1"),
@@ -293,9 +294,14 @@ def _select(partition, keys, periods, notes, fields, ids=None):
                 labels.append("plus/minus" if credit == "plus_minus" else credit.upper())
         if labels:
             subject = "player" if keys == PLAYER else "team"
+            fields_label = ", ".join(sorted(labels))
             notes.append(
-                f"Some {partition.competition} {subject} period totals differ from later game "
-                f"credits for {', '.join(sorted(labels))}. The affected period is unknown."
+                Note(
+                    "period_conflict",
+                    f"Some {partition.competition} {subject} period totals differ from later game "
+                    f"credits for {fields_label}. The affected period is unknown.",
+                    key=fields_label,
+                )
             )
     return subset
 
@@ -545,3 +551,23 @@ def period_rows(
             f"The {season} {kind} {label} boxes could not be verified against final games. "
             "Conflicting or incomplete period records cannot establish this result."
         ) from exc
+
+
+def period_scores(rows, season, kind, game_ids):
+    """Expose only reconciled scores. OT is combined, halves are never added twice."""
+    from nbatools.data.player_games import team_rows
+
+    try:
+        partition = _partition(season, kind, team_rows(rows), False)
+    except (DataSourceError, NoPeriods, KeyError, OSError, ValueError):
+        return {}
+    selected = partition.rows
+    return {
+        game: {
+            int(team): {
+                r.period: int(r.pts) for r in group.itertuples() if r.period not in ("H1", "H2")
+            }
+            for team, group in game_rows.groupby("team_id")
+        }
+        for game, game_rows in selected[selected.game_id.isin(game_ids)].groupby("game_id")
+    }

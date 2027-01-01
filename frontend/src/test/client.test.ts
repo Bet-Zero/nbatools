@@ -366,3 +366,31 @@ describe("admin feedback client", () => {
     );
   });
 });
+
+it("keeps a voluntary retry idempotent and leaves the active search link out of the feedback source", async () => {
+  window.history.replaceState(null, "", "/results?draft=local#saved-question");
+  const message = {
+    submission_id: "00000000-0000-4000-8000-000000000041",
+    query: "sample",
+    feedback_source: "user_submitted" as const,
+    feedback_type: "wrong_answer" as const,
+  };
+  mockFetch
+    .mockResolvedValueOnce(
+      textResponse("Try later", { ok: false, status: 503 }),
+    )
+    .mockResolvedValueOnce(
+      jsonResponse({ ok: true, disabled: true, stored: false }),
+    );
+  await expect(postQueryFeedback(message)).rejects.toThrow();
+  expect(mockFetch).toHaveBeenCalledTimes(1);
+  await postQueryFeedback(message);
+  expect(mockFetch).toHaveBeenCalledTimes(2);
+  for (const [, options] of mockFetch.mock.calls) {
+    expect(options.headers["X-NBATools-Idempotency-Key"]).toBe(
+      message.submission_id,
+    );
+    expect(JSON.parse(options.body).source_page).toBe("/results");
+    expect(options.body).not.toMatch(/draft|saved-question/);
+  }
+});

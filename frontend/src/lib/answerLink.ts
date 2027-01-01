@@ -3,6 +3,7 @@ import type { ResolvedRequest, SearchResult, StudyRequest } from "../api/study";
 import { isStudy } from "../api/study";
 import {
   measures,
+  shapes,
   operations,
   modes,
   clocks,
@@ -10,12 +11,14 @@ import {
 } from "./studies";
 import catalog from "../api/statLines.json";
 import {
+  keyFor,
   floorLabels,
   comparisons,
   cutoffLimits,
   sampleKeyAllowed,
 } from "./statLines";
 import {
+  battleStats,
   metricLabels,
   contexts,
   periods,
@@ -30,6 +33,9 @@ import {
 } from "../api/search";
 import {
   calculationLabels,
+  rates,
+  groups,
+  canSetAttempts,
   groupLabels,
   seasonName,
   negative,
@@ -193,7 +199,7 @@ export function validIds(ids: unknown, limit = 64) {
   );
 }
 
-function validSeason(value: unknown): value is string {
+export function validSeason(value: unknown): value is string {
   return (
     typeof value === "string" &&
     /^\d{4}-\d\d$/.test(value) &&
@@ -218,6 +224,7 @@ export function validRequest(value: unknown): value is ResolvedRequest {
   if (
     !record(value, [
       "season",
+      "matchup",
       "analysis",
       "end_season",
       "season_type",
@@ -229,6 +236,8 @@ export function validRequest(value: unknown): value is ResolvedRequest {
       "sequence",
       "width",
       "split_by_player",
+      "split_difference",
+      "court_minutes",
       "overlap",
       "player_ids",
       "team_ids",
@@ -242,9 +251,114 @@ export function validRequest(value: unknown): value is ResolvedRequest {
       "min_attempts",
       "rank",
       "limit",
+      "include_ties",
     ])
   )
     return false;
+  if (value.matchup !== undefined) {
+    const m = value.matchup;
+    if (
+      !record(m) ||
+      value.subject !== "team" ||
+      value.metric !== "win_pct" ||
+      value.calculation !== "record" ||
+      value.analysis ||
+      value.period ||
+      value.player_ids ||
+      (value.basis && value.basis !== "game") ||
+      value.sequence ||
+      value.split_by_player ||
+      value.opponent_ids ||
+      value.minimum !== 1 ||
+      value.min_attempts ||
+      value.rank ||
+      value.limit ||
+      !Array.isArray(value.steps) ||
+      value.steps.length
+    )
+      return false;
+    if (m.kind === "matrix") {
+      if (!record(m, ["kind", "ranking", "pair"]) || value.group_by !== "team")
+        return false;
+      if (m.ranking !== undefined) {
+        const rule = m.ranking;
+        if (
+          !record(rule, ["clock", "order", "size"]) ||
+          !between(rule.size, 1, 30) ||
+          (rule.order !== "asc" && rule.order !== "desc") ||
+          (rule.clock !== "entering" &&
+            rule.clock !== "final" &&
+            !(rule.clock === "as_of" && value.end_date)) ||
+          value.team_ids ||
+          value.season_type !== "Regular Season" ||
+          (value.end_season && value.season !== value.end_season) ||
+          (m.pair !== undefined &&
+            (!Array.isArray(m.pair) ||
+              m.pair.length !== 2 ||
+              !validIds(m.pair, 2)))
+        )
+          return false;
+      } else if (
+        m.pair !== undefined ||
+        !Array.isArray(value.team_ids) ||
+        value.team_ids.length < 2 ||
+        value.team_ids.length > 16
+      )
+        return false;
+    } else if (
+      m.kind !== "frequency" ||
+      (value.team_ids != null &&
+        (!Array.isArray(value.team_ids) ||
+          value.team_ids.length !== 1 ||
+          m.denominator !== "eligible")) ||
+      (value.group_by !== "all" &&
+        !(
+          value.group_by === "team" &&
+          m.denominator === "eligible" &&
+          !m.band
+        )) ||
+      !record(m, [
+        "kind",
+        "stat",
+        "direction",
+        "margin",
+        "exact_margin",
+        "lose",
+        "also_more",
+        "secondary_margin",
+        "exact_secondary",
+        "denominator",
+        "band",
+        "cuts",
+      ]) ||
+      (m.also_more !== undefined && m.lose !== undefined) ||
+      ![
+        m.stat,
+        ...(m.also_more === undefined ? [] : [m.also_more]),
+        ...(m.lose === undefined ? [] : [m.lose]),
+        ...(m.band === undefined ? [] : [m.band]),
+      ].every((k) => typeof k === "string" && battleStats.includes(k)) ||
+      !between(m.margin, 1, 1000) ||
+      (m.exact_margin !== undefined && typeof m.exact_margin !== "boolean") ||
+      (m.secondary_margin !== undefined &&
+        !between(m.secondary_margin, 1, 1000)) ||
+      (m.exact_secondary !== undefined &&
+        typeof m.exact_secondary !== "boolean") ||
+      (!m.lose &&
+        !m.also_more &&
+        ((m.secondary_margin ?? 1) !== 1 || m.exact_secondary)) ||
+      !(m.direction === "more" || m.direction === "fewer") ||
+      !(m.denominator === "eligible" || (m.denominator === "all" && !m.band)) ||
+      !Array.isArray(m.cuts) ||
+      m.cuts.length > 12 ||
+      !!m.cuts.length !== !!m.band ||
+      !m.cuts.every(
+        (k, i, a) =>
+          Number.isFinite(k) && Math.abs(k) <= 100000 && (!i || k > a[i - 1]),
+      )
+    )
+      return false;
+  }
   const by = value.group_by;
   const grouped = Array.isArray(by)
     ? by.length > 0 &&
@@ -325,6 +439,15 @@ export function validRequest(value: unknown): value is ResolvedRequest {
         (by === "player" ||
           by === "player_venue" ||
           (Array.isArray(by) && by.includes("player"))))) &&
+    (value.court_minutes == null ||
+      ((value.court_minutes === "together" ||
+        value.court_minutes === "without") &&
+        value.basis === "on_off" &&
+        !value.analysis &&
+        value.metric === "minutes" &&
+        (value.calculation === "total" || value.calculation === "average") &&
+        Array.isArray(value.player_ids) &&
+        value.player_ids.length === 2)) &&
     (value.subject !== "team" ||
       value.basis === "lineup" ||
       (!value.player_ids &&
@@ -339,15 +462,69 @@ export function validRequest(value: unknown): value is ResolvedRequest {
     (value.min_attempts == null ||
       between(value.min_attempts, 1, 2147483647)) &&
     (value.limit == null || between(value.limit, 1, 100000)) &&
+    (value.include_ties == null ||
+      value.include_ties === false ||
+      (value.include_ties === true &&
+        !!value.rank &&
+        !!value.limit &&
+        !value.analysis &&
+        !value.matchup)) &&
     (value.rank === null ||
       (value.calculation !== "games" &&
-        (value.rank === "desc" || value.rank === "asc")))
+        (value.rank === "desc" || value.rank === "asc"))) &&
+    validDirection(value as unknown as GameRequest)
+  );
+}
+
+/** Direction belongs to a resolved, comparable teammate split only. */
+export function validDirection(q: GameRequest) {
+  if (q.split_difference === undefined) return true;
+  const subject = q.player_ids?.[0];
+  const comparable = rates.has(q.metric)
+    ? q.metric !== "win_pct" &&
+      (q.calculation === "rate" || q.calculation === "average")
+    : (q.calculation === "average" || q.calculation === "total") &&
+      (!!keyFor(q.metric, q.calculation) ||
+        ["game_score", "double_double", "triple_double"].includes(q.metric));
+  // Other players can constrain the sample, but neither operand may
+  // also be tested for presence (including inside a Boolean expression).
+  function independent(step: Step): boolean {
+    if ("op" in step) return step.conditions.every(independent);
+    return (
+      !("player_id" in step) ||
+      (step.player_id !== subject && step.player_id !== q.split_by_player)
+    );
+  }
+  return (
+    (q.split_difference === "with_minus_without" ||
+      q.split_difference === "without_minus_with") &&
+    !!q.split_by_player &&
+    q.subject !== "team" &&
+    q.player_ids?.length === 1 &&
+    q.player_ids[0] !== q.split_by_player &&
+    groups(q).join() === "player" &&
+    (!q.basis || q.basis === "game") &&
+    !q.period &&
+    !q.sequence &&
+    !q.matchup &&
+    !q.court_minutes &&
+    !q.width &&
+    !q.rank &&
+    !q.limit &&
+    comparable &&
+    (!q.min_attempts || canSetAttempts.has(q.metric)) &&
+    (!q.analysis ||
+      (q.analysis.measures.length === 1 &&
+        q.analysis.measures[0] === keyFor(q.metric, q.calculation))) &&
+    q.steps.every(independent)
   );
 }
 
 // Match the public adapters' aggregate limits on the entire JSON envelope.
 // Omitted object fields (undefined) don't count toward the wire budget.
-export function budgetError(input: SearchInput): string | null {
+export function budgetError(
+  input: SearchInput | { interpret: string; previous: ResolvedRequest },
+): string | null {
   const english = "query" in input;
   const bytes = new TextEncoder().encode(JSON.stringify(input)).length;
   if (bytes > (english ? 4096 : 8192)) {
@@ -384,10 +561,14 @@ export function shareUrl(result: SearchResult): string {
   const page: SearchPage = {
     request,
     generation,
-    offset,
-    page_size,
+    // A local sort is presentation only. Its row offset would point to
+    // different names in the unsorted server result.
+    offset: "display_order" in result && result.display_order ? 0 : offset,
+    page_size: Math.min(page_size, 50),
     drill: drill ?? undefined,
-    ...("view" in result ? { view: result.view } : {}),
+    ...("view" in result
+      ? { view: result.view, order_by: result.order_by }
+      : {}),
   };
   // A copied link must pass exactly the same checks as a received link.
   const hash = PREFIX + encodeURIComponent(JSON.stringify(page));
@@ -408,6 +589,7 @@ export function sharedPage(hash: string): SearchPage | null {
         "page_size",
         "drill",
         "view",
+        "order_by",
       ]) ||
       !validRequest(page.request) ||
       typeof page.generation !== "string" ||
@@ -422,6 +604,23 @@ export function sharedPage(hash: string): SearchPage | null {
           !page.request.stages.some((s) => s.name === page.view)))
     )
       return null;
+    if (page.order_by !== undefined) {
+      if (
+        page.drill !== undefined ||
+        !isStudy(page.request) ||
+        typeof page.order_by !== "string" ||
+        page.order_by.length > 97 ||
+        !/^-?[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/.test(page.order_by)
+      )
+        return null;
+      const view = String(page.view ?? page.request.stages.at(-1)?.name);
+      if (
+        !shapes(page.request.stages)
+          .get(view)
+          ?.columns.includes(page.order_by.replace(/^-/, ""))
+      )
+        return null;
+    }
     const search = page as unknown as SearchPage;
     return budgetError(search) ? null : search;
   } catch {
@@ -474,7 +673,6 @@ function validLine(request: Record<string, unknown>) {
     (!request.basis || request.basis === "game") &&
     !request.period &&
     !request.sequence &&
-    !request.split_by_player &&
     request.minimum === 1 &&
     request.min_attempts == null &&
     by.includes(subject) &&
@@ -535,9 +733,14 @@ function validStudy(value: unknown): value is StudyRequest {
   const number = (v: unknown) =>
     typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 100000;
   const operand = (v: unknown) => ref(v) || number(v);
-  const list = (v: unknown, item: (a: unknown) => boolean, n = 16, min = 0) =>
+  const list = (
+    v: unknown,
+    item: (a: unknown) => boolean,
+    n = 16,
+    min = 0,
+  ): v is unknown[] =>
     Array.isArray(v) && between(v.length, min, n) && v.every(item);
-  const keys = (v: unknown) => list(v, name, 6);
+  const keys = (v: unknown): v is string[] => list(v, name, 6);
   const positive = (v: unknown) => v === undefined || between(v, 1, 100000);
   const bool = (v: unknown) => v === undefined || typeof v === "boolean";
   const test = (v: unknown) =>
@@ -618,12 +821,15 @@ function validStudy(value: unknown): value is StudyRequest {
         "percentile",
         "weight",
         "within",
+        "focus_id",
         "top",
       ]) ||
         !ref(r.column) ||
         !bool(r.percentile) ||
         (r.order !== "asc" && r.order !== "desc") ||
         !positive(r.top) ||
+        (r.focus_id !== undefined &&
+          (!between(r.focus_id, 1, 2147483647) || r.top !== undefined)) ||
         (r.within !== undefined && !keys(r.within)) ||
         (r.weight !== undefined && !ref(r.weight)))
     )
@@ -641,14 +847,17 @@ function validStudy(value: unknown): value is StudyRequest {
         return record(s, [...base, "source"]) && prior(s.source);
       case "summary":
         return (
-          record(s, [...base, "source", "by", "metrics"]) &&
+          record(s, [...base, "source", "by", "metrics", "count_empty"]) &&
+          bool(s.count_empty) &&
           prior(s.source) &&
           keys(s.by) &&
+          (!s.count_empty || !s.by.length) &&
           list(
             s.metrics,
             (m) =>
               record(m, ["id", "op", "column", "weight"]) &&
               name(m.id) &&
+              (!s.count_empty || m.op === "count" || m.op === "distinct") &&
               typeof m.op === "string" &&
               [
                 "count",
@@ -661,7 +870,7 @@ function validStudy(value: unknown): value is StudyRequest {
                 "max",
               ].includes(m.op) &&
               (m.op === "count" ? m.column === undefined : ref(m.column)) &&
-              (m.weight === undefined || ref(m.weight)),
+              (m.weight === undefined || (m.op === "mean" && ref(m.weight))),
             12,
             1,
           )
@@ -674,14 +883,22 @@ function validStudy(value: unknown): value is StudyRequest {
     }
     if (
       !validSeason(s.season) ||
-      (s.end_season != null && !validSeason(s.end_season)) ||
+      (s.end_season != null &&
+        (!validSeason(s.end_season) || s.end_season < s.season)) ||
       !(s.season_type === "Regular Season" || s.season_type === "Playoffs")
     )
       return false;
     if (s.kind === "ratings")
       return (
-        record(s, src) &&
-        list(s.measures, (k) => choice(k, ratingMeasures), 4, 1)
+        record(s, [...src, "player_ids"]) &&
+        (s.player_ids === undefined || validIds(s.player_ids)) &&
+        list(
+          s.measures,
+          (k) => choice(k, ratingMeasures) && !(s.player_ids && k === "pace"),
+          4,
+          1,
+        ) &&
+        new Set(s.measures).size === s.measures.length
       );
     return (
       record(s, [
@@ -754,7 +971,8 @@ function validStudy(value: unknown): value is StudyRequest {
       )
     );
   }
-  for (const stage of value.stages) {
+  const stages = value.stages;
+  for (const stage of stages) {
     if (
       !record(stage) ||
       !name(stage.name) ||
@@ -762,6 +980,61 @@ function validStudy(value: unknown): value is StudyRequest {
       !validStage(stage)
     )
       return false;
+    if (stage.kind === "summary" && stage.count_empty) {
+      const summary = stage as Extract<
+        StudyRequest["stages"][number],
+        { kind: "summary" }
+      >;
+      const source = shapes(stages.slice(0, seen.size)).get(summary.source);
+      const columns = summary.metrics.map((m) => m.id);
+      if (
+        !source ||
+        new Set(columns).size !== columns.length ||
+        columns.some((c) =>
+          ["rank", "ties", "percentile", "equal"].includes(c),
+        ) ||
+        summary.metrics.some(
+          (m) => m.op === "distinct" && !source.keys.includes(m.column!),
+        )
+      )
+        return false;
+    }
+    if (record(stage.rank) && stage.rank.focus_id !== undefined) {
+      // Focus narrows the final display only. Filtering before ranking would
+      // give a selected player a misleading rank of one.
+      if (stage !== stages.at(-1)) return false;
+      const last = stage as StudyRequest["stages"][number];
+      if (
+        (last.kind !== "games" && last.kind !== "ratings") ||
+        last.player_ids ||
+        (last.kind === "games" &&
+          (last.team_ids || last.subtotals?.length || last.grid))
+      )
+        return false;
+      const rank = last.rank!;
+      const within = rank.within ?? [];
+      const shape = shapes([last]).get(last.name)!;
+      const remaining = shape.keys.filter((k) => !within.includes(k));
+      if (
+        new Set(shape.keys).size !== shape.keys.length ||
+        new Set(within).size !== within.length ||
+        !within.every((k) => shape.keys.includes(k)) ||
+        (last.kind === "games" &&
+          remaining[0] !== (last.subject ?? "player")) ||
+        remaining.length !== 1 ||
+        !["player", "team"].includes(remaining[0]) ||
+        !shape.columns.includes(rank.column) ||
+        rank.column === "percentile" ||
+        (rank.weight !== undefined &&
+          (!rank.percentile ||
+            (rank.weight !== "equal" &&
+              (!shape.columns.includes(rank.weight) ||
+                ["percentile", "first_date", "last_date"].includes(
+                  rank.weight,
+                )))))
+      )
+        return false;
+    }
     seen.add(stage.name);
   }
   return true;

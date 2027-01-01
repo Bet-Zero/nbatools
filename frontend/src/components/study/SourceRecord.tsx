@@ -1,6 +1,8 @@
+import { studyInputs, appearanceView } from "../explore/studyGames";
 import type { Game } from "../../api/search";
-import type { Action, Support } from "../../api/study";
-import { gameStat } from "../../lib/resultDisplay";
+import { gameCell, gameLabel, finalScore } from "../explore/logs";
+import type { Action, Support, GameStage } from "../../api/study";
+import { gameStat, basketballNumber } from "../../lib/resultDisplay";
 import { readable } from "../../lib/studies";
 import styles from "./Study.module.css";
 
@@ -37,7 +39,7 @@ function EventLine({ action: a, game: g }: { action: Action; game: Game }) {
     </>
   );
 }
-function BoxLine({ game: g }: { game: Game }) {
+function BoxLine({ game: g, keys }: { game: Game; keys?: string[] }) {
   const stats = g.stats;
   return (
     <>
@@ -49,17 +51,23 @@ function BoxLine({ game: g }: { game: Game }) {
           {Number(stats.overtimes) > 0 && " · " + stats.overtimes + " OT"}
         </strong>
       )}
-      <div>
-        {g.pts ?? "—"} PTS · {gameStat("reb", g.reb, stats)} REB ·{" "}
-        {g.ast ?? "—"} AST
-        {stats?.period && (
-          <>
-            {" "}
-            · {gameStat("fgm", stats.fgm, stats)}/
-            {gameStat("fga", stats.fga, stats)} FG
-          </>
-        )}
-      </div>
+      {keys?.length ? (
+        <div>
+          {keys.map((k) => gameCell(g, k) + " " + gameLabel(k)).join(" · ")}
+        </div>
+      ) : (
+        <div>
+          {g.pts ?? "—"} PTS · {gameStat("reb", g.reb, stats)} REB ·{" "}
+          {g.ast ?? "—"} AST
+          {stats?.period && (
+            <>
+              {" "}
+              · {gameStat("fgm", stats.fgm, stats)}/
+              {gameStat("fga", stats.fga, stats)} FG
+            </>
+          )}
+        </div>
+      )}
       {stats?.period && g.player_id != null && (
         <small>
           {stats.role ? stats.role + " · " : ""}
@@ -107,13 +115,20 @@ function fields(
     <dl className={styles.facts}>
       {Object.entries(values).map(([key, v]) => {
         const raw = key.replace(/^sample_/, "");
-        const label = key.startsWith("sample_")
-          ? "Game sample · " + readable(raw)
-          : readable(key);
+        const label = key.startsWith("test_")
+          ? readable(key.slice(5))
+          : key.startsWith("sample_")
+            ? "Game sample · " + readable(raw)
+            : readable(key);
         let value: string | number =
           v == null ? "—" : typeof v === "boolean" ? Number(v) : v;
         if (typeof v === "number") {
-          if (raw === "minutes") value = clock(v * 60);
+          if (
+            (raw === "test_matched" || raw === "test_eligible") &&
+            [0, 1].includes(v)
+          )
+            value = v ? "Yes" : "No";
+          else if (raw === "minutes") value = clock(v * 60);
           else if (raw === "clock_seconds_remaining") value = clock(v);
           else if (
             [
@@ -128,7 +143,7 @@ function fields(
               "win_pct",
             ].includes(raw)
           )
-            value = (v * 100).toFixed(2) + "%";
+            value = basketballNumber(v, true);
           else if (!Number.isInteger(v)) value = Number(v.toFixed(4));
         }
         return (
@@ -144,33 +159,92 @@ function fields(
 export default function SourceRecord({
   record,
   game: g,
+  compact = false,
+  fields: preferred,
+  stage,
 }: {
   record: Support;
   game: Game;
+  compact?: boolean;
+  fields?: string[];
+  stage?: GameStage;
 }) {
   const { action, context } = record;
+  const keys = stage && !action ? preferred : undefined;
+  const display = keys
+    ? appearanceView([{ ...record, game: g }], keys)![0].game
+    : g;
+  const primary =
+    keys ??
+    (stage && !compact && !action && !g.stats?.period
+      ? studyInputs(stage).slice(0, 6)
+      : []);
+  const defaults = primary.length ? primary : ["pts", "reb", "ast"];
+  const conditions = new Set<string>(
+    [...(stage?.steps ?? []), ...(stage?.window?.after ?? [])].flatMap((t) =>
+      "stat" in t &&
+      (!t.owner || t.owner === "subject") &&
+      !defaults.includes(t.stat)
+        ? [t.stat]
+        : [],
+    ),
+  );
+  const more =
+    !compact &&
+    !action &&
+    stage?.window &&
+    context &&
+    Object.keys(context).every((k) => k === "ordinal" || k === "gap");
   return (
     <>
-      <div>
-        {g.team_abbr} vs {g.opponent_team_abbr} · {g.venue}
-        {!g.stats?.period && " · Final " + g.wl} · #{g.game_id}
-      </div>
-      {action ? <EventLine action={action} game={g} /> : <BoxLine game={g} />}
-      {context && Object.keys(context).length > 0 && (
+      {!compact && (
+        <div>
+          {g.team_abbr} vs {g.opponent_team_abbr} · {g.venue}
+          {!g.stats?.period &&
+            " · Final " +
+              g.wl +
+              (g.stats?.team_pts != null && g.stats.opp_pts != null
+                ? " " + finalScore(g)
+                : "")}
+        </div>
+      )}
+      {action ? (
+        <EventLine action={action} game={g} />
+      ) : primary.length && !g.stats?.period ? (
+        <div>
+          {primary
+            .map((k) => gameCell(display, k) + " " + gameLabel(k))
+            .join(" · ")}
+        </div>
+      ) : (
+        <BoxLine game={display} keys={keys} />
+      )}
+      {!action && conditions.size > 0 && (
+        <div>
+          {[...conditions]
+            .map((k) => gameCell(g, k) + " " + gameLabel(k))
+            .join(" · ")}
+        </div>
+      )}
+      {!more && context && Object.keys(context).length > 0 && (
         <div>{fields(context)}</div>
       )}
-      <details>
-        <summary>
-          {action ? "Action credits and IDs" : "Box score and IDs"}
-        </summary>
-        {fields({
-          ...g.stats,
-          team_id: g.team_id,
-          opponent_id: g.opponent_team_id,
-          player_id: g.player_id,
-          ...action,
-        })}
-      </details>
+      {!compact && (
+        <details>
+          <summary>
+            {action ? "Action credits and IDs" : "More game details"}
+          </summary>
+          {more && fields(context)}
+          {fields({
+            ...g.stats,
+            game_id: g.game_id,
+            team_id: g.team_id,
+            opponent_id: g.opponent_team_id,
+            player_id: g.player_id,
+            ...action,
+          })}
+        </details>
+      )}
     </>
   );
 }

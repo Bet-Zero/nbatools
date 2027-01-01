@@ -418,14 +418,26 @@ export function Calculations({
                   value={rank.order}
                   change={(order) => apply({ order })}
                 />
-                <Numeric
-                  label="Top ranks, including ties"
-                  optional
-                  value={rank.top}
-                  change={(v) =>
-                    apply({ top: Number.isNaN(v) ? undefined : v })
-                  }
-                />
+                {rank.focus_id !== undefined ? (
+                  <Numeric
+                    label="Show only this NBA ID after ranking"
+                    max={2147483647}
+                    optional
+                    value={rank.focus_id}
+                    change={(v) =>
+                      apply({ focus_id: Number.isNaN(v) ? undefined : v })
+                    }
+                  />
+                ) : (
+                  <Numeric
+                    label="Top ranks, including ties"
+                    optional
+                    value={rank.top}
+                    change={(v) =>
+                      apply({ top: Number.isNaN(v) ? undefined : v })
+                    }
+                  />
+                )}
               </>
             )}
           </div>

@@ -3,8 +3,9 @@
 import re
 from dataclasses import dataclass, field
 
-from nbatools.interpretation.language import Clarification, Unsupported, unique
-from nbatools.interpretation.measures import STAT
+from nbatools.interpretation.calendar import CALENDAR_SCOPE
+from nbatools.interpretation.language import GAME_DATES, Clarification, Unsupported, unique
+from nbatools.interpretation.measures import COMPARISON, STAT, inferred_margin, threshold
 from nbatools.interpretation.situations import extract_situations
 
 
@@ -16,6 +17,8 @@ class Context:
     players: bool = False
     teams: bool = False
     period: str | None = None
+    record_test: dict | None = None
+    point_results: list[tuple[str | None, str, str | None]] = field(default_factory=list)
 
     def mark(self, **condition):
         # A separate marker prevents a nearby player from taking ownership of a
@@ -23,6 +26,39 @@ class Context:
         self.steps.append(condition)
         tag = "a" if condition.get("field") in {"role", "position", "rookie"} else "c"
         return f" @{tag}{len(self.steps) - 1} "
+
+    def point_result(self, match):
+        head = match.string[: match.start()]
+        if re.search(r"\b(?:score|scored|scoring|total|average|between \d+ and) $", head):
+            return match[0]
+        self.point_results.append(match.groups())
+        return f"@result{len(self.point_results) - 1} "
+
+    def resolve_results(self, text: str, team: bool, notes: list[str]):
+        """Bind 'N-point wins' only after resolving players, clubs and opponents."""
+        if not self.point_results:
+            return text
+
+        def bind(match):
+            before, number, after = self.point_results[int(match[1])]
+            result = match[2]
+            # Soft language cues from the 2015-16 through 2024-25 regular seasons:
+            # 99.5th percentile absolute margin and 0.5th percentile team score.
+            # Explicit scoring and 'by N' never pass through this choice.
+            if team and int(number) <= 45:
+                if not (before or after):
+                    before = inferred_margin(number, False, notes)
+                stat = "final_abs_margin" if self.period else "abs_margin"
+                return result + self.mark(**threshold(stat, number, before, after))
+            if team and int(number) < 78:
+                raise Clarification("Do the points describe the team's score or the final margin?")
+            actor = "team" if team else "player"
+            notes.append(f"Using points scored by the {actor} in those games.")
+            if not (before or after) and int(number):
+                notes.append(f"Using at least {number} points.")
+            return self.mark(**threshold("pts", number, before, after)) + result
+
+        return _MARKED_RESULT.sub(bind, text)
 
     def player_conditions(self, expression: str, conditions: list[dict]):
         """Make personal attributes available to the same logic as box thresholds."""
@@ -56,8 +92,8 @@ _ROUNDS = {
 _PLAYOFF_MEASURES = {
     "drought": r"(?:longest )?(?:playoff|postseason) droughts?",
     "appearances": r"(?:playoff|postseason|finals) appearances?",
-    "series_wins": r"series (?:wins|won)|won (?:the )?series",
-    "series_losses": r"series (?:losses|lost)|lost (?:the )?series",
+    "series_wins": r"series (?:wins?|won|victor(?:y|ies))|won (?:the )?series",
+    "series_losses": r"series (?:loss(?:es)?|lost|defeats?)|lost (?:the )?series",
     "series_count": r"(?<!by )(?<!in )(?<!per )(?<!and )series(?! clinching)(?: count| played)?",
     "titles": r"(?:nba )?(?:titles?|championships?|rings?)",
 }
@@ -68,6 +104,82 @@ _SITUATION = re.compile(
     r"\b(?:(opponent|opposing) )?(?:facing )?"
     r"(elimination|close ?out|deciding|winner take all|clincher|series clinching|comeback)s?\b"
 )
+
+
+_SEASON = r"(?:(?:19|20)\d\d(?:-\d\d)?|(?:this|last|previous) season)"
+
+
+def dated_games(text):
+    """A leading date question requests games. In 'record when' it introduces a predicate."""
+    prefix = GAME_DATES.match(text)
+    if not prefix:
+        return text, False
+    clause = text[prefix.end() :]
+    # A series was won on its clincher. Winning *in* the Finals can mean
+    # any game of that round, so require the series as the direct object.
+    if series := re.fullmatch(
+        rf"(.+?) (win|lose|won|lost) (?:the )?({_SEASON} )?(?:nba )?"
+        rf"(conference finals|finals|title|championship)((?: in)? {_SEASON})?",
+        clause,
+    ):
+        result = "clincher wins" if series[2] in {"win", "won"} else "opponent clincher losses"
+        stage = "conference finals" if series[4] == "conference finals" else "finals"
+        clause = f"{series[1]} {result} {series[3] or ''}{stage}{series[5] or ''}"
+    if event := re.search(
+        r"\b(first|last|most recently) (play|meet|face|beat|lose to|score|record|get|have)\b",
+        clause,
+    ):
+        order = "first" if event[1] == "first" else "last"
+        # Select the first or last match after applying opponent and event filters.
+        clause = f"{order} game " + clause[: event.start()] + clause[event.start(2) :]
+    return "list games " + clause, True
+
+
+def winner_question(text: str, notes: list[str]) -> str:
+    """The series winner won its clincher. A numbered game has a different winner test."""
+    if re.search(r"\b(?:mvp|most valuable player)\b", text):
+        raise Unsupported("The game records do not establish award winners.")
+    season = _SEASON
+    text = re.sub(
+        rf"^(?:who (?:were|are) (?:the )?)?({season} )?(?:nba )?"
+        rf"(?:champions?|champs|finals winners?)( (?:in )?{season})?$",
+        r"who won \1finals\2",
+        text,
+    )
+    if re.fullmatch(r"who (?:won|lost)(?: the game)?", text):
+        raise Clarification("Which game, date or series do you mean?")
+    text = re.sub(
+        r"^(?:who|which teams?|what teams?) (?:beat|defeated) ", "teams wins against ", text
+    )
+    question = re.match(r"^(?:who|which teams?|what teams?) (won|lost) (?:the )?", text)
+    if not question:
+        return text
+    body = text[question.end() :]
+    won = question[1] == "won"
+    result = "wins" if won else "losses"
+    if body in {"today", "yesterday"} or re.search(r"\bgame [1-7]\b", body):
+        return f"teams {result} count {body}"
+    body = re.sub(
+        rf"^({season} )?(east|west)(?:ern)?(?: conference)?(?=$| (?:in )?{season}$)",
+        r"\1\2ern conference finals",
+        body,
+    )
+    if winner := re.fullmatch(
+        rf"({season} )?(?:nba )?(?:(eastern |western )?(conference )?finals|"
+        rf"playoffs|championship|title)( (?:in )?{season})?",
+        body,
+    ):
+        year, region, conference, tail = winner.groups()
+        if region:
+            notes.append(f"Using the {region.title()}Conference Finals series result.")
+        clincher = "clincher" if won else "opponent clincher"
+        return (
+            f"{region or ''}teams {year or ''}{conference or ''}finals "
+            f"{clincher} {result} count{tail or ''}"
+        )
+    if re.search(r"\bfinals\b", text) and not re.search(r"\bgames?\b", text):
+        raise Clarification("Which Finals series or game do you want the winner of?")
+    return text
 
 
 def _postseason(text: str, context: Context):
@@ -193,9 +305,35 @@ _PERIODS = {
 _PERIOD = re.compile(r"\b(?:" + "|".join(f"(?P<{k}>{v})" for k, v in _PERIODS.items()) + r")s?\b")
 
 
+def temporal_scope(text):
+    """Only treat 'during' as 'in' when it introduces a time or a sample."""
+
+    def temporal(match):
+        rest = text[match.end() :]
+        if (
+            CALENDAR_SCOPE.match(rest)
+            or _PERIOD.match(rest.removeprefix("the "))
+            or re.match(
+                r"(?:(?:the|his|their|a|1) )?(?:first|last|past|career|rookie season|single|games?|"
+                r"home|away|road|wins?|loss(?:es)?|victories|defeats?)\b",
+                rest,
+            )
+        ):
+            return "in "
+        return match[0]
+
+    return re.sub(r"\bduring ", temporal, text)
+
+
 def _period(text: str, context: Context):
     if re.search(r"\bhalf of (?:the )?(?:season|year|(?:19|20)\d\d)\b", text):
         raise Unsupported("Give a date range to select part of a season.")
+
+    text = re.sub(
+        r"\b(?:without (?:any )?|no )(?:overtime|ot)\b",
+        lambda _: context.mark(stat="overtimes", min_value=0, max_value=0),
+        text,
+    )
 
     # Overtime games use complete boxes, while scoring in OT uses a period box.
     def extra(match):
@@ -205,8 +343,8 @@ def _period(text: str, context: Context):
         )
 
     text = re.sub(
-        r"\b(?:(double|triple) )?(?:(?:went|go|going) to (?:overtime|ot)|"
-        r"(?:overtime|ot)(?= (?:(?:home|road|away|neutral) )?(?:games?|wins?|losses|loss)\b))",
+        r"\b(?:(double|triple) )?(?:(?:games? that )?(?:went|go|going) to (?:overtime|ot)|"
+        rf"(?:overtime|ot)(?= (?:(?:home|road|away|neutral) )?(?:games?\b|{_RESULT})))",
         extra,
         text,
     )
@@ -217,10 +355,20 @@ def _period(text: str, context: Context):
     return _PERIOD.sub(" ", text)
 
 
+_RESULT = r"(?:wins?|loss(?:es)?|victor(?:y|ies)|defeats?)\b"
+_GAME_CONTEXT = r"(?:@c\d+|home|road|away|neutral)"
+_MARKED_RESULT = re.compile(rf"@result(\d+) ((?:{_GAME_CONTEXT} )*{_RESULT})")
+_POINT_RESULT = re.compile(
+    rf"(?<!\S)(?:({COMPARISON}) )?(\d+)(\+| or more| or fewer)? pts "
+    rf"(?=(?:(?:regular season|playoff|postseason|{_GAME_CONTEXT}) )*{_RESULT})"
+)
+
+
 def extract_context(text: str, notes: list[str]):
     context = Context()
     text = _period(text, context)
-    text = extract_situations(" ".join(text.split()), context, notes)
+    text = _POINT_RESULT.sub(context.point_result, " ".join(text.split()))
+    text = extract_situations(text, context, notes)
     text = _population(text, context)
     text = _postseason(text, context)
     if context.playoffs:
@@ -237,13 +385,22 @@ _BASIS = re.compile(
 
 def extract_basis(text: str, game_ids: list[str]):
     """Choose the evidence source explicitly, independently of participant filters."""
+    # Let the relationship grammar bind a player's appearance. An explicit
+    # five-player unit, a starting role and time on court are different evidence.
+    text = re.sub(
+        r"\b(?:(?:was|is|were|are) )?in (?:(?:the|their|his) )?line ?up\b", "@appearance", text
+    )
     basis = unique(
         (m.lastgroup for m in _BASIS.finditer(text)),
         "Choose one of clutch events, matched on/off or five-player lineups.",
         "game",
     )
     if basis in {"clutch", "on_off"} and not game_ids:
-        raise Unsupported("Include explicit game IDs to check event or rotation coverage.")
+        source = "clutch events" if basis == "clutch" else "on/off rotations"
+        raise Unsupported(
+            f"Season-wide {source} are unavailable. Only individual games can be checked "
+            "for verified coverage using explicit game IDs."
+        )
     if basis == "lineup" and game_ids:
         raise Unsupported("Lineup data covers season units without individual game IDs.")
     text = _BASIS.sub(lambda m: "clutch_events" if "event" in m[0] else " ", text)

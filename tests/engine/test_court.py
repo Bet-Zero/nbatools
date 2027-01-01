@@ -10,6 +10,7 @@ import pytest
 from nbatools.engine import EvidenceUnavailable, PlayerGameRequest, execute
 from nbatools.engine.page import Page, answer
 from nbatools.engine.selection import UnsupportedOperation
+from nbatools.notes import note_info
 from nbatools.pipeline.build_clutch_stats import (
     derive_player_game_clutch_stats,
     derive_team_game_clutch_stats,
@@ -57,6 +58,7 @@ def test_clutch_actors_and_before_action_margin(restored_data):
     assert len(credits) == 170
     assert not any(gid == BLOWOUT for gid, _ in credits)
     teams = execute(query("clutch", game_ids=ids, subject="team", rank="desc"))
+    assert {"code": "clutch_credits", "count": 3} in note_info(teams.notes)
     assert teams.complete and teams.matched.games == 2
     assert teams.matched.totals["clutch_events"] == len(credits)
     expected = {}
@@ -104,6 +106,47 @@ def test_clutch_actors_and_before_action_margin(restored_data):
     assert game["pts"] == 3 and game["reb"] is None and "team_pts" not in game["stats"]
 
 
+def test_shared_rotation_minutes(restored_data):
+    source = sources(restored_data)
+    brunson, anunoby = 1628973, 1628384
+    options = dict(player_ids=[brunson, anunoby], metric="minutes", game_ids=[FIRST, BLOWOUT])
+    question = query("on_off", court_minutes="together", **options)
+    if not (source / f"{BLOWOUT}-rotation.json").is_file():
+        with pytest.raises(EvidenceUnavailable):
+            execute(question)
+        return
+    # Independent sets of occupied deciseconds. Never sum the rounded box minutes.
+    together, apart = {}, {}
+    for gid in options["game_ids"]:
+        raw = json.loads((source / f"{gid}-rotation.json").read_text())
+        home = next(item["rowSet"] for item in raw["resultSets"] if item["name"] == "HomeTeam")
+        first, second = (
+            {t for r in home if r[4] == pid for t in range(int(r[7]), int(r[8]))}
+            for pid in (brunson, anunoby)
+        )
+        together[gid], apart[gid] = len(first & second), len(first - second)
+    assert together == {FIRST: 15041, BLOWOUT: 16281}
+    for clock, ticks in [("together", together), ("without", apart)]:
+        q = query("on_off", court_minutes=clock, **options)
+        response = execute(q)
+        assert {"code": "shared_intervals", "key": clock, "count": 2} in note_info(response.notes)
+        (row,) = response.rows
+        assert row.value == sum(ticks.values()) / 600 and row.sample.games == 2
+        assert "plus_minus" not in row.sample.totals
+        result = answer(Page(request=q, drill=0, generation=response.generation))
+        games = result["rows"][0]["value"]
+        assert {g["game_id"]: g["stats"]["minutes"] for g in games} == {
+            key: value / 600 for key, value in ticks.items()
+        }
+        assert all(g["stats"]["clock_ranges"] and g["pts"] is None for g in games)
+    for overrides in (
+        dict(game_ids=[FIRST, DOUBLE_OT]),
+        dict(game_ids=[FIRST], player_ids=[brunson, 1628378]),
+    ):
+        with pytest.raises(EvidenceUnavailable):
+            execute(query("on_off", court_minutes="together", **(options | overrides)))
+
+
 def test_rotation_windows_and_intervals(restored_data):
     source = sources(restored_data)
     options = dict(player_ids=[1628973], metric="plus_minus", game_ids=[FIRST, BLOWOUT])
@@ -118,6 +161,7 @@ def test_rotation_windows_and_intervals(restored_data):
         ticks += sum(r[8] - r[7] for r in stints if r[4] == 1628973)
         diff += sum(r[10] for r in stints if r[4] == 1628973)
     both = execute(query("on_off", **options))
+    assert {"code": "matched_intervals", "count": 2} in note_info(both.notes)
     assert both.group_count == 2 and both.matched.games == 2 and both.matched.team_games == 2
     rows = {r.group["presence_state"]: r for r in both.rows}
     assert all(r.game_ids == (BLOWOUT, FIRST) for r in rows.values())
@@ -141,6 +185,7 @@ def test_season_units_have_no_implied_game_sample(restored_data):
     units = json.loads(file.read_text())["resultSets"][0]["rowSet"]
     result = execute(query("lineup", **options, limit=5))
     expected = sorted(units, key=lambda u: u[4], reverse=True)
+    assert {"code": "season_lineups"} in note_info(result.notes)
     assert result.group_count == result.matched.performances == len(units) == 2594
     assert not result.matched.games and result.matched.teams == 30
     assert [(r.group["lineup"], r.team_id, r.value) for r in result.rows] == [

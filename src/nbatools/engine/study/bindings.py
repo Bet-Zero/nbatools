@@ -11,6 +11,7 @@ from nbatools.engine.stat_lines import COMPARE
 from nbatools.engine.study import choices
 from nbatools.engine.study.match import lookup
 from nbatools.engine.uncertainty import MAX_WORK
+from nbatools.notes import Note
 
 
 def _candidates(matched, selection):
@@ -44,11 +45,18 @@ def opposing(matched, selection, stage):
         paired[take] = present.fillna(True)
         certain[take] &= present.fillna(False).to_numpy(dtype=bool)
     selection.note(
-        f"Head-to-head counts only opposing appearances in the same {stage.period or 'game'}. "
-        "Filters apply to each subject separately. This does not establish shared minutes."
+        Note(
+            "opposed",
+            f"Head-to-head counts only opposing appearances in the same {stage.period or 'game'}. "
+            "Filters apply to each subject separately. This does not establish shared minutes.",
+        )
     )
     if (paired & ~certain).any():
-        selection.note("Unresolved participation can affect both sides of a meeting.")
+        selection.note(
+            Note(
+                "uncertain_opposed", "Unresolved participation can affect both sides of a meeting."
+            )
+        )
     return _retain(selection, rows, certain, paired)
 
 
@@ -67,6 +75,32 @@ def _boundary(ref, binding, groups, dates):
     known = np.isfinite(low[groups]) & np.isfinite(high[groups])
     a, b = op(dates, low[groups]), op(dates, high[groups])
     return known & a & b, ~known | a | b
+
+
+def boundary_context(table, binding, ref):
+    """Disclose a single date only when these group keys imply one settled marker."""
+    if (
+        not len(table.keys)
+        or ref.open_keys
+        or not set(binding.on).issubset(table.keys)
+        or not len(ref.keys)
+    ):
+        return
+    idx = lookup(table.keys, ref.keys, binding.on)
+    key = binding.column
+    dates = ref.values[key][idx]
+    confirmed = (
+        (idx >= 0)
+        & ref.assured[idx]
+        & ref.detail[idx]
+        & ~ref.missing[key][idx]
+        & ~ref.changes[key][idx]
+        & np.isfinite(dates)
+    )
+    if confirmed.any():
+        markers = np.full(len(idx), np.datetime64("NaT", "D"))
+        markers[confirmed] = dates[confirmed].astype("datetime64[D]")
+        table.meta["boundary_date"] = markers
 
 
 def _constraints(ref, binding, groups, positions, dates, rules):
@@ -183,8 +217,12 @@ def bind_games(stage, matched, selection, previous):
         uncertain = int(np.count_nonzero(may & possible & ~certain))
         excluded = int(np.count_nonzero(may & ~possible))
         selection.note(
-            f"Matched {binding.stage} by {', '.join(binding.on) or 'global reference'}. "
-            f"{excluded} outside scope, {uncertain} unresolved."
+            Note(
+                "population",
+                f"Matched {binding.stage} by {', '.join(binding.on) or 'global reference'}. "
+                f"{excluded} outside scope, {uncertain} unresolved.",
+                key=binding.stage,
+            )
         )
         must &= certain
         may &= possible

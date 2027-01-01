@@ -1,3 +1,4 @@
+import { periodDenominator } from "../api/metricTerms";
 import { dimensions, periods, type Dimension } from "../api/search";
 import type {
   GameStage,
@@ -52,7 +53,10 @@ export function isLinked(s: GameStage) {
     (!!s.shots?.assisted_by?.length || !!s.by?.includes("passer"))
   );
 }
-export function sourceLabel(s: GameStage) {
+export function sourceLabel(
+  s: GameStage,
+  player?: (id: number) => string | undefined,
+) {
   if (s.period) return periodScopes[s.period];
   if (s.basis === "clutch") return "Clutch actions";
   if (s.basis !== "shots") return "Full games";
@@ -61,7 +65,11 @@ export function sourceLabel(s: GameStage) {
     shotZones[shots?.zone ?? "all"],
     shots?.period && periods[shots.period],
     shots?.clutch && "clutch only",
-    shots?.assisted_by?.length && "assisted by " + shots.assisted_by.join(", "),
+    shots?.assisted_by?.length &&
+      "assisted by " +
+        shots.assisted_by
+          .map((id) => player?.(id) || "the selected passer")
+          .join(", "),
     isLinked(s) && "credited makes only",
   ]
     .filter(Boolean)
@@ -133,29 +141,33 @@ export function allowsMetric(s: GameStage, key: string) {
     ].includes(key)
   );
 }
+// Share the basis and period wording between the selector and the
+// accessible column title. This does not classify a computed field.
+export function scopedMeasure(s: GameStage, key: string) {
+  if (!Object.hasOwn(measures, key)) return;
+  const label = measures[key];
+  const stat = key.replace(/^(avg|total|sd|median)_/, "");
+  if (!allowsMetric(s, stat)) return;
+  let display = label;
+  if (s.period) {
+    const span = periodDenominator(s.period);
+    const unit = span === "Q" ? "quarter" : span;
+    if (key === "games") display = "Participating games";
+    else if (["wins", "losses", "win_pct"].includes(key))
+      display = "Final game " + label.toLowerCase();
+    else if (!/^(game_pts|final_|rest|age|gap)/.test(stat))
+      display = label
+        .replace("per game", "per " + unit)
+        .replace("in the same games", "in the same periods");
+  }
+  if (isAction(s) && key === "games") display = "Games with matching actions";
+  return display;
+}
 export function scopedMeasures(s: GameStage): Record<string, string> {
   const choices: Record<string, string> = {};
-  for (const [key, label] of Object.entries(measures)) {
-    const stat = key.replace(/^(avg|total|sd|median)_/, "");
-    if (!allowsMetric(s, stat)) continue;
-    let display = label;
-    if (s.period) {
-      const unit =
-        s.period === "OT"
-          ? "OT game"
-          : s.period.startsWith("H") || s.period === "halves"
-            ? "half"
-            : "quarter";
-      if (key === "games") display = "Participating games";
-      else if (["wins", "losses", "win_pct"].includes(key))
-        display = "Final game " + label.toLowerCase();
-      else if (!/^(game_pts|final_|rest|age|gap)/.test(stat))
-        display = label
-          .replace("per game", "per " + unit)
-          .replace("in the same games", "in the same periods");
-    }
-    if (isAction(s) && key === "games") display = "Games with matching actions";
-    choices[key] = display;
+  for (const key of Object.keys(measures)) {
+    const display = scopedMeasure(s, key);
+    if (display) choices[key] = display;
   }
   return choices;
 }

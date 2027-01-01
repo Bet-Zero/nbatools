@@ -18,6 +18,7 @@ from nbatools.data.dataframe_cache import FRAME_CACHE
 from nbatools.data.seasons import int_to_season
 from nbatools.data.verified import inventory, read_csv, verify
 from nbatools.deadlines import remaining_query_work
+from nbatools.notes import Note
 
 SEASON = "2026-27"
 KIND = "Regular Season"
@@ -87,18 +88,32 @@ def _apply_directory(traits, season, requested, notes):
             if traits.loc[positions.index, "position"].notna().any():
                 raise ValueError("Unexpected roster overlap with directory positions")
             traits.loc[positions.index, "position"] = positions
-            notes.append("Missing positions use the NBA directory only in the last listed season.")
+            notes.append(
+                Note(
+                    "directory_position",
+                    "Missing positions use the NBA directory only in the last listed season.",
+                )
+            )
     if requested & {"rookie", "experience_years"}:
         conflicts = rows.index[rows.decision.eq("conflict")]
         if len(conflicts):
             traits.loc[conflicts, ["rookie", "experience_years"]] = pd.NA
-            notes.append("Conflicting roster service and NBA first-season evidence are withheld.")
+            notes.append(
+                Note(
+                    "conflicting_service",
+                    "Conflicting roster service and NBA first-season evidence are withheld.",
+                )
+            )
         rookies = rows.index[rows.decision.eq("rookie")]
         if "rookie" in requested and len(rookies):
             if traits.loc[rookies, "rookie"].notna().any():
                 raise ValueError("Unexpected roster overlap with first-season evidence")
             traits.loc[rookies, "rookie"] = True
-            notes.append("Rookie status also uses NBA first-season records and verified games.")
+            notes.append(
+                Note(
+                    "rookie", "Rookie status also uses NBA first-season records and verified games."
+                )
+            )
 
 
 def _matches_current(path: str) -> bool:
@@ -255,10 +270,20 @@ def attach_population(
         raise ValueError("Roster and game seasons differ")
     with data_generation_context():
         traits = _attributes(read_csv(f"raw/rosters/{season}.csv"), season)
-        notes = ["Player attributes use each season’s roster, including players who changed teams."]
+        notes = [
+            Note(
+                "roster",
+                "Player attributes use each season’s roster, including players who changed teams.",
+            )
+        ]
         if "experience_years" in requested and season == SEASON and _matches_current(SERVICE):
             traits = _with_service(traits, read_csv(SERVICE))
-            notes.append("Service years include earlier official rosters from the same season.")
+            notes.append(
+                Note(
+                    "prior_rosters",
+                    "Service years include earlier official rosters from the same season.",
+                )
+            )
         traits = traits.reindex(pd.Index(rows.player_id.unique(), name="player_id"))
         if season in HISTORICAL and data_exists(DIRECTORY_PROOF):
             _apply_directory(traits, season, requested, notes)
@@ -271,11 +296,19 @@ def attach_population(
                 conflict = traits.index.isin(prior) & traits.rookie.fillna(False)
                 if conflict.any():
                     traits.loc[conflict, "experience_years"] = pd.NA
-                    notes.append("Service years conflicting with prior appearances are withheld.")
+                    notes.append(
+                        Note(
+                            "appearance_conflict",
+                            "Service years conflicting with prior appearances are withheld.",
+                        )
+                    )
                 traits.loc[traits.index.isin(prior), "rookie"] = False
                 if "rookie" in requested:
                     notes.append(
-                        "Prior NBA regular-season appearances also establish veteran status."
+                        Note(
+                            "prior_appearances",
+                            "Prior NBA regular-season appearances also establish veteran status.",
+                        )
                     )
         traits["rookie"] = traits.rookie.map({True: "yes", False: "no"}).astype("string")
         return rows.join(traits[sorted(requested)], on="player_id", validate="many_to_one"), notes

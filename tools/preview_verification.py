@@ -159,6 +159,21 @@ def _pair(fetch, url, body, generation, manifest):
     return result, timings
 
 
+def _opening_matches(english: dict, replay: dict) -> bool:
+    # The opening question omits competition. Its resolved request specifies it.
+    # Older websites have note text only. Search also attaches one code per note.
+    if "note_info" not in english and "note_info" not in replay:
+        return {**english, "notes": []} == {**replay, "notes": []}
+    notes, info = replay.get("notes"), replay.get("note_info")
+    if not isinstance(notes, list) or not isinstance(info, list) or len(notes) != len(info):
+        return False
+    return english == {
+        **replay,
+        "notes": ["Regular season by default.", *notes],
+        "note_info": [{"code": "default_regular"}, *info],
+    }
+
+
 def verify_candidate(session, origin: str, root: Path, manifest: str):
     """Use a loopback package or an existing session for an approved immutable preview."""
     local = bool(LOOPBACK.fullmatch(origin))
@@ -200,11 +215,9 @@ def verify_candidate(session, origin: str, root: Path, manifest: str):
     resolved, structured = _pair(
         fetch, origin + "/structured-query", result["request"], root.name, manifest
     )
-    for answer in (result, resolved):
-        answer.pop("notes", None)
     first = result["rows"][0]
     if (
-        resolved != result
+        not _opening_matches(result, resolved)
         or result["group_count"] != 91
         or first["player_id"] != 1629029
         or len(first["game_ids"]) != 38

@@ -1,23 +1,14 @@
+import { scalarLabels } from "./metricTerms";
 /** Shared JSON contract for the compact form, resolved English, saving and paging. */
+// Keep common choices first in Guided Search. The catalog supplies all others.
+const { pts, ast, reb, ...others } = scalarLabels;
 export const metricLabels = {
-  pts: "Points",
+  pts,
   clutch_events: "Credited clutch actions",
-  ast: "Assists",
-  reb: "Rebounds",
-  oreb: "Offensive rebounds",
-  dreb: "Defensive rebounds",
-  stl: "Steals",
-  blk: "Blocks",
-  tov: "Turnovers",
-  pf: "Personal fouls",
+  ast,
+  reb,
+  ...others,
   minutes: "Minutes",
-  plus_minus: "Plus/minus",
-  fgm: "Field goals made",
-  fga: "Field goal attempts",
-  fg3m: "Threes made",
-  fg3a: "Three-point attempts",
-  ftm: "Free throws made",
-  fta: "Free throw attempts",
   fta_rate: "Free throw rate (FTA / FGA)",
   fg_pct: "Field goal %",
   fg3_pct: "Three-point %",
@@ -185,7 +176,46 @@ export interface StatLine {
   within: Dimension[];
   top?: number;
 }
+export const battleStats = [
+  "fg3m",
+  "fgm",
+  "fga",
+  "fg3a",
+  "ftm",
+  "fta",
+  "reb",
+  "oreb",
+  "dreb",
+  "ast",
+  "stl",
+  "blk",
+  "tov",
+  "pf",
+  "pts",
+];
+export type WinRank = {
+  clock: "as_of" | "entering" | "final";
+  size: number;
+  order: "desc" | "asc";
+};
+export type Matchup =
+  | { kind: "matrix"; ranking?: WinRank; pair?: [number, number] }
+  | {
+      kind: "frequency";
+      stat: string;
+      margin: number;
+      exact_margin?: boolean;
+      direction: "more" | "fewer";
+      denominator: "eligible" | "all";
+      lose?: string;
+      also_more?: string;
+      secondary_margin?: number;
+      exact_secondary?: boolean;
+      band?: string;
+      cuts: number[];
+    };
 export interface GameRequest {
+  matchup?: Matchup;
   analysis?: StatLine;
   season: string;
   season_type: "Regular Season" | "Playoffs";
@@ -194,9 +224,11 @@ export interface GameRequest {
   end_date?: string | null;
   subject?: "player" | "team";
   basis?: Basis;
+  court_minutes?: "together" | "without" | null;
   period?: keyof typeof periods | null;
   sequence?: keyof typeof sequences | null;
   split_by_player?: number | null;
+  split_difference?: "with_minus_without" | "without_minus_with";
   width?: number | null;
   overlap?: boolean;
   player_ids?: number[] | null;
@@ -230,9 +262,12 @@ export interface GameRequest {
   min_attempts?: number | null;
   rank: "desc" | "asc" | null;
   limit?: number | null;
+  include_ties?: boolean | null;
 }
 
 export interface SearchPage {
+  pair_logs?: boolean;
+  order_by?: string;
   request: import("./study").ResolvedRequest;
   view?: string;
   generation?: string;
@@ -251,8 +286,8 @@ export interface Sample {
   games?: number;
   team_games?: number;
   teams?: number;
-  wins?: number;
-  losses?: number;
+  wins?: number | null;
+  losses?: number | null;
   numerator?: number | null;
   denominator?: number | null;
   totals?: Record<string, number | null>;
@@ -286,6 +321,28 @@ export interface Game {
   participants?: Participant[];
 }
 
+/** One exact game's identity. High/low adds an example tied to the
+ * unpaged sample. This never represents a loaded box or list of games. */
+export type Performance = Pick<
+  Game,
+  | "game_id"
+  | "game_date"
+  | "team_id"
+  | "opponent_team_id"
+  | "team_abbr"
+  | "opponent_team_abbr"
+  | "wl"
+  | "player_id"
+  | "player_name"
+> & {
+  season: string;
+  calculation?: "high" | "low";
+  metric?: Metric;
+  value?: number;
+  index?: number;
+  matches?: number;
+};
+
 export interface RowEvidence {
   sample_complete: boolean;
   uncertain_measures: string[];
@@ -304,7 +361,25 @@ export interface RowEvidence {
   value_ranges: Partial<Record<string, [number, number]>>;
 }
 
+/** A single observed club over the full selected sample.
+ * Null rules out inferred club artwork. Older responses omit this field. */
+export type SampleClub = {
+  team_id: number;
+  team_abbr: string;
+  first_season: string;
+  last_season: string;
+};
+
+/** One named subject, including rows not in the displayed page. */
+export type GroupClub = SampleClub & { subject: "player" | "team"; id: number };
 export interface ResultRow {
+  performance?: Performance | null;
+  log_metric?: Metric | null;
+  club?: SampleClub | null;
+  /** Ordinal in the original result before local display sorting. */
+  drill_index?: number;
+  sample_definition?: GameRequest;
+  line?: Record<string, number | null>;
   evidence?: RowEvidence;
   values?: Partial<Record<ColumnId, number | null>>;
   missing?: ColumnId[];
@@ -326,10 +401,47 @@ export interface ResultRow {
 }
 
 export interface GameResult {
+  /** Confirmed appearances selected by a single last-N step, before later filters. */
+  selection_count?: number;
+  display_order?: string;
+  differences?: Record<string, number>;
+  comparison?: {
+    first: number;
+    second: number;
+    differences: Record<string, number>;
+    relative: Record<string, number | null>;
+  };
+  matchup?: {
+    eligible: number;
+    finals: number;
+    unresolved: number;
+    ties?: number;
+    successes?: number;
+    excluded?: number;
+    members?: {
+      id: number;
+      rank?: number;
+      wins?: number;
+      losses?: number;
+      days?: number;
+    }[];
+    missing_prior?: number;
+    cells?: {
+      team: number;
+      opponent: number;
+      wins: number;
+      losses: number;
+      unknown: number;
+    }[];
+  };
+  counterpart?: GameResult;
   membership_complete?: boolean;
   rank_complete?: boolean | null;
   display_complete?: boolean | null;
   population_note?: string | null;
+  sample_clubs?: SampleClub[];
+  group_club?: GroupClub;
+  population_info?: import("./notes").NoteInfo;
   additional_possible_groups?: number | null;
   possible_entrants?: string[];
   definition_version?: string;
@@ -349,19 +461,25 @@ export interface GameResult {
   has_more: boolean;
   unit: string;
   notes: string[];
+  note_info?: (import("./notes").NoteInfo | null)[];
   complete?: boolean;
   context_only?: boolean;
   excluded?: number;
-  identities?: Pick<Identities, "players" | "teams">;
+  identities?: Pick<Identities, "players" | "teams"> & {
+    games?: { id: string; season: string; date: string; clubs: string[] }[];
+  };
 }
-export type SearchInput = SearchPage | { query: string };
+export type SearchInput = SearchPage | { query: string; page_size?: number };
 
 export interface Identity {
+  clubs?: string[];
   id: number;
   name: string;
   abbr?: string;
 }
 export interface Identities {
+  split_options?: Record<string, number[]>;
+  clubs?: Record<string, string[]>;
   generation: string;
   players: Identity[];
   teams: Identity[];

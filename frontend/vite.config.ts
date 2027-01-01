@@ -15,9 +15,28 @@ export default defineConfig({
     proxy: VITE_API_PROXY,
   },
   build: {
+    // Keep the display styled before its script runs, including after retry.
+    cssCodeSplit: false,
+    // Resolve the hashed URL from this build if a module download needs a retry.
+    manifest: "assets/manifest.json",
     // Output built assets to src/nbatools/ui/dist for FastAPI to serve
     outDir: "../src/nbatools/ui/dist",
     emptyOutDir: true,
+    // Keep the React runtime independently cacheable across search revisions.
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "react",
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+            },
+            // Only the display itself should need a download on first search.
+            { name: "shared", minShareCount: 2 },
+          ],
+        },
+      },
+    },
   },
   test: {
     environment: "jsdom",

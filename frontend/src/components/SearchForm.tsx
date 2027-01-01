@@ -1,6 +1,6 @@
 import catalog from "../api/statLines.json";
-import type { ColumnId, StatLine } from "../api/search";
-import { primary } from "../lib/statLines";
+import type { ColumnId } from "../api/search";
+import { withMeasures } from "../lib/statLines";
 import StatLineEditor from "./builder/StatLineEditor";
 import { useRef, useState, type FormEvent } from "react";
 import {
@@ -19,6 +19,7 @@ import {
 import { Button } from "../design-system";
 import { validIds, validRequest } from "../lib/answerLink";
 import {
+  describeScope,
   calculationLabel,
   calculationLabels,
   canSetAttempts,
@@ -51,6 +52,7 @@ import styles from "./SearchForm.module.css";
 interface Props {
   initial: GameRequest;
   onEdit: () => void;
+  onText?: (request: GameRequest) => void;
   onSearch: (request: GameRequest) => void;
   busy: boolean;
 }
@@ -72,7 +74,13 @@ interface SourceDraft {
   compare: string;
 }
 
-export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
+export default function SearchForm({
+  initial,
+  onEdit,
+  onSearch,
+  busy,
+  onText,
+}: Props) {
   const drafts = useRef<Partial<Record<Basis, SourceDraft>>>({});
   const [request, setRequest] = useState(initial);
   const [players, setPlayers] = useState(initial.player_ids?.join(", ") ?? "");
@@ -85,7 +93,15 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     initial.split_by_player ? String(initial.split_by_player) : "",
   );
   const [error, setError] = useState("");
-  const { names, retry } = useIdentities(request);
+  const [lookingUp, setLookup] = useState("");
+  const directory = request.season + request.season_type;
+  const showNames =
+    lookingUp === directory ||
+    !!(players || teams || opponents || compare) ||
+    request.steps.some(
+      (step) => "ids" in step || "player_id" in step || "op" in step,
+    );
+  const { names, retry } = useIdentities(request, showNames);
   const season = currentSeasonYear();
   const seasons = Array.from({ length: season - 1995 }, (_, index) =>
     seasonName(season - index),
@@ -100,7 +116,10 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     name: GameRequest["calculation"],
     metric: Metric,
     isTeam: boolean,
-  ) => calculationAllowed(name, metric, isTeam, basis);
+  ) =>
+    request.court_minutes
+      ? metric === "minutes" && (name === "total" || name === "average")
+      : calculationAllowed(name, metric, isTeam, basis);
   const rating = ratings.has(request.metric);
   const periodAllowed =
     !rating &&
@@ -138,7 +157,10 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     onEdit();
   }
   function patch(changes: Partial<GameRequest>) {
-    setRequest({ ...request, ...changes });
+    const next = { ...request, ...changes };
+    if (!next.rank || !next.limit || next.analysis || next.matchup)
+      delete next.include_ties;
+    setRequest(next);
     edit();
   }
   function chooseSource(source: Basis) {
@@ -176,34 +198,9 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
     const measures: ColumnId[] = [
       ...new Set<ColumnId>([first, "avg_reb", "avg_ast"]),
     ];
-    const keys: Dimension[] = [
-      subject,
-      ...(lineGroups.includes("season") ? ["season" as const] : []),
-    ];
-    const analysis: StatLine = {
-      version: "1",
-      measures,
-      minimums: [{ stat: "games", minimum: request.minimum, by: keys }],
-      within: [],
-      having: [],
-      rank_by: request.rank ? first : undefined,
-    };
-    if (request.min_attempts)
-      analysis.minimums.push({
-        stat:
-          request.metric === "fg3_pct"
-            ? "fg3a"
-            : request.metric === "ft_pct"
-              ? "fta"
-              : "fga",
-        minimum: request.min_attempts,
-        by: keys,
-      });
+    const next = withMeasures(request, measures, true);
     patch({
-      analysis,
-      ...primary(first),
-      minimum: 1,
-      min_attempts: null,
+      ...next,
       group_by: lineGroups.includes(subject)
         ? request.group_by
         : [subject, ...lineGroups],
@@ -309,6 +306,12 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
       return;
     }
     const ids = team && !lineup ? null : identify(players, names?.players);
+    if (request.court_minutes && ids?.length !== 2) {
+      setError(
+        "Choose two teammates, with the player whose minutes you want first.",
+      );
+      return;
+    }
     const teamIds = identify(teams, names?.teams);
     const opponentIds = lineup ? null : identify(opponents, names?.teams);
     const split =
@@ -378,11 +381,57 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
       );
       return;
     }
-    onSearch(resolved);
+    if (
+      onText &&
+      ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement)
+        ?.value === "text"
+    )
+      onText(resolved);
+    else onSearch(resolved);
   }
 
   return (
-    <form className={styles.form} onSubmit={submit} aria-label="Build a search">
+    <form
+      className={styles.form}
+      onSubmit={submit}
+      aria-label="Build a search"
+      onFocusCapture={(event) => {
+        if (event.target instanceof HTMLInputElement && event.target.list)
+          setLookup(directory);
+      }}
+    >
+      <div className="guidedPreview">
+        <small>Game builder</small>
+        <b>
+          {line ? (
+            line.measures.map((k) => catalog[k].label).join(" · ")
+          ) : (
+            <>
+              {calculationLabel(
+                request.calculation,
+                request.period,
+                request.metric,
+              )}{" "}
+              · {metricLabel(request.metric, request.period)}
+            </>
+          )}
+        </b>
+        <p>
+          {describeScope(
+            {
+              ...request,
+              player_ids: identify(players, names?.players),
+              team_ids: identify(teams, names?.teams),
+              opponent_ids: identify(opponents, names?.teams),
+              split_by_player: identify(compare, names?.players)?.[0],
+              game_ids: games ? games.split(",") : null,
+            },
+            names ?? undefined,
+            !!line,
+          )}
+        </p>
+      </div>
+      <h3 className={styles.sectionTitle}>Who and when</h3>
       <div className={styles.grid}>
         <label>
           Source
@@ -445,6 +494,33 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
         </p>
       )}
       <div className={styles.subjects}>
+        {rotation && (
+          <label>
+            Rotation clock
+            <select
+              value={request.court_minutes ?? ""}
+              onChange={(e) => {
+                const clock = e.target.value as GameRequest["court_minutes"];
+                patch(
+                  clock
+                    ? {
+                        court_minutes: clock,
+                        metric: "minutes",
+                        calculation:
+                          request.calculation === "average"
+                            ? "average"
+                            : "total",
+                      }
+                    : { court_minutes: null },
+                );
+              }}
+            >
+              <option value="">Individual on/off</option>
+              <option value="together">Two teammates together</option>
+              <option value="without">First player without second</option>
+            </select>
+          </label>
+        )}
         {game && (
           <label>
             Period
@@ -468,8 +544,18 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
         )}
         {(!team || lineup || needsParticipation) && (
           <IdentityInput
-            label={lineup ? "Lineup members" : "Player IDs (optional)"}
-            placeholder="All players"
+            label={
+              lineup
+                ? "Lineup members"
+                : request.court_minutes
+                  ? "Two teammates, in order"
+                  : "Players (optional)"
+            }
+            placeholder={
+              request.court_minutes
+                ? "First player, second player"
+                : "All players"
+            }
             names={names?.players}
             text={players}
             setText={(value) => {
@@ -515,10 +601,10 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
               Retry names
             </Button>
           </>
-        ) : names ? (
-          "Enter names or IDs separated by commas. Suggestions use the selected season."
+        ) : names || !showNames ? (
+          "Enter names or IDs, separated by commas."
         ) : (
-          "Loading names… You can also enter IDs."
+          "Loading names…"
         )}
       </p>
 
@@ -614,7 +700,8 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           onChange={(steps) => patch({ steps })}
         />
       </fieldset>
-      {game && !request.period && !request.sequence && !compare.trim() && (
+      <h3 className={styles.sectionTitle}>Stats and ranking</h3>
+      {game && !request.period && !request.sequence && (
         <div className={styles.buttons}>
           <Button
             size="sm"
@@ -645,6 +732,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
                   .filter(
                     (key) =>
                       measureAllowed(basis, key as Metric) &&
+                      (!request.court_minutes || key === "minutes") &&
                       (request.period ||
                         !key.startsWith("final_") ||
                         request.metric === key),
@@ -820,7 +908,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           </>
         )}
         <label>
-          Display limit
+          {request.include_ties ? "Rank cutoff" : "Display limit"}
           <input
             type="number"
             min="1"
@@ -835,6 +923,21 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
           />
         </label>
       </div>
+      {request.rank &&
+        !!request.limit &&
+        !request.analysis &&
+        !request.matchup && (
+          <label>
+            <input
+              type="checkbox"
+              checked={!!request.include_ties}
+              onChange={(e) =>
+                patch({ include_ties: e.target.checked || undefined })
+              }
+            />
+            Include ties at the cutoff
+          </label>
+        )}
       {incompatibleAttempts && (
         <p role="status" className={styles.hint}>
           The attempt minimum only applies to shooting measures with an attempt
@@ -851,6 +954,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
       )}
       {!request.sequence && !lineup && (
         <div className={styles.subjects}>
+          <h3 className={styles.sectionTitle}>Split the results</h3>
           {by.map((dim, index) => (
             <label key={index}>
               {index === 0 ? "Group by" : "Then by"}
@@ -910,7 +1014,7 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
               </select>
             </label>
           )}
-          {game && !line && !request.period && (
+          {game && !request.period && (
             <IdentityInput
               label="With vs. without"
               names={names?.players}
@@ -936,6 +1040,16 @@ export default function SearchForm({ initial, onEdit, onSearch, busy }: Props) {
       >
         {busy ? "Searching…" : "Search"}
       </Button>
+      {onText && (
+        <Button
+          type="submit"
+          value="text"
+          disabled={resolvingNames || busy}
+          size="sm"
+        >
+          Edit as text
+        </Button>
+      )}
     </form>
   );
 }

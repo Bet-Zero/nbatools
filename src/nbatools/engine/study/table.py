@@ -10,12 +10,14 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
+from nbatools.data.clubs import Club
 from nbatools.deadlines import remaining_query_work
-from nbatools.engine.ranking import RankBounds, possible_ranks, rank_scope
+from nbatools.engine.ranking import RankBounds, missing_score_bound, possible_ranks, rank_scope
 from nbatools.engine.selection import UnsupportedOperation
 from nbatools.engine.study import choices, intervals
 from nbatools.engine.study.schema import Shape
 from nbatools.engine.uncertainty import Samples
+from nbatools.notes import Note
 
 
 def guard(count, limit, what):
@@ -43,12 +45,16 @@ class Table:
     parent_cases: dict[str, np.ndarray] = field(default_factory=dict)
     records: object | None = None
     meta: dict = field(default_factory=dict)
+    clubs: tuple[Club | None, ...] = ()
+    fixtures: pd.DataFrame | None = None
     open_keys: bool = False
     omitted: dict[str, dict[int, str]] = field(default_factory=dict)
     open_ranks: bool = False
     rating_date: date | None = None
+    roster_dates: pd.Series | None = None
     order: np.ndarray | None = None
     rank: np.ndarray | None = None
+    peer_count: np.ndarray | None = None
     ties: np.ndarray | None = None
     bounds: RankBounds | None = None
     bounded_peers: np.ndarray | None = None
@@ -59,6 +65,8 @@ class Table:
     coverage: dict = field(default_factory=dict)
     ratios: dict = field(default_factory=dict)
     upper: dict[str, intervals.Upper] = field(default_factory=dict)
+    # A later fraction may reuse one of the inputs to a bounded denominator.
+    sums: dict[str, tuple] = field(default_factory=dict)
     shared: dict[str, tuple[str, ...]] = field(default_factory=dict)
     translations: dict[str, tuple[str, str]] = field(default_factory=dict)
 
@@ -73,6 +81,11 @@ class Table:
             self.meta.get("empty", np.zeros(len(self.keys), dtype=bool))
             | self.meta.get("subtotal", False)
         )
+
+    def club(self, i):
+        # A generated empty cell, unseen parent, or open selection
+        # cannot name the club of the sample.
+        return None if self.open_keys or i >= len(self.clubs) else self.clubs[i]
 
     def note(self, message):
         if message not in self.notes:
@@ -188,12 +201,17 @@ def _percentiles(table, rule, ids, groups, scores):
     table.values["percentile"] = pct[table.samples.group]
     table.missing["percentile"] = tainted[table.samples.group]
     table.note(
-        "Percentile counts worse peers and half the tied weight. "
-        f"Weights use {weights} before any top cutoff."
+        Note(
+            "percentile",
+            "Percentile counts worse peers and half the tied weight. "
+            f"Weights use {weights} before any top cutoff.",
+            key=weights,
+        )
     )
 
 
-def _rank(table, rule):
+def _rank(table, stage):
+    rule = stage.rank
     s = table.samples
     size = len(s.keys)
     column = rule.column
@@ -207,7 +225,12 @@ def _rank(table, rule):
             break
         column = key
     if column != rule.column:
-        table.note("All peers use the same offset. Its value can vary without reordering them.")
+        table.note(
+            Note(
+                "common_offset",
+                "All peers use the same offset. Its value can vary without reordering them.",
+            )
+        )
     scores = table.values[column]
     scores = scores if rule.order == "asc" else -scores
     table.excluded["undefined_rank"] = int(
@@ -237,8 +260,24 @@ def _rank(table, rule):
         ties[ids] = np.repeat(counts, counts)
     table.rank, table.ties = rank, ties
     inputs, *args = intervals.rank_inputs(table, rule, scores, missing, column)
-    bounds = possible_ranks(inputs, list(rule.within), *args)
+    # A later formula may reuse a familiar ID. Only a direct, named
+    # measure on the games stage certifies the underlying shot basis.
+    direct = stage.kind == "games" and column in stage.measures and not rule.weight
+    bounds = possible_ranks(
+        inputs,
+        list(rule.within),
+        *args,
+        missing_best=missing_score_bound(column, rule.order) if direct else -np.inf,
+    )
     table.open_ranks = table.open_keys or bool(table.omitted.keys() - set(rule.within))
+    # A focus or top cutoff can hide most of the field. Save the count
+    # before either projection, independently for each ranked population.
+    # A fixed first place does not certify that every peer qualified.
+    if (rule.focus_id or rule.percentile) and not table.open_ranks and len(ids):
+        changed = (bounds.guaranteed != table.visible) | (bounds.possible != table.visible)
+        counts = np.bincount(groups[ids], minlength=int(groups.max()) + 1)
+        counts[groups[changed]] = 0
+        table.peer_count = counts[groups]
     if rule.percentile:
         _percentiles(table, rule, ids, groups, scores)
         if table.open_ranks:
@@ -277,6 +316,8 @@ def finish(stage, table, *, dependent_budget=0):
     for f in stage.compute:
         remaining_query_work()
         table.values[f.id], table.missing[f.id] = _formula(table, f)
+        if f.op == "sum" and f.id in table.upper:
+            table.sums[f.id] = f.args
         if f.op in {"sum", "difference"}:
             left, right = f.args
             if isinstance(left, str) and right in table.shared:
@@ -298,7 +339,7 @@ def finish(stage, table, *, dependent_budget=0):
                 table, _peers(s.keys, stage.rank.within), stage.rank.top, dependent_budget
             )
             s = table.samples
-        _rank(table, stage.rank)
+        _rank(table, stage)
     else:
         table.order = np.flatnonzero(table.visible)
         if "window" in table.keys or "move" in table.keys or "stretch" in table.keys:
@@ -349,33 +390,68 @@ def finish(stage, table, *, dependent_budget=0):
     )
     if table.open_keys:
         table.note(
-            "Unresolved keys or history may change these rows. Only verified records are shown."
+            Note(
+                "unresolved_keys",
+                "Unresolved keys or history may change these rows. Only "
+                "verified records are shown.",
+            )
         )
     if ranks is False:
         scope = rank_scope(stage.rank.top)
         if not len(rows):
-            table.note(f"No verified positions for {scope}.")
+            table.note(Note("no_positions", f"No verified positions for {scope}."))
         elif table.open_ranks:
             table.note(
-                f"Showing {scope} among evaluated groups only. "
-                "Unresolved competitors prevent confirming the order or cutoff."
+                Note(
+                    "evaluated_order",
+                    f"Showing {scope} among evaluated groups only. "
+                    "Unresolved competitors prevent confirming the order or cutoff.",
+                )
             )
         elif table.omitted:
-            table.note("Only comparisons within evaluated subjects can be confirmed.")
+            table.note(
+                Note(
+                    "evaluated_only", "Only comparisons within evaluated subjects can be confirmed."
+                )
+            )
         elif table.bounded_peers is not None:
             table.note(
-                f"Showing {scope} using the lower end of each bounded score for display. "
-                "Rank and tie checks use the entire range."
+                Note(
+                    "lower_bound_order",
+                    f"Showing {scope} using the lower end of each bounded score for display. "
+                    "Rank and tie checks use the entire range.",
+                )
             )
         else:
             unsettled = "Ranks or ties" if membership else "Ranks, ties or membership"
-            table.note(f"Showing {scope} on verified inputs. {unsettled} may change.")
+            table.note(
+                Note(
+                    "provisional_rank",
+                    f"Showing {scope} on verified inputs. {unsettled} may change.",
+                    count=stage.rank.top,
+                    key=stage.name,
+                )
+            )
     elif not membership:
-        table.note("The qualifying groups may change. Verified matches are shown.")
+        table.note(
+            Note(
+                "changing_membership",
+                "The qualifying groups may change. Verified matches are shown.",
+            )
+        )
     if not settled:
-        table.note("Marked values can change when unresolved records are settled.")
+        table.note(
+            Note("marked_values", "Marked values can change when unresolved records are settled.")
+        )
     if stage.rank and stage.rank.top and membership and not table.eligible.all():
-        table.note("Wider qualification is uncertain outside these ranks.")
+        table.note(
+            Note("wider_qualification", "Wider qualification is uncertain outside these ranks.")
+        )
     if has_missing:
-        table.note("Missing evidence is marked separately from zero or an undefined rate.")
+        table.note(
+            Note(
+                "missing_values",
+                "Missing evidence is marked separately from zero or an undefined rate.",
+            )
+        )
     return table

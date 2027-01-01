@@ -806,3 +806,35 @@ def test_missing_player_service_cannot_cancel_another_players_measurement(restor
     assert not result.complete and result.excluded == len(lines) - len(row.game_ids)
     counted = ask(**options, metric="experience_years", calculation="count")
     assert counted.complete and counted.qualified.performances == len(lines)
+
+
+@pytest.mark.parametrize("subject,ids", [("player", [203999, 1628973]), ("team", [LAL, MIA, CHI])])
+def test_missing_pregame_means_name_the_actual_sample_without_changing_values(
+    restored_data, subject, ids
+):
+    from nbatools.notes import note_info
+
+    games = sorted(
+        records(restored_data, "team_game_stats", "2025-26"), key=itemgetter("game_date")
+    )
+    openers = {}
+    for g in games:
+        openers.setdefault(g["team_id"], g["game_id"])
+    boxes = games if subject == "team" else records(restored_data, "player_game_stats", "2025-26")
+    missed = {i: 0 for i in ids}
+    for b in boxes:
+        who = int(b[subject + "_id"])
+        if who in missed and openers[b["team_id"]] == b["game_id"]:
+            missed[who] += 1
+    response = ask(
+        subject=subject,
+        **{subject + "_ids": ids},
+        group_by=subject,
+        metric="pregame_pct",
+        calculation="average",
+        rank=None,
+    )
+    assert response.complete and response.excluded == sum(missed.values()) > 0
+    (info,) = [n for n in note_info(response.notes) if n and n["code"] == "excluded_context"]
+    assert info["by_subject"] == tuple(sorted(missed.items()))
+    assert info["count"] == sum(missed.values())

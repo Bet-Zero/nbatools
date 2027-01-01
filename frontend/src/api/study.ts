@@ -4,6 +4,8 @@ import type {
   Floor,
   GameRequest,
   GameResult,
+  SampleClub,
+  Performance,
   Step,
   Game,
 } from "./search";
@@ -27,6 +29,8 @@ export type Ranking = {
   column: string;
   order: "asc" | "desc";
   within?: string[];
+  /** Display one participant after ranking the entire qualifying field. */
+  focus_id?: number;
   top?: number;
   percentile?: boolean;
   weight?: string;
@@ -106,11 +110,12 @@ export type GameStage = Common &
     minimums?: StudyFloor[];
   };
 export type RatingStage = Common &
-  Source & { kind: "ratings"; measures: string[] };
+  Source & { kind: "ratings"; player_ids?: number[]; measures: string[] };
 export type SummaryStage = Common & {
   kind: "summary";
   source: string;
   by: string[];
+  count_empty?: boolean;
   metrics: Aggregate[];
 };
 export type MatchStage = Common & {
@@ -136,7 +141,28 @@ export type Identity = {
   keys: Record<string, string | number>;
   labels: Record<string, string | number>;
 };
+export type Contributor = Identity & {
+  games?: number;
+  performance?: Performance | null;
+};
 export type StudyRow = Identity & {
+  // Direct parents of an exact summary min/max. Up to three examples,
+  // with the complete tie count independent of either table's page.
+  extrema?: Record<
+    string,
+    {
+      op: "min" | "max";
+      column: string;
+      value: number;
+      tied: number;
+      members: Contributor[];
+    }
+  >;
+  performance?: Performance | null;
+  club?: SampleClub | null;
+  // A summary can group scoring credits by the opposing team.
+  opponent_club?: SampleClub | null;
+  drill_index?: number;
   rank: number | null;
   tied: number | null;
   values: Record<string, number | string | null>;
@@ -151,6 +177,8 @@ export type StudyRow = Identity & {
     ties_complete: boolean | null;
     verified_rank: number | null;
     verified_tied: number | null;
+    // Before the focus or top cutoff, for this exact peer group only.
+    peer_count?: number;
     rank_range: [number, number] | null;
     value_ranges: Record<string, [string | number, string | number]>;
     outcomes?: StudyRow["values"][];
@@ -200,7 +228,16 @@ type Coverage = {
   rank_complete: boolean | null;
   additional_possible_groups: number | null;
 };
+/** Keys in cut order, including bins outside the displayed page. */
+export type BandKeys = { cuts: number[]; keys: string[] };
 export type StudyResult = Coverage & {
+  identities?: GameResult["identities"];
+  order_by?: string;
+  leaders?: StudyRow[];
+  /** Subset of all possible entrants with no verified ranking figure, before pagination. */
+  entrants_without_value?: number;
+  /** Of those unscored groups, how many also lack complete playing time. */
+  entrants_missing_minutes?: number;
   request: StudyRequest;
   generation: string;
   cutoff: string;
@@ -215,10 +252,15 @@ export type StudyResult = Coverage & {
     parents: string[];
     groups: number;
     inputs: number;
+    selection_count?: number;
+    sample_clubs?: import("./search").SampleClub[];
+    band_keys?: Record<string, BandKeys>;
     cutoff: string | null;
     excluded: Record<string, number>;
     notes: string[];
+    note_info?: (import("./notes").NoteInfo | null)[];
   })[];
+  group_club?: import("./search").GroupClub;
   group_count: number;
   offset: number;
   page_size: number;
@@ -230,8 +272,10 @@ export type StudyResult = Coverage & {
     links: Link[];
     linked_groups: number;
     scope?: string | null;
+    scope_kind?: "possible_history";
   } | null;
   notes: string[];
+  note_info?: (import("./notes").NoteInfo | null)[];
   unmatched: Record<string, Identity[]>;
   possible_entrants: Identity[];
   withheld?: Identity[];

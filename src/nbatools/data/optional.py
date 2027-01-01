@@ -187,7 +187,7 @@ def _boxes(season, kind, ids):
 
 
 @data_generation_context()
-def on_off(season: str, season_type: str, game_ids=None) -> pd.DataFrame:
+def on_off(season: str, season_type: str, game_ids=None, *, include_spans=False) -> pd.DataFrame:
     """Verified matched rotation intervals only for the requested set of games."""
     if not game_ids:
         raise ValueError("On/off requires explicit covered games")
@@ -205,7 +205,12 @@ def on_off(season: str, season_type: str, game_ids=None) -> pd.DataFrame:
             verify(f"raw/court_sources/{suffix}/{gid}-rotation.json").read_bytes()
         )
         result.append(
-            matched_stints(rotation, teams[teams.game_id.eq(gid)], players[players.game_id.eq(gid)])
+            matched_stints(
+                rotation,
+                teams[teams.game_id.eq(gid)],
+                players[players.game_id.eq(gid)],
+                include_spans=include_spans,
+            )
         )
     result = pd.concat(result, ignore_index=True)
     if ids == set(proof["game_ids"]) and len(result) != proof["rows"]:

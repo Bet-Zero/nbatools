@@ -6,6 +6,7 @@ from nbatools.data.participation.rosters import attach_population, require_role_
 from nbatools.data.player_games import CoverageGap, EvidenceUnavailable, team_rows
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.verified import read_csv
+from nbatools.notes import Note
 from nbatools.statistics.postseason import postseason_context
 
 SERIES = {"series_wins", "series_losses", "series_count", "titles"}
@@ -85,7 +86,7 @@ def attach(rows, season, kind, fields, *, through=None):
         if "role" in fields:
             source = "starting lineup"
             rows = _roles(rows, season, kind)
-            notes.append("Roles use trusted starters on each game date.")
+            notes.append(Note("roles", "Roles use trusted starters on each game date."))
         if fields & POPULATION:
             source = "roster"
             rows, population_notes = attach_population(rows, season, fields)
@@ -117,13 +118,17 @@ def attach(rows, season, kind, fields, *, through=None):
             for col in QUALITY:
                 rows[col] = rows.team_id.map(standings[col])
                 rows["opp_" + col] = rows.opponent_team_id.map(standings[col])
-            notes.append(f"Regular-season standings as of {stamp}.")
+            notes.append(
+                Note("standings_date", f"Regular-season standings as of {stamp}.", key=stamp)
+            )
         if fields & CALENDAR:
             source = "schedule"
             rows = _paired(rows, _calendar(team_rows(rows)))
             rows["rest_advantage"] = rows.rest - rows.opp_rest
             rows["opp_rest_advantage"] = -rows.rest_advantage
-            notes.append("Pregame context uses earlier games in this competition only.")
+            notes.append(
+                Note("pregame", "Pregame context uses earlier games in this competition only.")
+            )
         if fields & PLAYOFF:
             source = "postseason"
             if kind != "Playoffs":

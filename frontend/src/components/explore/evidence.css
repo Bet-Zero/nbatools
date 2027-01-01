@@ -1,0 +1,380 @@
+/* Keep the identity column from taking all remaining space. Wider families
+   can still scroll horizontally within the evidence panel. */
+.explore .wideTable table {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.018em;
+}
+.explore .wideTable :is(.splitTable, .board) > thead th {
+  font-weight: 500;
+  font-size: 0.75rem;
+}
+.explore .wideTable .board :is(th, td) {
+  text-align: center;
+  padding-inline: 5px;
+}
+.explore .wideTable .board :is(tbody th, th.identity) {
+  text-align: left;
+  padding-left: 0;
+}
+.explore .wideTable .board tbody th button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 124px;
+  max-width: 245px;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+.explore .wideTable .board .crest {
+  font:
+    700 0.55rem/1 "DM Sans",
+    var(--font-sans);
+  min-width: 23px;
+  min-height: 20px;
+  padding: 5px 3px 4px;
+  letter-spacing: -0.02em;
+  border-color: color-mix(in srgb, var(--ink) 53%, transparent);
+  background: color-mix(in srgb, var(--ink) 10%, var(--bg-page));
+}
+.explore .wideTable .board tbody th button:hover {
+  color: var(--ink);
+}
+.explore .wideTable :is(.board tbody th, .splitTable > tbody > tr > th) button {
+  font-weight: 550;
+  letter-spacing: -0.015em;
+}
+.explore .wideTable .splitTable > tbody > tr > th button svg {
+  color: var(--ink);
+  vertical-align: -2px;
+}
+.explore .wideTable .board tbody tr:last-child .featured {
+  border-radius: 0 0 10px 10px;
+}
+.explore .wideTable .board[data-ranked="true"] tbody td:first-child {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  text-align: left;
+}
+.explore .wideTable .board[data-ranked="true"] thead th:first-child {
+  text-align: left;
+}
+.explore .wideTable table :is(th, td).featured {
+  border-color: color-mix(in srgb, var(--ink) 15%, transparent);
+}
+.explore .wideTable thead :is(.requested, .featured) {
+  font-weight: 700;
+}
+.splitTable[data-dimension] > tbody > tr > th:first-child button {
+  min-width: min(4.5rem, 40cqi);
+}
+.splitTable[data-compact="true"] > thead th:first-child {
+  width: 37%;
+}
+.splitTable[data-compact="true"] > thead th:not(:first-child) {
+  width: 15.75%;
+}
+.splitTable[data-compact="true"]
+  > tbody
+  > tr
+  > td:not(.featured, .requested, .inset):first-of-type,
+.board tbody > tr > th + td:not(.featured, .requested) {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  font-weight: 450;
+}
+.splitTable > tbody > tr:has(> th:hover, > td:not(.inset):hover),
+.board > tbody > tr:has(button:hover) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.explore .evidence > nav button {
+  font-weight: 450;
+}
+.explore .evidence > nav button[data-follow] {
+  color: var(--ink);
+}
+.explore .log .logFoot {
+  display: grid;
+  grid-template-columns:
+    minmax(max-content, 1fr) minmax(min-content, auto)
+    minmax(min-content, 1fr);
+  gap: 0 4px;
+}
+.explore .logFoot button {
+  margin: 0;
+  text-wrap: balance;
+  overflow-wrap: normal;
+}
+.log .venueChoice {
+  white-space: nowrap;
+  display: inline-flex;
+  position: relative;
+  width: fit-content;
+  gap: 4px;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+  min-height: 44px;
+}
+.log .venueChoice:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.log .venueChoice select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+  font-size: 1rem;
+}
+.log .venueChoice:has(option:not([value=""]):checked) {
+  color: var(--ink);
+}
+.explore .log .wideTable th[aria-sort="ascending"],
+.explore .log .wideTable th[aria-sort="descending"] {
+  font-weight: 650;
+  color: var(--ink);
+}
+.explore .log .wideTable :is(th, td):nth-child(2) {
+  text-align: left;
+}
+.explore .log .wideTable tbody tr:focus-within {
+  background: var(--accent-muted);
+}
+.explore .log .wideTable td.featured {
+  font-weight: 700;
+}
+.explore .log .wideTable tbody td {
+  height: 44px;
+}
+.explore .log .wideTable table {
+  letter-spacing: -0.026em;
+}
+.explore .log td:last-child::after {
+  border-width: 1.5px 1.5px 0 0;
+}
+@container (min-width:495px) {
+  .explore .wideTable .board tbody th button {
+    min-width: 152px;
+  }
+  .splitTable[data-compact="true"] > thead th:first-child {
+    width: 32%;
+  }
+  .splitTable[data-compact="true"] > thead th:not(:first-child) {
+    width: 17%;
+  }
+  .explore .log .wideTable table th:nth-child(-n + 3) {
+    width: 20%;
+  }
+  .explore .log .wideTable table th:nth-child(n + 4) {
+    min-width: 55px;
+  }
+}
+@media (min-width: 860px) {
+  .explore .layout {
+    gap: clamp(30px, 4vw, 52px);
+  }
+  .explore .evidence > .spread:first-child {
+    min-height: 36px;
+  }
+  .explore .evidence > .spread:first-child h3 {
+    font-size: 1.25rem;
+    letter-spacing: -0.04em;
+  }
+  .explore .evidence > .wideTable .log table {
+    font-size: 0.8125rem;
+  }
+  .explore .log {
+    padding-inline: 14px;
+  }
+  .explore .log .wideTable td {
+    font-size: 0.8125rem;
+  }
+  .explore .log .wideTable th {
+    font-size: 0.75rem;
+  }
+  .explore .evidence nav {
+    font-size: 0.8125rem;
+    gap: 24px;
+  }
+  .explore .layout .splitTable > thead th {
+    height: 39px;
+  }
+}
+@media (max-width: 620px) {
+  .explore .wideTable .board[data-compact="true"] tbody th button {
+    min-width: 108px;
+    max-width: 44vw;
+  }
+  .explore .wideTable .board[data-compact="true"] :is(th, td) {
+    padding-inline: 3px;
+  }
+  .explore .wideTable .board :is(tbody th, th.identity) {
+    min-width: 105px;
+  }
+  .explore .wideTable .board tbody td {
+    font-size: 0.8125rem;
+  }
+}
+@media (max-width: 350px) {
+  .explore
+    .wideTable
+    .board:is([data-compact="true"], [data-ranked="true"])
+    :is(th, td) {
+    padding-inline: 2px;
+    font-size: 0.71875rem;
+  }
+  .explore .wideTable .board[data-compact="true"] tbody th button {
+    min-width: 93px;
+    gap: 4px;
+  }
+}
+
+.explore .sampleNotes {
+  padding: 12px 2px 4px;
+  border-block: 1px solid var(--line);
+  margin: 3px 0 12px;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.62;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.sampleNotes p {
+  margin: 0 0 10px;
+}
+.sampleNotes details {
+  margin: 6px 0;
+}
+.sampleNotes summary {
+  font-weight: 550;
+  color: var(--text-primary);
+  cursor: pointer;
+  padding-block: 10px;
+}
+.explore .sampleNotes > button {
+  color: var(--ink);
+  padding: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+.sampleNotes details b {
+  color: var(--text-primary);
+}
+
+.explore :is(.board, .splitTable) .shotVolume {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.6875rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+  line-height: 1.18;
+  /* Wrap a note between words, never through made/attempted digits. */
+  white-space: normal;
+  overflow-wrap: normal;
+}
+
+.explore .wideTable :is(.board, .splitTable) :is(td, th).requested {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+}
+
+.wideTable > [role="region"] > table {
+  --column-window: none;
+}
+.wideTable
+  > [role="region"]
+  > table
+  > :is(thead, tbody)
+  > tr:not(:has(> .inset)) {
+  clip-path: var(--column-window, none);
+}
+
+.singleLog > .spread,
+.explore .log > .spread {
+  flex-wrap: wrap;
+}
+.singleLog .openLine {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  color: var(--ink);
+  font-size: 0.78rem;
+}
+.singleLog .log > .spread:first-child strong {
+  font-family: "DM Sans", var(--font-sans);
+  letter-spacing: -0.025em;
+  font-size: 1rem;
+}
+.explore .log .neutralSite,
+.explore .log .gameYear {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.91em;
+}
+.explore .log .logFoot .moreFields {
+  grid-column: 3;
+  margin-left: auto;
+  text-align: right;
+}
+.explore .log .logFoot > button:not(.moreFields) {
+  grid-column: 2;
+}
+@container (max-width: 315px) {
+  .explore .log td:nth-child(2) .clubMark {
+    display: none;
+  }
+}
+@media (max-width: 355px) {
+  .explore .log td:nth-child(2) .clubMark {
+    display: none;
+  }
+  .explore .log .logFoot button,
+  .explore .log .spread button.openLine {
+    font-size: 0.71rem;
+  }
+}
+
+.explore .wideTable .board .crest {
+  white-space: nowrap;
+  max-width: none;
+  width: max-content;
+  flex: none;
+}
+.explore .wideTable .board .openGames {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 2rem;
+  font: inherit;
+}
+.explore .wideTable .board .openGames svg {
+  color: var(--ink);
+  margin-right: -4px;
+}
+
+.log .gameOwner {
+  display: block;
+  font-size: 0.94em;
+  line-height: 1.25;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.log th:has(.gameOwner) button {
+  display: block;
+  width: 100%;
+  text-align: inherit;
+  line-height: 1.25;
+  padding-block: 0.26rem;
+}
+
+small.gameCue {
+  display: block;
+  line-height: 1.35;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  font-weight: 450;
+  letter-spacing: -0.01em;
+}

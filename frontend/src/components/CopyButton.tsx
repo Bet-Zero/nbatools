@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "../design-system";
 import styles from "./CopyButton.module.css";
 
 interface Props {
-  text: string;
+  text: string | (() => string);
+  icon?: ReactNode;
   label?: string;
   className?: string;
   variant?: "default" | "share";
@@ -14,6 +21,7 @@ type CopyStatus = "idle" | "copied" | "failed";
 export default function CopyButton({
   text,
   label = "Copy",
+  icon,
   className = "",
   variant = "default",
 }: Props) {
@@ -37,13 +45,16 @@ export default function CopyButton({
 
   useEffect(() => clearResetTimer, [clearResetTimer]);
 
-  const copyWithFallback = useCallback((): boolean => {
+  const copyWithFallback = useCallback((value: string): boolean => {
     const textarea = document.createElement("textarea");
-    textarea.value = text;
+    textarea.value = value;
     textarea.style.position = "fixed";
     textarea.style.opacity = "0";
     textarea.setAttribute("readonly", "");
-    document.body.appendChild(textarea);
+    // Content outside a native modal is inert, including a temporary
+    // clipboard control. Preserve keyboard focus when using the fallback.
+    const before = document.activeElement;
+    (before?.closest("dialog[open]") ?? document.body).appendChild(textarea);
     textarea.select();
 
     try {
@@ -51,20 +62,22 @@ export default function CopyButton({
     } catch {
       return false;
     } finally {
-      document.body.removeChild(textarea);
+      textarea.remove();
+      if (before instanceof HTMLElement) before.focus({ preventScroll: true });
     }
-  }, [text]);
+  }, []);
 
   const handleCopy = useCallback(async () => {
     clearResetTimer();
+    const value = typeof text === "string" ? text : text();
     try {
       if (!navigator.clipboard?.writeText) {
         throw new Error("Clipboard API unavailable");
       }
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(value);
       setStatus("copied");
     } catch {
-      setStatus(copyWithFallback() ? "copied" : "failed");
+      setStatus(copyWithFallback(value) ? "copied" : "failed");
     }
     scheduleReset();
   }, [clearResetTimer, copyWithFallback, scheduleReset, text]);
@@ -95,6 +108,7 @@ export default function CopyButton({
         size="sm"
         variant="secondary"
       >
+        {!copied && !failed && icon}
         {buttonLabel}
       </Button>
       <span className={styles.feedback} role="status">

@@ -9,7 +9,9 @@ from pydantic import ValidationError
 
 from nbatools.data.player_games import PlayerSeason, _join_boxes
 from nbatools.engine import EvidenceUnavailable, PlayerGameRequest, execute
-from nbatools.engine.player_games import _evaluate
+from nbatools.engine.court import _clock_slices
+from nbatools.engine.player_games import _evaluate, _row
+from nbatools.engine.summary import prepare
 
 
 def request(**changes):
@@ -36,11 +38,27 @@ def request(**changes):
         {"minimum": 0},
         {"rank": "desc", "calculation": "games"},
         {"minimun": 1},
+        {"court_minutes": "together"},
+        {
+            "court_minutes": "without",
+            "basis": "on_off",
+            "player_ids": [1, 2],
+            "game_ids": ["0022300001"],
+            "metric": "plus_minus",
+        },
     ],
 )
 def test_invalid_request(changes):
     with pytest.raises(ValidationError):
         request(**changes)
+
+
+def test_rotation_boundaries_and_zero_duration_shifts():
+    first = [(9, 15), (0, 5), (6, 6), (15, 20)]
+    second = [(2, 4), (5, 9), (10, 17), (18, 18)]
+    assert _clock_slices(first, second, together=True) == [(2, 4), (10, 17)]
+    assert _clock_slices(first, second, together=False) == [(0, 2), (4, 5), (9, 10), (17, 20)]
+    assert not _clock_slices([(1, 2)], [(2, 3)], together=True)
 
 
 def test_unavailable_generation(tmp_path, monkeypatch):
@@ -76,6 +94,24 @@ def sample(*scores):
     )
 
 
+def test_ordered_appearance_clock_and_best_five():
+    season = sample(list(range(1, 13)))
+    season.rows["game_date"] = pd.date_range("2023-12-01", periods=12)
+    season.rows["wl"] = ["W"] * 10 + ["L"] * 2
+    win, last = dict(wl="W"), dict(last=10)
+    for steps, first, points in (([win, last], 1, 55), ([last, win], 3, 52)):
+        result = _evaluate(request(steps=steps, calculation="total"), season)
+        (row,) = result.rows
+        assert (row.sample.performances, row.value) == (11 - first, points)
+        assert row.game_ids == tuple(f"{i:010}" for i in range(10, first - 1, -1))
+    rolling = _evaluate(
+        request(sequence="rolling", width=5, rank="desc", calculation="total"), season
+    )
+    assert len(rolling.rows) == 8
+    assert rolling.rows[0].value == 8 + 9 + 10 + 11 + 12
+    assert rolling.rows[0].game_ids == tuple(f"{i:010}" for i in range(12, 7, -1))
+
+
 def test_unrounded_ranks_competition_ties_and_cutoff():
     # 1/22 and 1/21 both display as 0.05. Player 1 must still rank third.
     season = sample([1] + [0] * 21, [1] + [0] * 20, [2] + [0] * 41, [99])
@@ -83,6 +119,13 @@ def test_unrounded_ranks_competition_ties_and_cutoff():
     assert [(r.player_id, r.rank, r.tied) for r in result.rows] == [(2, 1, 2), (3, 1, 2), (1, 3, 1)]
     first = _evaluate(request(rank="desc", minimum=2, limit=1), season)
     assert first.rows == result.rows[:1] and first.qualified == result.qualified
+    # A legacy display limit still takes one row. A requested top rank must
+    # include the exact fraction tie and count the third qualifier separately.
+    cutoff = request(rank="desc", minimum=2, limit=1, include_ties=True)
+    tied = _evaluate(cutoff, season)
+    assert [r.player_id for r in tied.rows] == [2, 3]
+    assert tied.group_count == 2 and tied.qualified_group_count == 3
+    assert tied.qualified == result.qualified
     assert (first.matched.players, first.qualified.players) == (4, 3)
 
 
@@ -339,3 +382,172 @@ def test_disputed_zero_at_either_edge_can_supply_a_rolling_window(unknown):
         answer = _evaluate(options, season)
         assert answer.complete is (state != "unknown")
         assert [r.value for r in answer.rows] == ([24] if state == "played" else [])
+
+
+def test_appearance_count_before_later_filters_is_proved_independently_of_log_page():
+    season = sample([2, 27, 1, 32, 37])
+    cutoff = {"stat": "pts", "min_value": 20}
+    for steps, expected, final in [
+        ([{"last": 4}, cutoff], 4, 3),
+        ([{"last": 10}, cutoff], 5, 3),
+        ([cutoff, {"last": 4}], 3, 3),
+    ]:
+        r = _evaluate(request(player_ids=[1], steps=steps, rank=None), season)
+        assert r.rows[0].sample.performances == final
+        assert r.selection_count == expected
+    season.rows.loc[3, "participation"] = "unknown"
+    for extra in (dict(player_ids=[1]), {}):
+        r = _evaluate(request(**extra, steps=[{"last": 4}, cutoff]), season)
+        assert r.selection_count is None
+
+
+def test_incomplete_log_inputs_keep_appearances_and_do_not_certify_averages():
+    season = sample([24, 3])
+    season.rows["season"] = "2023-24"
+    season.rows["team_id"] = 12
+    season.rows["opponent_team_id"] = 22
+    season.rows["opponent_team_abbr"] = "BBB"
+    season.rows["team_abbr"] = "AAA"
+    season.rows["minutes"] = [21, 0]
+    season.rows["exact_minutes"] = [21.0, None]
+    season.rows["team_minutes"] = 240
+    season.rows["team_reb"] = 47
+    season.rows["opp_reb"] = 51
+    # The older box records a rounded zero, not a verified 0:00.
+    for metric in ["minutes", "reb_pct", "game_score", "double_double"]:
+        q = request(calculation="games", metric=metric)
+        prepare(q, season.rows)
+        row = _row(q, {"player": 1}, season.rows.iloc[::-1], None)
+        assert row.log_metric is None
+        assert row.sample.performances == len(row.value) == 2
+        if metric != "minutes":
+            assert row.value[0].stats[metric] is None
+
+
+def event_field(*scores):
+    """Ten points, boards and assists are one event, zero points a non-event.
+    A negative sign marks an unresolved appearance. The same game can
+    include several players, but never two lines for the same player.
+    """
+    season = sample(*scores)
+    rows = season.rows
+    rows["participation"] = rows.pts.map(lambda n: "unknown" if n < 0 else "played")
+    rows["pts"] = rows.pts.abs()
+    rows["reb"] = 10
+    rows["ast"] = rows.pts
+    rows["blk"] = rows["stl"] = 0
+    return season
+
+
+@pytest.mark.parametrize("metric", ["double_double", "triple_double"])
+def test_event_totals_separate_position_ties_and_personal_evidence(metric):
+    field = event_field([10, 10, 10], [10, -10, 0], [0, 0, -1])
+    q = request(metric=metric, calculation="total", group_by="player", rank="desc")
+    result = _evaluate(q, field)
+    assert not result.complete and result.excluded == 2
+    a, b, c = result.rows
+    assert a.value == 3 and a.evidence.position_complete and a.evidence.ties_complete
+    assert a.evidence.sample_complete and a.evidence.eligibility_complete
+    assert b.value == 1 and not b.evidence.sample_complete
+    assert b.evidence.value_ranges == {"primary": (1, 2)}
+    assert b.evidence.position_complete and b.evidence.ties_complete
+    assert not c.evidence.sample_complete and not c.evidence.uncertain_measures
+    (page,) = _evaluate(q, field, group_slice=slice(0, 1)).rows
+    assert page.evidence == a.evidence
+    assert _evaluate(q.model_copy(update={"limit": 1}), field).rows[0].evidence == a.evidence
+
+
+def test_event_rank_includes_hidden_competitors_and_possible_new_qualifiers():
+    q = request(
+        metric="triple_double",
+        calculation="total",
+        group_by="player",
+        rank="desc",
+        limit=1,
+        include_ties=True,
+        minimum=2,
+    )
+    field = event_field([10, 10], [10, -10], [-10, -10])
+    (a,) = _evaluate(q, field).rows
+    assert a.evidence.position_complete and not a.evidence.ties_complete
+    assert a.evidence.membership_complete
+    field = event_field([10, 10], [10, -10, -10], [-10, -10, -10])
+    (a,) = _evaluate(q, field).rows
+    assert a.evidence.rank_range == (1, 3)
+    assert not a.evidence.position_complete and not a.evidence.membership_complete
+    # An unknown last assist must be allowed to complete the third category.
+    field.rows.loc[field.rows.participation.eq("unknown"), "ast"] = None
+    assert _evaluate(q, field).rows[0].evidence.rank_range == (1, 3)
+
+
+@pytest.mark.parametrize("order", ["asc", "desc"])
+@pytest.mark.parametrize("metric", ["double_double", "triple_double"])
+@pytest.mark.parametrize(
+    "other",
+    [
+        [-10, -10],
+        [10, -10],
+        [-10, -1],
+        [10, -1],
+        [0, -10],
+        [-10, -10, -1],
+        [-1, -1],
+        [-10],
+        [-10, -10, -10],
+    ],
+)
+def test_event_rank_only_compares_possible_qualifying_histories(order, metric, other):
+    from itertools import product
+
+    q = request(metric=metric, calculation="total", group_by="player", rank=order, minimum=2)
+    result = _evaluate(q, event_field([10, 0], other))
+    (a,) = result.rows
+    assert not result.complete and a.value == 1 and a.sample.performances == 2
+    # Enumerate the possible second player's qualifying appearances directly.
+    scores = []
+    for history in product(*[(None, abs(n)) if n < 0 else (n,) for n in other]):
+        played = [v for v in history if v is not None]
+        if len(played) >= 2:
+            scores.append(sum(v >= 10 for v in played))
+    better = any(n < 1 if order == "asc" else n > 1 for n in scores)
+    e = a.evidence
+    assert e.position_complete == (not better)
+    assert e.rank_range == ((1, 2) if better else None)
+    assert e.ties_complete == (not better and 1 not in scores)
+
+
+def test_event_rank_unknown_credit_can_still_tie_after_qualification():
+    q = request(
+        metric="triple_double", calculation="total", group_by="player", rank="asc", minimum=2
+    )
+    field = event_field([10, 0], [10, -10])
+    field.rows.loc[field.rows.participation.eq("unknown"), "ast"] = None
+    (a,) = _evaluate(q, field).rows
+    assert a.evidence.position_complete and not a.evidence.ties_complete
+
+
+def test_event_rank_declines_displacement_duplicate_and_open_calendar_proofs():
+    q = request(metric="triple_double", calculation="total", group_by="player", rank="desc")
+    season = event_field([10, 10], [10, -10])
+
+    def declined(query, field):
+        result = _evaluate(query, field)
+        assert not result.complete and all(
+            getattr(r, "evidence", None) is None for r in result.rows
+        )
+
+    declined(
+        request(
+            metric="triple_double",
+            calculation="total",
+            group_by="player",
+            rank="desc",
+            steps=[{"last": 2}],
+        ),
+        season,
+    )
+    from dataclasses import replace
+
+    declined(q.model_copy(update={"end_date": date(2024, 3, 1)}), replace(season, ongoing=True))
+    season.rows.loc[3, "game_id"] = season.rows.loc[2, "game_id"]
+    declined(q, season)

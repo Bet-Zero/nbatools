@@ -39,7 +39,28 @@ def test_schedule_and_final_margin(phrase, step):
 @pytest.mark.parametrize(
     ("phrase", "step"),
     [
-        ("against winning teams", {"stat": "standing_pct", "min_value": 0.5}),
+        ("against winning teams", {"stat": "standing_pct", "min_value": 0.5, "strict_min": True}),
+        (
+            "against teams that finished with a winning record",
+            {"stat": "standing_pct", "min_value": 0.5, "strict_min": True},
+        ),
+        (
+            "vs opponents with losing records",
+            {"stat": "standing_pct", "max_value": 0.5, "strict_max": True},
+        ),
+        ("vs sub-.500 teams", {"stat": "standing_pct", "max_value": 0.5, "strict_max": True}),
+        ("vs .500 teams", {"stat": "standing_pct", "min_value": 0.5, "max_value": 0.5}),
+        ("vs .500+ teams", {"stat": "standing_pct", "min_value": 0.5}),
+        ("vs teams .500 or better", {"stat": "standing_pct", "min_value": 0.5}),
+        ("vs teams at or below .500", {"stat": "standing_pct", "max_value": 0.5}),
+        (
+            "against teams with winning records when they played",
+            {"stat": "pregame_pct", "min_value": 0.5, "strict_min": True},
+        ),
+        (
+            "against teams with a losing record entering the game",
+            {"stat": "pregame_pct", "max_value": 0.5, "strict_max": True},
+        ),
         ("vs teams over .500", {"stat": "standing_pct", "min_value": 0.5, "strict_min": True}),
         ("against teams .500 or worse", {"stat": "standing_pct", "max_value": 0.5}),
         (
@@ -121,3 +142,13 @@ def test_compound_exclusion_preserves_a_single_boolean_scope():
     assert group.conditions[0].stat == "abs_margin" and group.conditions[2].wl == "L"
     q = ask("Luka total points excluding (home or losses)")
     assert q.steps[0].op == "not" and q.steps[0].conditions[0].op == "or"
+
+
+def test_a_finished_record_cannot_also_be_a_pregame_record():
+    with pytest.raises(Clarification, match="standings"):
+        ask("Miami record vs teams that finished over .500 entering the game in 2023-24")
+    q = ask(
+        "How did the Bucks do against opponents who had winning records at game time in 2023-24?"
+    )
+    assert q.subject == "team" and q.calculation == "record"
+    assert q.steps[0].strict_min and q.steps[0].stat == "pregame_pct"

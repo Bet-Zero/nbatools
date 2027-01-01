@@ -1,5 +1,7 @@
 """Definitions shared by game summaries, qualification, ranking and the builder."""
 
+import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from nbatools.statistics.aggregate_metrics import METRIC_DESCRIPTORS
@@ -38,6 +40,18 @@ def definitions():
         "fraction",
         "wins + losses",
         maximum_fraction=1.0,
+    )
+    yield Measure(
+        "avg_minutes",
+        "Minutes played per game",
+        "minutes",
+        "average",
+        ("minutes",),
+        "min/G",
+        "games",
+    )
+    yield Measure(
+        "total_minutes", "Minutes played · total", "minutes", "total", ("minutes",), "min"
     )
     for metric, label in {
         "pts": "Points",
@@ -103,3 +117,43 @@ def definitions():
 
 
 MEASURES = {measure.id: measure for measure in definitions()}
+
+
+def box_metrics(catalog: Mapping[str, Measure]) -> tuple[str, ...]:
+    """The scalar contract exposes both a total and a per-game average.
+
+    Admit only paired, direct game credits. Rates, restricted sources and
+    formulas have their own validation and cannot grant box-score access.
+    """
+
+    def direct(spec: Measure, metric: str, calculation: str) -> bool:
+        return (
+            spec.metric == metric
+            and spec.calculation == calculation
+            and spec.inputs == (metric,)
+            and spec.basis == "game"
+            and spec.subjects == ("player", "team")
+            and spec.operations == ("display", "filter", "rank")
+            and spec.maximum_fraction is None
+        )
+
+    metrics = []
+    for key, total in catalog.items():
+        name = total.metric
+        if key != "total_" + name or not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+            continue
+        avg = catalog.get("avg_" + name)
+        if (
+            total.id == key
+            and direct(total, name, "total")
+            and total.denominator is None
+            and total.unit
+            and total.unit != "fraction"
+            and avg is not None
+            and avg.id == "avg_" + name
+            and direct(avg, name, "average")
+            and avg.denominator == "games"
+            and avg.unit == total.unit + "/G"
+        ):
+            metrics.append(name)
+    return tuple(metrics)

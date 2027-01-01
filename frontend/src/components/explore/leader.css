@@ -1,0 +1,172 @@
+.leaderTools,
+.explore .leaderTools button,
+.explore .boardDepth,
+.leaderTools label,
+.leaderFind {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.explore .boardDepth,
+.leaderTools label {
+  position: relative;
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  padding: 0 11px;
+  min-height: 34px;
+  font-size: 0.75rem;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.leaderTools {
+  margin: 5px 0 4px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.leaderTools label {
+  background: var(--bg-card);
+}
+.leaderTools label:focus-within {
+  outline: 2px solid var(--ink);
+}
+.leaderTools select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.explore .leaderTools button {
+  white-space: nowrap;
+  flex: none;
+  margin-left: auto;
+  font-size: 0.8125rem;
+  padding: 0 2px 0 8px;
+}
+.leaderTools small {
+  overflow-wrap: normal;
+  font-size: 0.75rem;
+}
+.leaderFind {
+  margin: 0 0 8px;
+}
+.explore .leaderFind input[type="search"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  border-radius: 12px;
+  font-size: 1rem;
+  padding: 0 12px;
+  background: var(--bg-card);
+}
+.explore .leaderFind button {
+  font-size: 0.8125rem;
+  color: var(--ink);
+  font-weight: 600;
+  padding: 0 4px;
+  min-width: 38px;
+}
+.explore .wideTable .board tr[aria-selected="true"] :is(th, td) {
+  background: color-mix(in srgb, var(--ink) 12%, var(--bg-page));
+}
+.explore .wideTable .board tr[aria-selected="true"] .featured {
+  background: color-mix(in srgb, var(--ink) 23%, var(--bg-page));
+}
+.explore .wideTable .board thead th button {
+  white-space: nowrap;
+}
+.explore .wideTable .board tbody th button > span:not(.boardName) {
+  flex-shrink: 0;
+}
+.explore .board .crest {
+  max-width: 42px;
+  overflow-wrap: break-word;
+}
+/* If a large font or a multi-club badge would crowd the name,
+   give the badge its own line beneath it. */
+@container (max-width: 500px) {
+  .explore .wideTable .board tbody th button {
+    flex-wrap: wrap-reverse;
+    align-content: center;
+    row-gap: 2px;
+    padding-block: 4px;
+  }
+  .explore .wideTable .board tbody th button .boardName {
+    flex: 1 1 6.2em;
+    text-align: left;
+  }
+  .explore
+    .wideTable
+    .board[data-ranked="true"][data-compact="true"]
+    tbody
+    th
+    button {
+    min-width: 0;
+    max-width: 46cqi;
+    width: clamp(38cqi, 6.86em, 46cqi);
+  }
+  /* Leave the full name its natural minimum before the badge wraps.
+     Keep the sticky column bounded so the first statistic stays usable. */
+  .explore
+    .wideTable
+    .board[data-ranked="false"][data-compact="true"]
+    tbody
+    th {
+    padding-left: 0;
+  }
+  .explore
+    .wideTable
+    .board[data-ranked="false"][data-compact="true"]
+    tbody
+    th
+    button {
+    min-width: min(max(94px, 7.75em), 52cqi);
+    max-width: 52cqi;
+  }
+  .explore
+    .wideTable
+    .board[data-ranked="false"][data-compact="true"]
+    tbody
+    th
+    button
+    .boardName {
+    flex-basis: min-content;
+    overflow-wrap: break-word;
+  }
+  .explore .wideTable .board .openGames {
+    min-width: min(2rem, 44px);
+  }
+  .explore .wideTable .board :is(thead th.featured button, td.featured) {
+    white-space: normal;
+    overflow-wrap: normal;
+    word-break: normal;
+    text-wrap: balance;
+  }
+  .explore .wideTable .board thead th.featured button {
+    max-width: max(84px, 3.8em);
+  }
+  .explore
+    .wideTable
+    .board[data-ranked="true"][data-compact="false"]
+    tbody
+    th
+    button {
+    min-width: 0;
+    width: 36cqi;
+    max-width: 160px;
+  }
+}
+@media (hover: hover) {
+  .explore :is(.leaderTools button, .boardDepth):hover {
+    color: var(--ink);
+  }
+}
+.explore .wideTable .board button .boardName {
+  color: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  text-wrap: pretty;
+}

@@ -17,6 +17,7 @@ from nbatools.data.period_samples import credit_limits
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.qualification import floors
 from nbatools.engine.selection import UnsupportedOperation
+from nbatools.notes import Note
 
 # Bound additional work independently of the verified calculation. Exceeding
 # the budget leaves affected groups open, never a sampled or truncated proof.
@@ -249,7 +250,11 @@ def _increments(groups, links, credits, optional, deficits, width):
                 ids,
                 None,
                 False,
-                "Some groups have too many possible samples to resolve within the query budget.",
+                Note(
+                    "sample_limit",
+                    "Some groups have too many possible samples to resolve "
+                    "within the query budget.",
+                ),
             )
             continue
         capacity -= extra
@@ -334,7 +339,12 @@ def possible_samples(request, matched, selection, keys, games, totals):
     facts = _affected(request, matched, possible, keys.columns, totals, selection.windows)
     if facts is None:
         selection.uncertain = True
-        selection.note("Unresolved grouping or qualification inputs prevent a reliable comparison.")
+        selection.note(
+            Note(
+                "unresolved_comparison",
+                "Unresolved grouping or qualification inputs prevent a reliable comparison.",
+            )
+        )
         return base
     active, optional, available, links, deficits = facts
     if active.empty:
@@ -395,7 +405,11 @@ def possible_samples(request, matched, selection, keys, games, totals):
             np.logical_or.at(change[:, i], groups[rows], column[rows] != 0)
         cases.append(np.where(change[indices], np.nan, original[indices]))
         ids.append(indices)
-        selection.note("Inputs that could change in these groups are treated as unknown.")
+        selection.note(
+            Note(
+                "unknown_inputs", "Inputs that could change in these groups are treated as unknown."
+            )
+        )
     inputs = np.concatenate(cases)
     return Samples(
         all_keys,

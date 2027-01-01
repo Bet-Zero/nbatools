@@ -324,3 +324,127 @@ def test_paged_possession_metrics_rank_the_whole_field(restored_data):
                 assert row["team_id"] == team and row["game_ids"] == list(ids)
                 assert row["rank"] == 1 + sum(n for level, n in ties.items() if level > value)
                 assert row["tied"] == ties[value]
+
+
+def test_game_log_reports_full_credit_and_dated_scores_across_the_preview(restored_data):
+    source = [r for r in rows(restored_data, "2025-26") if int(r["player_id"]) == 1628973]
+    by_id = {g["game_id"]: score(g) for g in source}
+    request = PlayerGameRequest(
+        season="2025-26",
+        season_type="Regular Season",
+        metric="game_score",
+        player_ids=[1628973],
+        calculation="games",
+        group_by="player",
+        steps=[{"last": 10}],
+    )
+
+    def page(**kwargs):
+        return answer(Page(request=request, generation=restored_data.name, **kwargs))["rows"][0]
+
+    first = page()
+    second = page(drill=0, offset=5, page_size=5)
+    assert len(first["value"]) == len(second["value"]) == 5
+    games = first["value"] + second["value"]
+    assert len({g["game_id"] for g in games}) == 10
+    for game in games:
+        assert game["stats"]["game_score"] == by_id[game["game_id"]] / 10
+    assert (
+        first["sample"]["average"]
+        == second["sample"]["average"]
+        == sum(by_id[g["game_id"]] for g in games) / 100
+    )
+
+
+@pytest.mark.parametrize(
+    "metric",
+    [
+        "usg_pct",
+        "ast_pct",
+        "reb_pct",
+        "tov_pct",
+        "double_double",
+        "triple_double",
+        "off_rating",
+        "pace",
+    ],
+)
+def test_game_log_credit_matches_full_and_individual_answers(restored_data, metric):
+    subject = "team" if metric in {"off_rating", "pace"} else "player"
+    request = PlayerGameRequest(
+        season="2025-26",
+        season_type="Regular Season",
+        metric=metric,
+        subject=subject,
+        calculation="games",
+        group_by=subject,
+        steps=[{"last": 10}],
+        **({"team_ids": [1610612752]} if subject == "team" else {"player_ids": [203999]}),
+    )
+    row = execute(request).rows[0]
+    avg = execute(request.model_copy(update={"calculation": "average"})).rows[0]
+    assert row.log_metric == metric
+    assert row.sample.average == avg.value
+    one = request.model_copy(
+        update={"calculation": "average", "steps": (), "game_ids": (row.value[-1].game_id,)}
+    )
+    assert row.value[-1].stats[metric] == execute(one).rows[0].value
+
+
+@pytest.mark.parametrize("metric", ["rest", "rest_advantage", "pregame_pct", "overtimes"])
+def test_log_context_is_from_the_original_schedule_not_the_open_page(restored_data, metric):
+    q = PlayerGameRequest(
+        season="2025-26",
+        season_type="Regular Season",
+        subject="team",
+        metric=metric,
+        calculation="games",
+        team_ids=[1610612743],
+        group_by="team",
+        steps=[{"wl": "L"}, {"last": 8}],
+    )
+    baseline = execute(q.model_copy(update={"calculation": "average"})).rows[0]
+    row = execute(q, game_slice=slice(4, 6)).rows[0]
+    assert row.game_ids == baseline.game_ids
+    assert row.sample.average == baseline.value
+    assert row.log_metric == metric
+    assert (
+        row.value[0].stats[metric]
+        == execute(
+            q.model_copy(
+                update={"calculation": "average", "steps": (), "game_ids": (row.game_ids[4],)}
+            )
+        )
+        .rows[0]
+        .value
+    )
+
+
+@pytest.mark.parametrize("threshold, metric", [(2, "double_double"), (3, "triple_double")])
+def test_event_leader_survives_disputed_zero_credit_appearances(restored_data, threshold, metric):
+    # The two 0:00 appearances resolved by later reports have fewer
+    # than two double-digit categories either way.
+    counts = Counter(
+        int(row["player_id"])
+        for row in rows(restored_data, "2025-26")
+        if sum(int(row[key]) >= 10 for key in ("pts", "reb", "ast", "stl", "blk")) >= threshold
+    )
+    (pid, n), (_, next_best) = counts.most_common(2)
+    assert n > next_best
+    q = PlayerGameRequest(
+        season="2025-26",
+        season_type="Regular Season",
+        group_by="player",
+        rank="desc",
+        metric=metric,
+        calculation="total",
+    )
+    for size in (1, 25, 50):
+        result = answer(Page(request=q, page_size=size))
+        top = result["rows"][0]
+        assert (top["player_id"], top["value"], top["rank"], top["tied"]) == (pid, n, 1, 1)
+        if not result["complete"]:
+            assert result["excluded"] == 2
+            evidence = top["evidence"]
+            assert evidence["position_complete"] and evidence["ties_complete"]
+            assert evidence["sample_complete"] and not evidence["uncertain_measures"]

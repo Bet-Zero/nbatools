@@ -33,6 +33,7 @@ function label(key: string, period?: GameRequest["period"]): string {
   if (key.startsWith("opp_"))
     return "Opponent " + label(key.slice(4), period).toLowerCase();
   if (key === "elapsed") return "Elapsed minutes";
+  if (key === "clock_ranges") return "Elapsed intervals (min:sec)";
   if (key === "presence_state") return "On/off court";
   if (key === "appearance_seconds") return "Time played";
   return key.charAt(0).toUpperCase() + key.slice(1).replaceAll("_", " ");
@@ -71,7 +72,7 @@ function NamedPlayer({ player, game }: { player: Participant; game: Game }) {
   ].filter((key) => Object.hasOwn(stats, key));
   return (
     <div className={styles.participant}>
-      <h4>{player.player_name || "Player #" + player.player_id}</h4>
+      <h4>{player.player_name?.trim() || "Player name unavailable"}</h4>
       <p>
         {player.side === "opponent" && "Opponent · "}
         {participation === "played"
@@ -93,12 +94,14 @@ export default function GameDetails({
   id,
   game,
   request,
+  featured = request.metric,
 }: {
-  id: string;
+  id?: string;
   game: Game;
   request: GameRequest;
+  featured?: Metric;
 }) {
-  const { period, metric, basis = "game", steps } = request;
+  const { period, basis = "game", steps } = request;
   const stats: BoxStats = {
     pts: game.pts,
     reb: game.reb,
@@ -109,7 +112,7 @@ export default function GameDetails({
   if (team) delete stats.plus_minus;
   const main = [
     ...new Set([
-      metric,
+      featured,
       ...steps.flatMap(requestedStats),
       team ? "margin" : "minutes",
       "appearance_seconds",
@@ -119,18 +122,14 @@ export default function GameDetails({
       "plus_minus",
       "clutch_events",
       "presence_state",
+      "clock_ranges",
     ]),
   ].filter((key) => stats[key] != null);
   const other = Object.keys(stats)
     .filter((key) => stats[key] != null && !main.includes(key))
     .sort();
-  return (
-    <section id={id} aria-label="Game details" className={styles.gameDetails}>
-      <h3>
-        {game.player_name && game.player_name + " · "}
-        {game.team_abbr} vs {game.opponent_team_abbr} ·{" "}
-        {period ? periods[period] : sources[basis]}
-      </h3>
+  const selected = (
+    <>
       {facts(stats, main, period)}
       {game.participants?.map((player) => (
         <NamedPlayer
@@ -139,6 +138,18 @@ export default function GameDetails({
           player={player}
         />
       ))}
+    </>
+  );
+  if (!id) return <div className={styles.gameDetails}>{selected}</div>;
+  return (
+    <section id={id} aria-label="Game details" className={styles.gameDetails}>
+      <h3>
+        {game.player_name && game.player_name + " · "}
+        {game.team_abbr} vs {game.opponent_team_abbr} ·{" "}
+        {period ? periods[period] : sources[basis]}
+      </h3>
+      <small>Game ID {game.game_id}</small>
+      {selected}
       {other.length > 0 && (
         <details>
           <summary>Other recorded stats</summary>

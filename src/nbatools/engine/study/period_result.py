@@ -1,6 +1,6 @@
 """Present the shared period calculation through the single-statistic contract."""
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 from pydantic import ValidationError
@@ -19,7 +19,7 @@ from nbatools.engine.stat_lines import (
 from nbatools.engine.study.execution import Study
 from nbatools.engine.study.games import summarize_games
 from nbatools.engine.study.models import Games, StudyRequest
-from nbatools.engine.study.result import identity, render_row
+from nbatools.engine.study.result import group_club, identity, render_row
 from nbatools.engine.study.schema import compile_stages
 from nbatools.engine.study.table import finish, guard
 from nbatools.engine.summary import ATTEMPTS, games, sample
@@ -29,7 +29,6 @@ from nbatools.statistics.studies import GAME_MEASURES, STUDY_VERSION
 
 @dataclass(frozen=True)
 class PeriodEvidence(RowEvidence):
-    rate_ranges: dict = field(default_factory=dict)
     outcomes: tuple = ()
     missing: tuple = ()
 
@@ -62,7 +61,13 @@ def _stage(request, columns, groups):
         by=groups,
         measures=columns,
         minimums=floors,
-        rank=dict(column=columns[0], order=request.rank) if request.rank else None,
+        rank=dict(
+            column=columns[0],
+            order=request.rank,
+            top=request.limit if request.include_ties else None,
+        )
+        if request.rank
+        else None,
     )
 
 
@@ -102,7 +107,7 @@ def period_result(request, season, selection, drill, game_slice, group_slice):
     if not stage.rank and ids:
         position = {key: i for i, key in enumerate(ids)}
         order = order[table.keys[request.subject].iloc[order].map(position).argsort(kind="stable")]
-    if request.calculation != "games":
+    if request.calculation != "games" and not request.include_ties:
         order = order[: request.limit]
     if drill is not None:
         if not 0 <= drill < len(order):
@@ -134,7 +139,14 @@ def period_result(request, season, selection, drill, game_slice, group_slice):
             display = value
         row = RankedRow(**vars(item), evidence=evidence)
         rows.append(
-            replace(row, value=display, answer_value=value, rank=fact["rank"], tied=fact["tied"])
+            replace(
+                row,
+                club=fact["club"],
+                value=display,
+                answer_value=value,
+                rank=fact["rank"],
+                tied=fact["tied"],
+            )
         )
     if drill is not None or request.calculation == "games":
         rows = explain(request, rows, qualified, selection.players)
@@ -145,6 +157,23 @@ def period_result(request, season, selection, drill, game_slice, group_slice):
     if possible:
         table.note(possible_additions(possible, table.coverage["additional_possible_groups"]))
     all_sample = sample(matched, request.metric)
+    # Match the full-game qualifier count. Ranking can remove a defined
+    # qualifier at the cutoff, or leave a qualifier with no attempts
+    # unranked. Neither pagination nor the proof of a secure leader can
+    # establish who met the floors across an unresolved field.
+    field_size = None
+    if (
+        stage.rank
+        and request.include_ties
+        and not selection.excluded
+        and table.coverage["complete"]
+        and not table.open_keys
+        and table.eligible.all()
+        and not table.missing[stage.rank.column].any()
+    ):
+        field_size = (
+            len(table.order) + table.excluded["below_cutoff"] + table.excluded["undefined_rank"]
+        )
     return PeriodResult(
         request,
         season.generation,
@@ -158,4 +187,7 @@ def period_result(request, season, selection, drill, game_slice, group_slice):
         **table.coverage,
         possible_entrants=possible,
         period_measure=columns[0],
+        qualified_group_count=field_size,
+        group_club=group_club(table),
+        sample_clubs=table.meta.get("sample_clubs") if table.coverage["complete"] else None,
     )

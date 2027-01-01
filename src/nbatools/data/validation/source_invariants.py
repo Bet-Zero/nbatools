@@ -148,8 +148,19 @@ def _paired_team_rows(df: pd.DataFrame) -> pd.DataFrame:
     if work["team_id"].eq(work["opponent_team_id"]).any():
         raise ValueError("team_game_stats team_id cannot equal opponent_team_id")
 
-    opponent = work[["_game_key", "team_id", "pts"]].rename(
-        columns={"team_id": "opponent_team_id", "pts": "_opponent_pts"}
+    # Scores and both optional labels have the same unique opposing side.
+    # Look it up once, including for a full history of unindexed seasons.
+    labels = {
+        field: "opponent_" + field
+        for field in ("team_abbr", "team_name")
+        if field in work and "opponent_" + field in work
+    }
+    opponent = work[["_game_key", "team_id", "pts", *labels]].rename(
+        columns={
+            "team_id": "opponent_team_id",
+            "pts": "_opponent_pts",
+            **{key: "_expected_" + value for key, value in labels.items()},
+        }
     )
     work = work.merge(
         opponent,
@@ -180,26 +191,11 @@ def _paired_team_rows(df: pd.DataFrame) -> pd.DataFrame:
             f"game_id={row['_game_key']} team_id={_id_key(row['team_id'])}"
         )
 
-    for label_column, paired_column in (
-        ("opponent_team_abbr", "team_abbr"),
-        ("opponent_team_name", "team_name"),
-    ):
-        if label_column not in work.columns or paired_column not in work.columns:
-            continue
-        lookup = work[["_game_key", "team_id", paired_column]].rename(
-            columns={"team_id": "opponent_team_id", paired_column: "_expected_opponent_label"}
-        )
-        work = work.merge(
-            lookup,
-            on=["_game_key", "opponent_team_id"],
-            how="left",
-            validate="one_to_one",
-        )
+    for label_column in labels.values():
         observed = work[label_column].fillna("").astype(str).str.strip()
-        expected = work["_expected_opponent_label"].fillna("").astype(str).str.strip()
+        expected = work.pop("_expected_" + label_column).fillna("").astype(str).str.strip()
         if not observed.eq(expected).all():
             raise ValueError(f"team_game_stats {label_column} does not match paired team identity")
-        work = work.drop(columns=["_expected_opponent_label"])
 
     if {"is_home", "is_away"}.issubset(work.columns):
         for column in ("is_home", "is_away"):
@@ -276,9 +272,17 @@ def validate_team_game_pair_invariants(
             raise ValueError("games participant identity is incomplete")
         home = home.mask(missing, aligned["team_a_id"])
         away = away.mask(missing, aligned["team_b_id"])
-    own = paired["team_id"].map(_id_key)
-    home_key = home.map(_id_key)
-    away_key = away.map(_id_key)
+
+    # Repeated team IDs are common to every box in a season. Normalize
+    # each distinct ID once, preserving the same string and numeric rules.
+    def identities(values):
+        if pd.api.types.is_integer_dtype(values.dtype) and not values.hasnans:
+            return values.map({v: _id_key(v) for v in values.unique()})
+        return values.map(_id_key)
+
+    own = identities(paired["team_id"])
+    home_key = identities(home)
+    away_key = identities(away)
     invalid = (
         home.isna() | away.isna() | home_key.eq(away_key) | ~(own.eq(home_key) | own.eq(away_key))
     )
@@ -294,10 +298,9 @@ def validate_team_game_pair_invariants(
             .eq(1)
             .fillna(False)
         )
-    wrong = trusted & (
-        paired.is_home.ne(own.eq(aligned.home_team_id.map(_id_key)))
-        | paired.is_away.ne(own.ne(aligned.home_team_id.map(_id_key)))
-    )
+    designated_home = identities(aligned.home_team_id) if missing.any() else home_key
+    at_home = own.eq(designated_home)
+    wrong = trusted & (paired.is_home.ne(at_home) | paired.is_away.ne(~at_home))
     if wrong.any():
         key = paired.loc[wrong, "_game_key"].iloc[0]
         raise ValueError(f"team_game_stats trusted venue identity mismatch for game_id={key}")

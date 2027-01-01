@@ -94,7 +94,22 @@ def _positions(group, peers, targets, competitors, reduce, blocks):
     return ranks, 1 + counts[0]
 
 
-def possible_ranks(samples: Samples, within, scores, missing, may_qualify, must_qualify):
+def missing_score_bound(column: str, order: str) -> float:
+    """Best normalized score an unobserved competitor could post.
+
+    Plain makes divided by attempts can tie 100% but never beat it
+    (and similarly at zero in ascending order). This is not a proposed
+    score, nor a promise about eligibility, attempts, or the size of a
+    tie. Weighted rates and derived columns do not inherit these limits.
+    """
+    if column in {"fg_pct", "fg3_pct", "ft_pct"}:
+        return -1.0 if order == "desc" else 0.0
+    return -np.inf
+
+
+def possible_ranks(
+    samples: Samples, within, scores, missing, may_qualify, must_qualify, *, missing_best=-np.inf
+):
     """Compare before rounding. Unknown scores can compete, undefined ones cannot."""
     peers = (
         samples.keys.groupby(within, observed=True).ngroup().to_numpy()
@@ -103,7 +118,7 @@ def possible_ranks(samples: Samples, within, scores, missing, may_qualify, must_
     )
     defined = ~np.isnan(scores)
     best = np.where(may_qualify & defined, scores, np.inf)
-    best[may_qualify & missing] = -np.inf
+    best[may_qualify & missing] = missing_best
     worst = np.where(must_qualify & defined, scores, np.inf)
     possible = samples.any(best != np.inf)
     guaranteed = samples.all(worst != np.inf)

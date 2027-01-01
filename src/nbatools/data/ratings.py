@@ -2,12 +2,16 @@
 
 import pandas as pd
 
+from nbatools.data.clubs import single_club
 from nbatools.data.data_source import data_exists
 from nbatools.data.player_games import CoverageGap, team_rows
 from nbatools.data.schemas import normalize_season_type
 from nbatools.data.verified import read_csv
+from nbatools.notes import Note
 
-POSSESSION_BASIS = "Game possessions from NBA TeamGameLogs. Pace uses both sides per 48 minutes."
+POSSESSION_BASIS = Note(
+    "possessions", "Game possessions from NBA TeamGameLogs. Pace uses both sides per 48 minutes."
+)
 RATINGS = {"off_rating", "def_rating", "net_rating", "pace"}
 
 
@@ -68,7 +72,10 @@ def ratings(rows, season, kind):
             .all()
         ):
             raise ValueError("Season wins differ")
-        return result, "NBA season ratings cover complete team seasons only, at source precision."
+        return result, Note(
+            "full_seasons",
+            "NBA season ratings cover complete team seasons only, at source precision.",
+        )
     except (ValueError, KeyError, OSError, TypeError) as exc:
         raise CoverageGap(
             f"Team ratings and possessions are unverified for {season} {kind}."
@@ -111,7 +118,10 @@ def attach_game_clocks(players, season, kind, *, optional=False):
     if not data_exists(f"raw/team_game_advanced/{suffix}"):
         return (
             players,
-            "Team minutes use reported box totals where a verified clock is unavailable.",
+            Note(
+                "reported_team_clock",
+                "Team minutes use reported box totals where a verified clock is unavailable.",
+            ),
         )
     try:
         sides, _ = ratings(team_rows(players), season, kind)
@@ -122,13 +132,17 @@ def attach_game_clocks(players, season, kind, *, optional=False):
         # or record. Withhold it identically on the board and in the drill.
         return (
             players.assign(team_minutes=float("nan"), opp_minutes=float("nan")),
-            "Unverified team minutes are omitted from supporting totals.",
+            Note(
+                "missing_team_clock", "Unverified team minutes are omitted from supporting totals."
+            ),
         )
     keys = ["game_id", "team_id"]
     context = sides[[*keys, "possessions", "opp_possessions", "elapsed"]]
     rows = players.merge(context, on=keys, how="left", validate="many_to_one")
     rows["team_minutes"] = rows["opp_minutes"] = 5 * rows.elapsed
-    return rows, "Team minutes use five times the verified game duration."
+    return rows, Note(
+        "verified_team_clock", "Team minutes use five times the verified game duration."
+    )
 
 
 def precise_player_clocks(rows):
@@ -238,3 +252,47 @@ def completed_ratings(season, kind):
         return result.reset_index().assign(season=season, as_of_date=cutoff), cutoff
     except (DataSourceError, ValueError, KeyError, OSError, TypeError) as exc:
         raise CoverageGap(f"Season ratings cannot be verified for {season} {kind}.") from exc
+
+
+def completed_player_ratings(season, kind, player_ids):
+    """Require an unfiltered NBA snapshot matching the player's entire sample."""
+    import numpy as np
+
+    from nbatools.data.data_source import DataSourceError
+    from nbatools.data.player_games import load_player_season
+
+    part = load_player_season(season, kind)
+    if part.ongoing:
+        raise CoverageGap(f"Player ratings require a completed season. {season} {kind} is ongoing.")
+    selected = part.rows[part.rows.player_id.isin(player_ids)]
+    if not selected.participation.isin(["played", "did_not_play"]).all():
+        raise CoverageGap(f"Unverified appearances for player ratings in {season} {kind}.")
+    played = selected[selected.participation.eq("played")]
+    ledger = played.groupby("player_id").agg(
+        player_name=("player_name", "last"), games_played=("game_id", "size")
+    )
+    if set(player_ids) != set(ledger.index):
+        raise CoverageGap(f"Missing player appearances for {season} {kind} ratings.")
+    result = ledger.loc[list(player_ids)].copy()
+    # A player rating snapshot alone does not identify a single club.
+    result["club"] = pd.Series(
+        {pid: single_club(group) for pid, group in played.groupby("player_id")}, dtype=object
+    )
+    try:
+        suffix = f"{season}_{normalize_season_type(kind)}.csv"
+        source = read_csv(f"raw/player_season_advanced/{suffix}")
+        snapshot = source.set_index("player_id").loc[list(player_ids)]
+        if (
+            not snapshot.index.is_unique
+            or not snapshot.season.eq(season).all()
+            or not snapshot.season_type.eq(kind).all()
+            or not snapshot.as_of_date.eq(part.cutoff.isoformat()).all()
+            or not snapshot.games_played.eq(result.games_played).all()
+        ):
+            raise ValueError("Player rating scope differs from the game ledger")
+        for key in ("off_rating", "def_rating", "net_rating"):
+            score = pd.to_numeric(snapshot[key], errors="coerce")
+            result[key] = score.where(np.isfinite(score) & ((key == "net_rating") | score.gt(0)))
+        return result.reset_index().assign(season=season, as_of_date=part.cutoff), part.cutoff
+    except (DataSourceError, ValueError, KeyError, OSError, TypeError) as exc:
+        raise CoverageGap(f"Player ratings cannot be verified for {season} {kind}.") from exc

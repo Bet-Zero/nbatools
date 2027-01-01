@@ -18,6 +18,7 @@ from nbatools.engine.study import choices as decisions
 from nbatools.engine.study.history import MAX_TIMELINE_ROWS, MAX_WINDOW_ROWS
 from nbatools.engine.study.table import guard
 from nbatools.engine.uncertainty import Samples
+from nbatools.notes import Note
 from nbatools.statistics.studies import DISTRIBUTIONS, GAME_MEASURES
 
 
@@ -182,7 +183,7 @@ def windows(stage, matched, selection):
     if optional is not None:
         if "side_disputed" in optional and optional.side_disputed.eq(True).any():
             selection.uncertain = True
-            selection.note("Unverified team assignment may change chronology.")
+            selection.note(Note("chronology", "Unverified team assignment may change chronology."))
         rows = pd.concat([rows, optional.assign(_optional=True)], ignore_index=True)
         selection.unresolved = None
     by = [k + "_id" if k == stage.subject else k for k in stage.groups]
@@ -230,13 +231,21 @@ def windows(stage, matched, selection):
         if not take.all():
             batch = Spans(batch.index, batch.starts[take], batch.lengths[take])
             keys, blocks = keys.loc[take].reset_index(drop=True), blocks[take]
-            selection.note(f"{int((~take).sum())} fixed windows cannot reach the requested ranks.")
+            selection.note(
+                Note(
+                    "unranked_windows",
+                    f"{int((~take).sum())} fixed windows cannot reach the requested ranks.",
+                )
+            )
     guard(len(keys), 100_000, "window endpoints")
     order = keys.sort_values(["_case", *by, "window"], kind="stable").index.to_numpy()
     batch = Spans(batch.index, batch.starts[order], batch.lengths[order])
     keys["_component"] = blocks
     selection.note(
-        "Windows end on selected game dates. IDs identify endpoint games. Overlapping "
-        "stretches share games."
+        Note(
+            "window_dates",
+            "Windows end on selected game dates. IDs identify endpoint games. Overlapping "
+            "stretches share games.",
+        )
     )
     return rows, batch, keys.iloc[order].reset_index(drop=True), sizes

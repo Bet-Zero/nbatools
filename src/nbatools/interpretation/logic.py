@@ -1,8 +1,12 @@
 """Bind game predicates to their owners and compile bounded Boolean expressions."""
 
+import math
 import re
 
+from nbatools.data.player_games import BOX
+from nbatools.engine.models import Location, Logic, Outcome, Presence, Threshold
 from nbatools.interpretation.language import Clarification, Unsupported
+from nbatools.statistics.stat_lines import MEASURES
 
 _OWNER = re.compile(
     r"\b(?:(?:the|their|his) )?(team|opponents?|opp|both teams(?: each)?) "
@@ -25,6 +29,119 @@ _OPERATORS = {"and", "or", "not", "(", ")"}
 _PREDICATES = re.compile(r"\( ((?:not )?!\d+(?: (?:and|or) (?:not )?!\d+)*) \)")
 
 
+_MARGINS = {"margin", "abs_margin", "final_margin", "final_abs_margin"}
+_COUNTS = (
+    (set(BOX) - {"minutes"})
+    | _MARGINS
+    | {
+        "opp_pts",
+        "combined_pts",
+        "double_double",
+        "triple_double",
+        "overtimes",
+        "series_game",
+    }
+)
+_SIGNED = {"plus_minus", "margin", "final_margin", "game_score", "net_rating", "rest_advantage"}
+_FRACTIONS = {
+    key: field.maximum_fraction for key, field in MEASURES.items() if field.maximum_fraction
+} | {"standing_pct": 1, "pregame_pct": 1}
+
+
+def _required(steps):
+    # Neither alternatives nor negations imply that every child must hold.
+    for step in steps:
+        if isinstance(step, Logic):
+            if step.op == "and":
+                yield from _required(step.conditions)
+        else:
+            yield step
+
+
+def explain_order(steps, notes):
+    """Distinguish a venue on the selected games from a venue inside a cut or exclusion."""
+    window = None
+    excluded = False
+    for step in steps:
+        if "first" in step or "last" in step:
+            side = "first" if "first" in step else "last"
+            window = f"{side} {step[side]}"
+        if step.get("op") == "not":
+            excluded = True
+        if venue := step.get("venue"):
+            if window:
+                notes.append(f"Choosing the {window} games before keeping only {venue} games.")
+            elif excluded:
+                notes.append(f"Keeping only {venue} games, with the exclusion applied.")
+
+
+def _intersect(box, test, period):
+    stat = test.stat
+    lo, hi = box.get(stat, (-math.inf if stat in _SIGNED else 0, math.inf))
+    if (value := test.min_value) is not None:
+        lo = max(lo, math.nextafter(value, math.inf) if test.strict_min else value)
+    if (value := test.max_value) is not None:
+        hi = min(hi, math.nextafter(value, -math.inf) if test.strict_max else value)
+    if stat in _COUNTS:
+        lo = math.ceil(lo) if math.isfinite(lo) else lo
+        hi = math.floor(hi) if math.isfinite(hi) else hi
+    if stat in _FRACTIONS and lo > _FRACTIONS[stat]:
+        label = MEASURES[stat].label if stat in MEASURES else "Winning percentage"
+        raise Unsupported(f"{label} cannot exceed {_FRACTIONS[stat]:.0%} in one game.")
+    if stat in _MARGINS and (not period or stat.startswith("final_")) and lo == hi == 0:
+        raise Unsupported("An NBA game cannot end in a tie.")
+    if lo > hi:
+        unit = "whole number" if stat in _COUNTS else "value"
+        raise Unsupported(f"No {unit} can meet those {stat} limits in the same game.")
+    box[stat] = lo, hi
+
+
+def check_game_limits(steps, subject, period):
+    """Check necessary conditions on one box, never historical records or season totals."""
+    boxes = {}
+    venue = outcome = None
+    for step in _required(steps):
+        if isinstance(step, Location):
+            if venue and venue != step.venue:
+                raise Clarification("A game has one venue. Use OR or ask for a venue breakdown.")
+            venue = step.venue
+        elif isinstance(step, Outcome):
+            if outcome and outcome != step.wl:
+                raise Clarification("A team cannot both win and lose the same game.")
+            outcome = step.wl
+        elif isinstance(step, Presence):
+            check_game_limits(step.conditions, "player", period)
+        elif isinstance(step, Threshold):
+            owner = subject if step.owner == "subject" else step.owner
+            _intersect(boxes.setdefault(owner, {}), step, period)
+
+    for owner, box in boxes.items():
+        for credit, total in (
+            ("fg3m", "fg3a"),
+            ("fgm", "fga"),
+            ("ftm", "fta"),
+            ("fg3m", "fgm"),
+            ("fg3a", "fga"),
+            ("fg3m", "fga"),
+            ("oreb", "reb"),
+            ("dreb", "reb"),
+        ):
+            if credit in box and total in box and box[credit][0] > box[total][1]:
+                raise Unsupported(
+                    f"{credit.upper()} cannot exceed {total.upper()} in the same game."
+                )
+        if "minutes" in box:
+            # No fixed cap on overtimes. Only apply an established clock.
+            duration = 48 + 5 * box.get("overtimes", (0, math.inf))[1]
+            if period in {"Q1", "Q2", "Q3", "Q4", "quarters"}:
+                duration = 12
+            elif period in {"H1", "H2", "halves"}:
+                duration = 24
+            maximum = duration * (1 if owner == "player" else 5)
+            if box["minutes"][0] > maximum:
+                raise Unsupported(f"Only {maximum} minutes are available in that time span.")
+
+
 def owned(tree, side):
     if "op" in tree:
         return dict(tree, conditions=[owned(child, side) for child in tree["conditions"]])
@@ -37,7 +154,7 @@ def bind_owners(text, conditions):
     """An owner on a group scopes each statistical leaf, including either OR branch."""
 
     def group(match):
-        conditions.append(_tree(match[1].split(), conditions))
+        conditions.append(condition_tree(match[1].split(), conditions))
         return f"!{len(conditions) - 1}"
 
     while _PREDICATES.search(text):
@@ -83,10 +200,10 @@ def player_predicate(step, expression, conditions):
             return dict(step, conditions=[c for child in children for c in child["conditions"]])
         return dict(tree, conditions=children)
 
-    return qualify(_tree(expression.split(), conditions))
+    return qualify(condition_tree(expression.split(), conditions))
 
 
-def _tree(tokens: list[str], conditions: list[dict], depth=1):
+def condition_tree(tokens: list[str], conditions: list[dict], depth=1):
     """A row must match one OR branch. AND binds more tightly within a branch."""
     if not tokens or depth > 6:
         raise Clarification("Check the order and nesting of the game conditions.")
@@ -109,12 +226,14 @@ def _tree(tokens: list[str], conditions: list[dict], depth=1):
         if parts:
             return {
                 "op": op,
-                "conditions": [_tree(t, conditions, depth + 1) for t in [*parts, tokens[start:]]],
+                "conditions": [
+                    condition_tree(t, conditions, depth + 1) for t in [*parts, tokens[start:]]
+                ],
             }
     if tokens[0] == "not":
-        return {"op": "not", "conditions": [_tree(tokens[1:], conditions, depth + 1)]}
+        return {"op": "not", "conditions": [condition_tree(tokens[1:], conditions, depth + 1)]}
     if tokens[0] == "(" and tokens[-1] == ")":
-        return _tree(tokens[1:-1], conditions, depth + 1)
+        return condition_tree(tokens[1:-1], conditions, depth + 1)
     if len(tokens) == 1 and tokens[0].startswith("!"):
         return conditions[int(tokens[0][1:])]
     raise Clarification("Connect game conditions with AND or OR.")
@@ -154,7 +273,7 @@ def compile_conditions(text: str, conditions: list[dict]):
             part.pop(0)
         if part[-1] == "and":
             part.pop()
-        tree = _tree(part, conditions)
+        tree = condition_tree(part, conditions)
         if tree.get("op") == "and":
             steps.extend(tree["conditions"])
         else:

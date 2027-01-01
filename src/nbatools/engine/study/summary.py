@@ -9,6 +9,7 @@ from statistics import median, pstdev
 import numpy as np
 import pandas as pd
 
+from nbatools.data.clubs import common_club
 from nbatools.deadlines import remaining_query_work
 from nbatools.engine.groups import Batch
 from nbatools.engine.selection import UnsupportedOperation
@@ -16,6 +17,7 @@ from nbatools.engine.study import choices as paths
 from nbatools.engine.study.intervals import Upper
 from nbatools.engine.study.table import Table, guard
 from nbatools.engine.uncertainty import MAX_RESOLUTIONS, MAX_WORK, Samples
+from nbatools.notes import Note
 from nbatools.statistics.arithmetic import fraction
 
 
@@ -45,6 +47,16 @@ def _compact(metric, table, children, fixed, choices, budget):
             return len(ids) if op == "count" else table.keys[metric.column].iloc[ids].nunique()
 
         low, high = size(confirmed), size(selected)
+        if op == "count" and table.roster_dates is not None and high > low:
+            # One player can belong to only one club on a given roster
+            # date. Preserve multiple games for that club (doubleheaders).
+            days = table.roster_dates.iloc[selected]
+            if days.notna().all() and days.duplicated().any():
+                schedule = table.keys.iloc[selected].assign(day=days)
+                sizes = schedule.groupby(["day", "team"], observed=True).size()
+                ceiling = int(sizes.groupby(level=0).max().sum())
+                if ceiling >= low:
+                    high = ceiling
         if high - low > MAX_RESOLUTIONS or high - low > budget:
             return None, 0
         return [(k, k or np.nan) for k in range(low, high + 1)], high - low + 1
@@ -211,11 +223,32 @@ def _joint_history(source, children, options, budget):
     return domain, cases
 
 
+def _group_clubs(source, names, groups, parents):
+    if not {"team", "player"}.intersection(names):
+        return ()
+    # A team game must have actual contributors. An optional credit can
+    # preserve that identity only when its own box confirms the same side.
+    sides = (
+        source.meta.get("possible_teams")
+        if ({"team", "game"} <= set(names) and "player" not in names and not source.open_keys)
+        else None
+    )
+    return tuple(
+        common_club(source.club(i) or sides.get(i) for i in children)
+        if sides and len(known)
+        else common_club(source.club(i) for i in children)
+        for children, known in zip(groups, parents, strict=True)
+    )
+
+
 def aggregate(stage, shape, source):
     ids = np.flatnonzero((source.possible | source.visible) & source.detail)
     names = list(stage.by)
+    # For a scalar count, an observed empty set is evidence of zero.
+    # This never invents a group key or fills an unknown measurement.
+    count_empty = stage.count_empty
     if not names:
-        groups = [ids] if len(ids) else []
+        groups = [ids] if len(ids) or count_empty else []
         keys = pd.DataFrame(index=range(len(groups)))
     elif len(ids):
         selected = source.keys.iloc[ids]
@@ -251,12 +284,14 @@ def aggregate(stage, shape, source):
     def append(i, rows, open_case=False):
         for m in stage.metrics:
             value, unknown = (np.nan, True) if open_case else _measure(m, source, rows)
+            if count_empty and not len(rows) and not unknown:
+                value = 0
             values[m.id].append(value)
             missing[m.id].append(unknown)
         indexes.append(i)
         counts.append(len(rows))
-        possible.append(open_case or bool(len(rows)))
-        assured.append(bool(len(rows)))
+        possible.append(open_case or count_empty or bool(len(rows)))
+        assured.append(count_empty or bool(len(rows)))
 
     for i, children in enumerate(groups):
         if i % 128 == 0:
@@ -298,8 +333,10 @@ def aggregate(stage, shape, source):
             if compact is not None and len(indexes) + len(compact) <= 200_000:
                 # Repeated benchmark matches must not multiply a scalar's
                 # hundreds of alternatives by a league's worth of groups.
+                if count_empty:
+                    compact = [(nrow, v if nrow else 0) for nrow, v in compact]
                 if len(compact) > 32:
-                    finite = [v for nrow, v in compact if nrow and isfinite(v)]
+                    finite = [v for nrow, v in compact if (nrow or count_empty) and isfinite(v)]
                     compact = list(
                         {(int(nrow > 0), np.nan) for nrow, v in compact if not isfinite(v)}
                     )
@@ -309,8 +346,8 @@ def aggregate(stage, shape, source):
                 for amount, value in compact:
                     indexes.append(i)
                     counts.append(amount)
-                    possible.append(amount > 0)
-                    assured.append(amount > 0)
+                    possible.append(count_empty or amount > 0)
+                    assured.append(count_empty or amount > 0)
                     values[metric.id].append(value)
                     missing[metric.id].append(False)
                 continue
@@ -367,10 +404,25 @@ def aggregate(stage, shape, source):
         ratios=ratios,
         upper=upper,
         parents={stage.source: parents},
+        # Reuse the same sparse case index to verify exact contributors
+        # when paging a summary. This stays local to the response.
+        meta={"input_cases": alternatives_by_group}
+        if alternatives_by_group and any(m.op in {"min", "max"} for m in stage.metrics)
+        else {},
+        clubs=_group_clubs(source, names, groups, parents),
         open_keys=source.open_keys,
     )
     if maxima:
-        table.note("Large sets of possible values use inclusive bounds, including interior values.")
+        table.note(
+            Note(
+                "inclusive_bounds",
+                "Large sets of possible values use inclusive bounds, including interior values.",
+            )
+        )
     if widened:
-        table.note("Some aggregate inputs have only bounds. Their values may change.")
+        table.note(
+            Note(
+                "bounded_inputs", "Some aggregate inputs have only bounds. Their values may change."
+            )
+        )
     return table

@@ -533,3 +533,19 @@ def test_preview_session_keeps_managed_https_without_ambient_auth(monkeypatch, t
     monkeypatch.delenv("CURL_CA_BUNDLE", raising=False)
     with preview_verification.preview_session(origin) as other:
         assert other.verify is True and not other.cookies
+
+
+def test_opening_replay_checks_the_default_and_preserves_other_evidence():
+    matches = preview_verification._opening_matches
+    replay = {"notes": ["Partial coverage"], "note_info": [None], "rows": [1]}
+    english = {
+        "notes": ["Regular season by default.", "Partial coverage"],
+        "note_info": [{"code": "default_regular"}, None],
+        "rows": [1],
+    }
+    assert matches(english, replay)
+    assert not matches(english, {**replay, "rows": [2]})
+    assert not matches(english, {**replay, "note_info": []})
+    assert not matches(english, {**replay, "notes": ["Complete coverage"]})
+    assert not matches({**english, "note_info": [{"code": "default_season"}, None]}, replay)
+    assert matches({"notes": ["Regular season by default."]}, {"notes": []})

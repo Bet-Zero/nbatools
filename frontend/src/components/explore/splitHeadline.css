@@ -1,0 +1,534 @@
+/* One shared card and footer, with the content ordered for each question. */
+.splitCard {
+  --inset: 16px;
+  --display: "DM Sans", var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.splitCard > .hero {
+  overflow: hidden;
+}
+.splitCard .cardScope {
+  display: block;
+}
+.splitCard footer small {
+  line-height: 1.4;
+  font-size: 0.6875rem;
+  flex: 1 1 8rem;
+}
+.splitCard:not(.Classic) footer {
+  padding-block: 3px;
+}
+.splitCard .hero h2 {
+  line-height: 1.25;
+  font-weight: 700;
+}
+.splitCard .hero > h4 {
+  font-size: 0.65625rem;
+  margin-block: 9px 4px;
+}
+.splitCard .heroValue strong {
+  line-height: 1.07;
+}
+.splitCard .heroValue > strong {
+  margin-right: 2px;
+}
+.splitCard .heroValue > .statUnit {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.splitCard.Classic .hero[data-side="single"] .heroValue[data-record] > strong {
+  font-size: min(3.25rem, 24cqi);
+}
+.splitCard.Minimal .hero .measureList[data-compact] strong {
+  font-size: clamp(1.125rem, 10cqi, 1.375rem);
+}
+.splitCard .hero > div > small {
+  display: block;
+  font-size: 0.8125rem;
+  margin: 3px 0;
+}
+.splitCard .contextCondition,
+.splitCard .contextCount,
+.compareMetricName {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.splitCard.Context .hero {
+  padding-block: 15px 13px;
+}
+.splitCard .contextCondition {
+  font-size: 0.84375rem;
+  font-weight: 600;
+  margin: 10px 0 3px;
+}
+.splitCard.Context .hero .heroValue > strong {
+  font-size: min(3.025rem, 26cqi);
+  letter-spacing: -0.065em;
+}
+.splitCard.Context .heroValue[data-record] > strong {
+  font-size: min(3rem, 15cqi);
+}
+.splitCard .contextCount,
+.contextOther small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  margin-top: 3px;
+}
+.comparisonSample > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+.splitCard .compareExplanation b {
+  color: var(--ink);
+}
+.splitCard .splitSupport {
+  padding: 0 var(--inset) 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+  gap: 0 1rem;
+}
+.splitCard .splitSupport > div {
+  display: grid;
+  grid-template-rows: subgrid;
+  /* Label, value, shooting inputs and dates each need a row. */
+  grid-row: span 4;
+  align-items: start;
+  min-width: 0;
+}
+.splitCard .splitSupport .contextCondition {
+  font-size: 0.75rem;
+}
+.answerCard.splitCard .splitSupport .heroValue > strong {
+  font-size: 1.375rem;
+}
+.splitTable .sampleContext {
+  display: block;
+  font-size: 0.6875rem;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+.splitTable tr[data-context] > td.featured {
+  font-weight: 500;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.splitCard.Comparison .hero {
+  min-height: 89px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+}
+.splitCard.Comparison .hero h2 {
+  font-size: 1.25rem;
+}
+.compareMetricName {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.comparisonBars {
+  padding: 13px var(--inset) 0;
+}
+.comparisonMetric:not(:first-child) {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.comparisonMetric h3 {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+.comparisonMetric small {
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+.comparisonSample + .comparisonSample {
+  margin-top: 12px;
+}
+.comparisonSample > div {
+  align-items: baseline;
+  font-size: 0.84375rem;
+  margin-bottom: 6px;
+}
+.comparisonSample > div > span {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.comparisonSample .barCount {
+  display: inline-block;
+  max-width: 100%;
+}
+.comparisonSample .barBasis {
+  display: block;
+  margin-top: 2px;
+}
+.comparisonSample b {
+  font: 700 1.4375rem/1.15 var(--display);
+  letter-spacing: -0.045em;
+  margin-left: auto;
+}
+.comparisonSample b > small {
+  letter-spacing: normal;
+  font-weight: 600;
+  color: inherit;
+}
+.comparisonSample:first-of-type b {
+  color: var(--ink);
+}
+.comparisonSample .barTrack {
+  position: relative;
+  height: 8px;
+}
+.comparisonSample:not(:first-of-type) .barTrack span {
+  background: var(--text-secondary);
+}
+.comparisonSample .barTrack i {
+  position: absolute;
+  width: 1px;
+  height: 14px;
+  top: -3px;
+  background: var(--text-primary);
+}
+.splitCard .compareExplanation {
+  font-size: 0.84375rem;
+  padding: 13px var(--inset) 11px;
+  border-bottom: 1px solid var(--line);
+}
+.splitCard.Minimal .hero {
+  padding: 12px 14px;
+}
+.splitCard.Minimal .hero h2 {
+  font-size: 1.0625rem;
+  letter-spacing: -0.035em;
+}
+.splitCard .minimalSample {
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.minimalSample + .minimalSample {
+  margin-top: 7px;
+}
+.splitCard.Minimal .heroValue {
+  font-size: 0.875rem;
+  margin: 2px 0 3px;
+}
+.splitCard.Minimal .heroValue > strong {
+  font-size: min(2.375rem, 21cqi);
+  letter-spacing: -0.06em;
+}
+.splitCard.Minimal .hero .measureList {
+  margin-block: 4px;
+}
+.splitCard.Minimal .hero .measureList strong {
+  font-size: 1.375rem;
+}
+.splitCard .hero:has(> .portrait, > .uniform) {
+  padding-right: 38%;
+}
+@container (min-width: 390px) {
+  .splitCard > :is(.hero, .splitSupport, .comparisonBars, .compareExplanation) {
+    --inset: 20px;
+  }
+  .splitCard .hero h2 {
+    font-size: 1.4375rem;
+  }
+  .splitCard footer small {
+    font-size: 0.75rem;
+  }
+  .splitCard .compareExplanation {
+    font-size: 0.9375rem;
+  }
+}
+.splitCard.Classic .hero {
+  min-height: 148px;
+  padding-block: 17px 16px;
+}
+.splitCard .hero h2 {
+  letter-spacing: -0.045em;
+  gap: 8px;
+}
+.splitCard .hero h4 {
+  letter-spacing: 0.075em;
+}
+.splitCard .heroValue > strong {
+  letter-spacing: -0.066em;
+}
+.splitCard.Classic p:not(.note) {
+  letter-spacing: -0.016em;
+  font-size: 0.89rem;
+  padding-block: 12px 1px;
+}
+.splitCard:not(.Classic) > .hero::before {
+  opacity: 0.08;
+}
+.splitCard .hero {
+  background: linear-gradient(
+    108deg,
+    transparent 33%,
+    color-mix(in srgb, var(--ink) 24%, transparent)
+  );
+}
+.splitCard.Minimal .hero {
+  min-height: 103px;
+}
+@container (max-width:318px) {
+  .splitCard.Classic .hero {
+    padding: 14px 12px;
+    min-height: 133px;
+  }
+  .splitCard.Classic .hero:has(> .portrait, > .uniform) {
+    padding-right: 38%;
+  }
+  .splitCard .hero h2 {
+    font-size: 1.125rem;
+  }
+  .splitCard .hero > h4 {
+    font-size: 0.625rem;
+  }
+  .splitCard.Classic .heroValue > strong {
+    font-size: min(3rem, 27cqi);
+  }
+  .splitCard.Minimal .hero h2 {
+    font-size: 1rem;
+  }
+}
+@container (min-width:390px) {
+  .splitCard.Classic p:not(.note) {
+    font-size: 0.9375rem;
+  }
+  .splitCard.Classic .heroValue > strong {
+    font-size: min(3.875rem, 28cqi);
+  }
+  .splitCard.Classic .hero {
+    padding: 18px 20px;
+  }
+  .splitCard.Classic .hero:has(> .portrait, > .uniform) {
+    padding-right: 38%;
+  }
+}
+
+.splitCard .contextCondition {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.splitCard .hero:has(.headlineSample + .headlineSample) .heroValue > strong {
+  font-size: clamp(1.75rem, 17cqi, 2.375rem);
+}
+.splitCard .hero .measureList span {
+  min-width: 0;
+}
+.splitCard .hero .measureList strong {
+  letter-spacing: -0.045em;
+}
+.splitCard .contextCount:empty {
+  display: none;
+}
+.splitCard.Comparison .hero:has(.heroValue) {
+  min-height: 129px;
+}
+.splitCard .comparisonBars:last-of-type {
+  padding-bottom: 9px;
+}
+.splitCard .contextCondition {
+  text-wrap: pretty;
+}
+.splitCard .sampleSize {
+  display: inline-block;
+  max-width: 100%;
+  text-wrap: balance;
+}
+.splitCard .splitSupport .sampleSize {
+  display: block;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.exportRoot .splitCard .splitSupport .sampleSize {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.splitCard .directionUnit,
+.splitCard .direction span {
+  display: inline-block;
+  max-width: 100%;
+}
+.splitCard .splitSupport .heroValue {
+  font-size: 0.8125rem;
+}
+.splitCard .splitSupport .contextCount {
+  overflow-wrap: anywhere;
+}
+
+/* Position each label with its own numbers. Keep room for long surnames,
+   an honest sample size and the second operand at enlarged text sizes. */
+.splitCard .hero[data-side="single"] h4 {
+  margin: 10px 0 6px;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.splitCard .direction .diffMeasure {
+  display: block;
+}
+.splitCard .direction {
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.splitCard .hero .measureList[data-compact] {
+  margin: 6px 0 1px;
+  gap: 6px 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3rem), max-content));
+}
+.splitCard .hero .measureList[data-compact][data-count="2"] {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(4rem, 43%)), 1fr)
+  );
+}
+.splitCard:not(.Minimal) .hero .measureList[data-compact] strong {
+  font-size: clamp(1.25rem, 14cqi, 1.85rem);
+}
+.splitCard:not(.Minimal)
+  .hero[data-side="single"]
+  .measureList[data-compact][data-count="2"]
+  strong {
+  font-size: clamp(1.375rem, 18cqi, 2.375rem);
+}
+.splitCard .hero .measureList[data-compact] strong {
+  margin-bottom: 2px;
+  letter-spacing: -0.06em;
+  overflow-wrap: anywhere;
+}
+.splitCard .hero .measureList[data-compact] span {
+  letter-spacing: 0;
+  font-weight: 600;
+  font-size: 0.6875rem;
+}
+/* Use the actual width of each labeled figure. Three short measures
+   often fit even if one is a percentage. Wrap whole readings at zoom. */
+.splitCard .hero[data-side="single"] .measureList[data-count="3"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem clamp(8px, 3.5cqi, 16px);
+  align-items: baseline;
+}
+.splitCard .hero[data-side="single"] .measureList[data-count="3"] > span {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.splitCard .hero .measureList > span small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--text-secondary);
+}
+.splitCard:not(.Minimal)
+  .hero[data-side="single"]
+  .measureList[data-count="3"]
+  strong {
+  font-size: clamp(1.2rem, 8.55cqi, 1.85rem);
+  letter-spacing: -0.065em;
+}
+.splitCard .hero h2,
+.splitCard .hero .contextCount {
+  overflow-wrap: anywhere;
+}
+.splitCard p .playerName {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.splitCard .hero:has(> .portrait) > .contextCount {
+  max-width: 48cqi;
+  text-wrap: balance;
+}
+.splitCard p:not(.note) {
+  text-wrap: pretty;
+}
+.splitCard.Classic .compareExplanation {
+  border: none;
+}
+.splitCard.Classic .splitSupport {
+  padding-bottom: 0;
+}
+.splitCard .hero:has(> .singleClub) {
+  padding-right: 33%;
+}
+.splitCard .hero:has(> .portrait) {
+  padding-right: 40%;
+}
+
+@container (max-width: 16rem) {
+  .answerCard.splitCard .hero:has(> .portrait, > .uniform, > .singleClub) {
+    padding-inline: 12px;
+  }
+  .answerCard.splitCard .hero:has(> .portrait, > .uniform, > .singleClub) h2 {
+    padding-right: 25%;
+    min-height: 19cqi;
+    font-size: 1.07rem;
+  }
+  .answerCard.splitCard
+    .hero:has(> .portrait, > .uniform, > .singleClub)
+    > :is(.portrait, .uniform, .singleClub) {
+    top: 6px;
+    right: 0;
+    width: 26%;
+    height: auto;
+    bottom: auto;
+  }
+  .answerCard.splitCard .hero:has(> .portrait) > .contextCount {
+    max-width: none;
+  }
+  .answerCard.splitCard .hero:has(> .portrait, > .singleClub) > .teamWatermark {
+    display: none;
+  }
+  .answerCard.splitCard .hero .measureList[data-compact] {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.9rem), 1fr));
+  }
+}
+
+/* Align short stat lines by column on both sides of a split. Reserve
+   enough space per value at the current text size before wrapping. */
+.splitCard
+  .hero[data-side="compare"]
+  .measureList[data-count="3"][data-compact]:not(:has(small)) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3rem), 1fr));
+  column-gap: 0.38rem;
+}
+
+/* A full shooting line needs the same grid on each side. Keep the
+   photograph in the header instead of squeezing six fractions beside it. */
+.answerCard.splitCard .hero:has(.measureList[data-shots][data-count="3"]) {
+  padding-inline: var(--inset);
+}
+.answerCard.splitCard .hero:has(.measureList[data-shots][data-count="3"]) > h2 {
+  padding-right: 26%;
+  min-height: min(76px, 18cqi);
+}
+
+.answerCard.splitCard
+  .hero:has(.measureList[data-shots][data-count="3"])
+  > :is(.uniform, .portrait, .singleClub, .teamWatermark) {
+  top: 6px;
+  bottom: auto;
+  right: 1%;
+  width: 26%;
+  height: min(84px, 21cqi);
+}
+
+.answerCard.splitCard
+  .hero:has(.measureList[data-shots][data-count="3"])
+  .measureList {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+}
