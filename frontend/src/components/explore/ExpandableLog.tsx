@@ -41,7 +41,7 @@ export default function ExpandableLog({
           hide={() => {
             source.expand(item, false);
             if (hide) hide();
-            else trigger()?.focus();
+            else trigger()?.focus({ preventScroll: true });
           }}
         />
       )}

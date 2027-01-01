@@ -6,7 +6,12 @@ import { periodResult } from "./outcome";
 import type { Sample } from "./answer";
 import type { Measure, Reading } from "./answerMeasures";
 import { metricLabels } from "../../api/search";
-import { amount, plural, doubleName } from "../../lib/resultDisplay";
+import {
+  shotCounts,
+  amount,
+  plural,
+  doubleName,
+} from "../../lib/resultDisplay";
 import {
   efficiency,
   efficiencyLabel,
@@ -310,8 +315,7 @@ export function volumePhrase(n: number, columns: LineEntry[]) {
     const [hits, shots] = pair;
     const divisor = average ? n : 1;
     if (hits / divisor !== made || shots / divisor !== taken) return null;
-    if (!single)
-      overall = "Total made · " + amount(hits) + " of " + amount(shots);
+    if (!single) overall = shotCounts(rate.metric, amount(hits), amount(shots));
   }
   const noun = shootingPhrase(make.metric, make.text, "total")!;
   const figure = single
@@ -433,7 +437,7 @@ export function attemptsLabel(x: Sample, c: Measure) {
 }
 export function readingAttempts(v: Reading, c: Measure) {
   if (shot[c.metric] && !v.uncertain && verifiedShots(v.inputs, v.raw))
-    return amount(v.inputs[0]) + "/" + amount(v.inputs[1]);
+    return shotCounts(c.metric, amount(v.inputs[0]), amount(v.inputs[1]));
 }
 
 // Collapse a supporting total only when the same number is already
@@ -519,17 +523,12 @@ export function sampleBasis(
         v.raw === n / d
       )
         return [amount(n) + " of " + plural(d, "game") + " won"];
-      const field =
-        c.metric === "fg3_pct"
-          ? "3PM/3PA"
-          : c.metric === "fg_pct"
-            ? "FGM/FGA"
-            : c.metric === "ft_pct"
-              ? "FTM/FTA"
-              : c.label;
+      const field = c.label;
       if (!v.uncertain && shot[c.metric] && !verifiedShots([n, d], v.raw))
         return [];
       const zero = d === 0 ? " · No attempts" : "";
+      if (shot[c.metric])
+        return [shotCounts(c.metric, amount(n), amount(d)) + zero];
       return [
         ("sample" in row && !row.rate_inputs ? "" : field + " ") +
           amount(n) +

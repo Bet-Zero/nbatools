@@ -691,7 +691,9 @@ it("keeps a disputed period denominator visible through the original answer and 
   };
   render(<GameAnswer result={fixture} onOpen={vi.fn()} onPage={vi.fn()} />);
   expect(screen.getAllByText(/No exact value/).length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/113 \/ 252–253/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/113 FGM \/ 252–253 FGA/).length).toBeGreaterThan(
+    0,
+  );
   expect(screen.getAllByText(/Within 44.66%–44.84%/).length).toBeGreaterThan(0);
   const csv = report(fixture, "csv");
   expect(csv).toContain("fg_pct_denominator_min");

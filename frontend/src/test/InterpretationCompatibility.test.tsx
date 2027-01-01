@@ -787,7 +787,7 @@ it("names the ranked shooting field, true attempts and per-player minimum indepe
   });
   const { container } = render(<StudyHeadline result={r} wording="Shooting" />);
   expect(container.querySelector(".singleHero")).toHaveTextContent(
-    /3P% rank.*#3.*5 players.*35 of 101 attempts/i,
+    /3P% rank.*#3.*5 players.*35 3PM \/ 101 3PA/i,
   );
   expect(container).toHaveTextContent(
     /Jordan Hill shot 34.7% from three in 18 games/,

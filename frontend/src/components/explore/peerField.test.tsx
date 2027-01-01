@@ -85,8 +85,8 @@ it.each([false, true])(
       for (const card of [node, copyCard(node)]) {
         expect(card).toHaveTextContent(/Wins/i);
         expect(card).toHaveTextContent(/Losses/i);
-        expect(card).toHaveTextContent(/103\s*\/\s*240/);
-        expect(card).toHaveTextContent(/102\s*\/\s*240/);
+        expect(card).toHaveTextContent(/103 3PM \/ 240 3PA/);
+        expect(card).toHaveTextContent(/102 3PM \/ 240 3PA/);
         expect(card).toHaveTextContent(/42\.9%/);
         expect(card).toHaveTextContent(/42\.5%/);
         expect(card).toHaveTextContent(/Minimum 200/);

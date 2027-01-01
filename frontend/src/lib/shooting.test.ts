@@ -24,7 +24,7 @@ it("separates games played from shooting volume and distinguishes a missing deno
   const rank = shootingRank(board({ minimum: 5 }))!;
   expect(rank.absence).toBe("No minimum attempts for FG%");
   expect(rank.inputs(shots)).toEqual({
-    basis: "5 of 6 attempts",
+    basis: "5 FGM / 6 FGA",
     volume: "6 FGA",
   });
   expect(
@@ -67,7 +67,7 @@ it("uses the ranking metric and the right minimum when a line includes several m
       ...shots,
       rate_inputs: { fg_pct: [45, 100], fg3_pct: [1, 1] },
     }),
-  ).toEqual({ basis: "1 of 1 attempt", volume: "1 3PA" });
+  ).toEqual({ basis: "1 3PM / 1 3PA", volume: "1 3PA" });
   analysis.minimums.push({
     minimum: 50,
     stat: "fg3a",
@@ -109,7 +109,7 @@ it("does not present uncertain attempts as an exact pair", () => {
     },
   };
   expect(rank.inputs(row)).toEqual({
-    basis: "2–3 of 3–4 attempts",
+    basis: "2–3 FTM / 3–4 FTA",
     volume: "3–4 FTA",
   });
   delete row.evidence!.rate_ranges;

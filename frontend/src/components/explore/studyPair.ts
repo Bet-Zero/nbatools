@@ -344,7 +344,7 @@ function boundedBenchmark(
   )
     return;
   const basis = rate
-    ? linkedVolume(metric, row.rate_inputs[left], x[0], n, " of ")
+    ? linkedVolume(metric, row.rate_inputs[left], x[0], n)
     : undefined;
   if (rate && (!basis || y[0] < 0 || (metric !== "efg_pct" && y[1] > 1)))
     return;
@@ -490,11 +490,11 @@ export function comparisonStory(
   )
     return;
   const firstBasis = rate
-      ? linkedVolume(metric, row.rate_inputs[left], x, n, " of ")
+      ? linkedVolume(metric, row.rate_inputs[left], x, n)
       : undefined,
     secondBasis =
       rate && !league
-        ? linkedVolume(metric, row.rate_inputs[right], y, m, " of ")
+        ? linkedVolume(metric, row.rate_inputs[right], y, m)
         : undefined;
   if (rate && (!firstBasis || (!league && !secondBasis))) return;
   const count = sampleCount(n, a.noun),

@@ -251,6 +251,7 @@
     overflow-wrap: normal;
   }
   .basis {
+    text-wrap: balance;
     white-space: normal;
     overflow-wrap: normal;
   }

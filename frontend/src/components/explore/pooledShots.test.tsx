@@ -129,7 +129,7 @@ it.each(["Classic", "Minimal", "Context", "Comparison"])(
       expect(node).toHaveTextContent(
         /MIA (at home|home).*58\.8%.*MIA (on the road|road).*90\.0%.*Neutral/i,
       );
-      expect(node).toHaveTextContent(/10\s*\/\s*17/);
+      expect(node).toHaveTextContent(/10 FTM \/ 17 FTA/);
       expect(node).toHaveTextContent(/No attempts/i);
       expect(node).not.toHaveTextContent(/groups|0\.588|out|pts\s*9/i);
     }
@@ -147,7 +147,13 @@ it.each(["Classic", "Minimal", "Context", "Comparison"])(
       "FTM",
       "FTA",
     ]);
-    expect(grid.rows[0]).toEqual(["MIA road", "5", "90.0%\n18/20", "18", "20"]);
+    expect(grid.rows[0]).toEqual([
+      "MIA road",
+      "5",
+      "90.0%\n18 FTM / 20 FTA",
+      "18",
+      "20",
+    ]);
     expect(wording).toMatch(/Miami Heat/);
     expect(plan.answer.measures.map((c) => c.metric)).toEqual(["ft_pct"]);
     expect(plan.answer.rows[2].values.pts.raw).toBe(10 / 17);
@@ -252,7 +258,9 @@ it("keeps the named venue on the opened sample and identifies the shooting team 
   const { container } = render(
     <StudyHeadline plan={plan} result={r} wording="" style="Classic" />,
   );
-  expect(container).toHaveTextContent(/MIA home.*58\.8%.*4 games.*10\/17/);
+  expect(container).toHaveTextContent(
+    /MIA home.*58\.8%.*4 games.*10 FTM \/ 17 FTA/,
+  );
   expect(container).not.toHaveTextContent(/0\.588|away|group/i);
   const selected = {
     ...r,

@@ -7,6 +7,7 @@ import type { GameRequest, Sample, Metric } from "../../api/search";
 import { type GameResult } from "../../api/search";
 import { sampleKeys } from "../../lib/search";
 import {
+  shotCounts,
   amount,
   basketballNumber,
   displayUnit,
@@ -86,7 +87,7 @@ export function aggregate(
       unit,
       raw: average,
       phrase: " shot " + value + " " + shot[q.metric],
-      basis: amount(credits[0]) + " of " + amount(credits[1]) + " attempts",
+      basis: shotCounts(q.metric, amount(credits[0]), amount(credits[1])),
     };
   }
   if (

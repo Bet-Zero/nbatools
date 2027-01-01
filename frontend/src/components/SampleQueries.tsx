@@ -1,7 +1,7 @@
 import { useState } from "react";
 import styles from "./SampleQueries.module.css";
 import Icon from "./explore/Icon";
-import { EXAMPLES } from "./explore/examples";
+import { EXAMPLES, exampleGroups } from "./explore/examples";
 
 export default function SampleQueries({
   onSelect,
@@ -41,24 +41,34 @@ export default function SampleQueries({
           onClick={() => expand(!more)}
         >
           {more ? "Hide sample questions" : "Explore sample questions"}
+          <span aria-hidden="true" className={styles.count}>
+            {EXAMPLES.length}
+          </span>
           <Icon name={more ? "up" : "down"} size={15} />
         </button>
       </h2>
       {more &&
-        EXAMPLES.map((query) => (
-          <div className={styles.sample} key={query}>
-            <button type="button" onClick={() => onSelect(query)}>
-              <Icon name="search" size={16} />
-              {query}
-            </button>
-            <button
-              type="button"
-              title="Fill to edit"
-              aria-label={"Edit example " + query}
-              onClick={() => onFill(query)}
-            >
-              <Icon name="fill" size={18} />
-            </button>
+        exampleGroups.map(({ title, indices }) => (
+          <div key={title} className={styles.group}>
+            <h3>{title}</h3>
+            {indices
+              .map((index) => EXAMPLES[index])
+              .map((query) => (
+                <div className={styles.sample} key={query}>
+                  <button type="button" onClick={() => onSelect(query)}>
+                    <Icon name="search" size={16} />
+                    {query}
+                  </button>
+                  <button
+                    type="button"
+                    title="Fill to edit"
+                    aria-label={"Edit example " + query}
+                    onClick={() => onFill(query)}
+                  >
+                    <Icon name="fill" size={18} />
+                  </button>
+                </div>
+              ))}
           </div>
         ))}
     </section>

@@ -287,7 +287,7 @@ it("explains opponent strength, attempts, cutoff ties and the sequence of select
     heading: "Last 30 games → Against top 6 offenses → First 10 games",
     value: "40.0%",
     unit: "FG%",
-    sample: expect.stringContaining("16 of 40 attempts"),
+    sample: expect.stringContaining("16 FGM / 40 FGA"),
   });
   expect(plan.standalone).toContain(
     "points scored per 100 possessions, highest first. Cutoff ties included.",

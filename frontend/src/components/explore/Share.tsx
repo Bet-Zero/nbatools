@@ -414,7 +414,6 @@ function Selection({
         ? ""
         : description,
       scope !== "Card" && evidenceKey(columns, rows),
-      cutoffLabel(data),
       warning,
       interval &&
         scope === "Table" &&
@@ -466,7 +465,11 @@ function Selection({
     if (split && !text.some((s) => s.includes(split.competition)))
       text.push(split.competition);
     return [
-      ...new Set([...text, ...context.filter((line) => !text.includes(line))]),
+      ...new Set([
+        ...text,
+        cutoffLabel(data),
+        ...context.filter((line) => !text.includes(line)),
+      ]),
     ]
       .filter(Boolean)
       .join("\n");

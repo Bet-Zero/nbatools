@@ -92,13 +92,15 @@ function shooting() {
 it("binds every requested percentage to the correct attempts for either source and display order", () => {
   const { game, study } = shooting();
   const { grid, cells } = display(Board, game);
-  expect(cells[0]).toMatch(/46.7%.*7\/15.*100.0%.*11\/11/);
+  expect(cells[0]).toMatch(/46.7%.*7 FGM \/ 15 FGA.*100.0%.*11 FTM \/ 11 FTA/);
   const s = comparisonTable(study, answerFor(study))!.grid;
   for (const table of [grid, s]) {
     for (const row of table.rows) {
       const north = row[0] === "North Park";
       expect(row.slice(3, 5)).toEqual(
-        north ? ["46.7%\n7/15", "100.0%\n11/11"] : ["0.0%\n0/5", "20.0%\n2/10"],
+        north
+          ? ["46.7%\n7 FGM / 15 FGA", "100.0%\n11 FTM / 11 FTA"]
+          : ["0.0%\n0 FGM / 5 FGA", "20.0%\n2 FTM / 10 FTA"],
       );
       expect(row[2]).not.toMatch(/\//);
     }
@@ -113,9 +115,9 @@ it("does not certify a denominator belonging to another percentage", () => {
   const s = comparisonTable(study, answerFor(study))!.grid;
   for (const table of [g, s]) {
     const row = table.rows.find((r) => r[0] === "North Park")!;
-    expect(row[3]).not.toContain("6/15");
+    expect(row[3]).not.toContain("6 FGM / 15 FGA");
     expect(row[3]).toContain("Attempts unavailable");
-    expect(row[4]).toContain("11/11");
+    expect(row[4]).toContain("11 FTM / 11 FTA");
   }
 });
 
@@ -135,7 +137,7 @@ it("uses one reading of close teammate rates for the chart, table and selected f
   )!;
   const context = plan.context[0];
   const entry = plan.answer.companion!.values.fg_pct;
-  expect(table.values(without)[1]).toBe("42.67%\n32/75");
+  expect(table.values(without)[1]).toBe("42.67%\n32 FGM / 75 FGA");
   expect(chart.read(context)?.text).toEqual(entry.text);
   expect(chart.read(context)).toBe(entry);
   expect(answerFor(game).companion?.values.fg_pct).toEqual(entry);
@@ -236,21 +238,32 @@ it("rejects a conflicting opposite sample without losing the requested readings"
   expect(plan.answer.companion).toBeUndefined();
   const { grid } = display(Inline, r);
   expect(grid.rows).toHaveLength(1);
-  expect(grid.rows[0].slice(3, 5)).toEqual(["46.7%\n7/15", "100.0%\n11/11"]);
+  expect(grid.rows[0].slice(3, 5)).toEqual([
+    "46.7%\n7 FGM / 15 FGA",
+    "100.0%\n11 FTM / 11 FTA",
+  ]);
 });
 
 it("keeps optional context separate from the requested row and the default table extras", () => {
   const r = companion();
   const { grid, cells } = display(Inline, r);
-  expect(grid.rows[0].slice(3, 5)).toEqual(["46.7%\n7/15", "100.0%\n11/11"]);
-  expect(grid.rows[1].slice(3, 5)).toEqual(["0.0%\n0/5", "20.0%\n2/10"]);
+  expect(grid.rows[0].slice(3, 5)).toEqual([
+    "46.7%\n7 FGM / 15 FGA",
+    "100.0%\n11 FTM / 11 FTA",
+  ]);
+  expect(grid.rows[1].slice(3, 5)).toEqual([
+    "0.0%\n0 FGM / 5 FGA",
+    "20.0%\n2 FTM / 10 FTA",
+  ]);
   expect(grid.rows[1][0]).toMatch(/without.*context/i);
-  expect(cells[1]).toMatch(/0.0%.*0\/5.*20.0%.*2\/10/);
+  expect(cells[1]).toMatch(/0.0%.*0 FGM \/ 5 FGA.*20.0%.*2 FTM \/ 10 FTA/);
   expect(grid.columns.slice(5).some((c) => c.featured)).toBe(false);
   expect(answerFor(r).rows).toHaveLength(1);
   r.counterpart!.generation = "other";
   const invalid = display(Inline, r).grid;
-  expect(invalid.rows.flat().join(" ")).not.toMatch(/0\/5|2\/10/);
+  expect(invalid.rows.flat().join(" ")).not.toMatch(
+    /0 FGM \/ 5 FGA|2 FTM \/ 10 FTA/,
+  );
   expect(invalid.rows).toHaveLength(1);
   expect(planSplit(r).context).toHaveLength(0);
 });
@@ -375,8 +388,8 @@ it("carries the same featured credits and ordered filters through a multi-step t
     "With Shay North",
     "8",
     "7.3",
-    "46.7%\n7/15",
-    "100.0%\n11/11",
+    "46.7%\n7 FGM / 15 FGA",
+    "100.0%\n11 FTM / 11 FTA",
   ]);
   expect(projection(game).wording).toMatch(
     /North Park.*With and without Shay North.*Last 20 games played by North Park → Wins/i,
@@ -387,8 +400,8 @@ it("carries the same featured credits and ordered filters through a multi-step t
     "Without Shay North",
     "4",
     "6.3",
-    "0.0%\n0/5",
-    "20.0%\n2/10",
+    "0.0%\n0 FGM / 5 FGA",
+    "20.0%\n2 FTM / 10 FTA",
   ]);
   expect(
     projection({ ...reversed, generation: "changed" }).grid.columns.filter(

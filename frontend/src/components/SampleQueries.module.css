@@ -95,3 +95,19 @@
     padding-inline: 8px;
   }
 }
+.group h3 {
+  font-size: 0.8125rem;
+  color: var(--accent);
+  margin: 24px 0 2px;
+}
+.count {
+  color: var(--accent);
+  background: var(--accent-muted);
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 7px;
+}
+.sampleQueries h2 button {
+  font-size: 0.875rem;
+  color: var(--text-primary);
+}

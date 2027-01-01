@@ -97,6 +97,7 @@ export default function App() {
     steps,
     busy,
     pending,
+    paging,
     failure,
     region,
     controls,
@@ -979,7 +980,15 @@ export default function App() {
               ×
             </button>
           )}
-          {pending && (
+          {pending && paging && (
+            <div className={styles.paging}>
+              <span role="status">Loading results…</span>
+              <button type="button" onClick={cancel}>
+                Cancel update
+              </button>
+            </div>
+          )}
+          {pending && !paging && (
             <Pending
               prior={current}
               page={pending}

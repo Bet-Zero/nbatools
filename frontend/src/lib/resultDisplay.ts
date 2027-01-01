@@ -109,6 +109,23 @@ export function elapsedMinutes(time: number) {
   );
 }
 
+const shotUnits: Record<string, [string, string]> = {
+  fg_pct: ["FGM", "FGA"],
+  fg3_pct: ["3PM", "3PA"],
+  ft_pct: ["FTM", "FTA"],
+  fta_rate: ["FTA", "FGA"],
+};
+
+// Only raw shooting counts use these units. Weighted rates have their own basis.
+export function shotCounts(
+  metric: string,
+  numerator: string,
+  denominator: string,
+) {
+  const [made, attempted] = shotUnits[metric];
+  return numerator + " " + made + " / " + denominator + " " + attempted;
+}
+
 export function amount(value?: number | null) {
   return value == null ? "—" : displayNumber(value);
 }
@@ -125,11 +142,14 @@ export function sampleInputs(
     row.evidence?.sample_complete === false &&
     !ranges?.some(Boolean) &&
     pair.some((n) => n != null);
-  return (
-    pair
-      .map((n, i) => ranges?.[i]?.map(amount).join("–") ?? amount(n))
-      .join(separator) + (partial ? " verified" : "")
+  const parts = pair.map(
+    (n, i) => ranges?.[i]?.map(amount).join("–") ?? amount(n),
   );
+  const text =
+    Object.hasOwn(shotUnits, key) && parts.length === 2
+      ? shotCounts(key, parts[0], parts[1])
+      : parts.join(separator);
+  return text + (partial ? " verified" : "");
 }
 const ordinal = new Intl.PluralRules("en", { type: "ordinal" });
 export function ordinalLabel(n: number) {

@@ -1,7 +1,12 @@
 import type { Facts } from "./answer";
 import { verifiedRate } from "../../lib/quantities";
 import { metricLabels } from "../../api/search";
-import { amount, displayUnit, plural } from "../../lib/resultDisplay";
+import {
+  shotCounts,
+  amount,
+  displayUnit,
+  plural,
+} from "../../lib/resultDisplay";
 import { competition, sampleUnit } from "./split";
 import { dateSpan, sampleParts, shootingPhrase } from "./gameScope";
 import { shot } from "./linePhrase";
@@ -121,7 +126,7 @@ export function leagueLine(a: Facts) {
     } else if (shot[q.metric]) {
       lead = who + " shot ";
       after = " " + shot[q.metric];
-      basis = amount(n) + " of " + amount(d);
+      basis = shotCounts(q.metric, amount(n), amount(d));
     } else if (shots) {
       lead = who + shots.verb;
       basis =

@@ -1,7 +1,7 @@
 import { notice } from "../../api/notes";
 import { studyField } from "../../lib/studyDisplay";
 import type { GameStage, StudyResult, StudyRow } from "../../api/study";
-import { amount, plural } from "../../lib/resultDisplay";
+import { shotCounts, amount, plural } from "../../lib/resultDisplay";
 import { describeStep } from "../../lib/search";
 import {
   aggregateThreshold,
@@ -506,7 +506,7 @@ export function sampleStory(
   const [made, attempted] = row.rate_inputs?.[key] ?? [];
   const attempts =
     /^(fg|fg3|ft)_pct$/.test(key) && made != null && attempted != null
-      ? amount(made) + " of " + amount(attempted) + " attempts"
+      ? shotCounts(key, amount(made), amount(attempted))
       : undefined;
   const w = s.window;
   const short =

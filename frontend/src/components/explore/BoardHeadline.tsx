@@ -15,7 +15,12 @@ import { rowArt } from "./artwork";
 import { useContext, type CSSProperties } from "react";
 import type { GameResult, ResultRow } from "../../api/search";
 import { canSetAttempts, describeScope, matchupStat } from "../../lib/search";
-import { amount, plural, basketballNumber } from "../../lib/resultDisplay";
+import {
+  shotCounts,
+  amount,
+  plural,
+  basketballNumber,
+} from "../../lib/resultDisplay";
 import { Settings } from "../../hooks/preferences";
 import { name, cardValue, type Column } from "./boardColumns";
 import { dateSpan } from "./gameScope";
@@ -175,20 +180,25 @@ export function BoardHeadline({
             !verifiedShots(parts, c.get(r))
           )
             return [];
-          const label =
-            c.metric === "fg3_pct"
-              ? "3PM/3PA"
-              : c.metric === "fg_pct"
-                ? "FGM/FGA"
-                : c.metric === "ft_pct"
-                  ? "FTM/FTA"
-                  : c.title;
-          return parts ? [label + " " + formatBasis(...parts)] : [];
+          if (!parts) return [];
+          return [
+            shot[c.metric]
+              ? shotCounts(c.metric, amount(parts[0]), amount(parts[1]))
+              : c.title + " " + formatBasis(...parts),
+          ];
         })
       : q.calculation === "rate" &&
           r.sample.numerator != null &&
           r.sample.denominator != null
-        ? [formatBasis(r.sample.numerator, r.sample.denominator)]
+        ? [
+            shot[q.metric]
+              ? shotCounts(
+                  q.metric,
+                  amount(r.sample.numerator),
+                  amount(r.sample.denominator),
+                )
+              : formatBasis(r.sample.numerator, r.sample.denominator),
+          ]
         : [];
     const empty =
       q.calculation === "rate" &&

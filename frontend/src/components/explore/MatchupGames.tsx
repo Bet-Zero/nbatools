@@ -88,7 +88,7 @@ export default function Details({
             : " vs group")
       : row.label;
   useEffect(() => {
-    heading.current?.focus();
+    heading.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     const controller = new AbortController();
@@ -239,7 +239,7 @@ export default function Details({
     if (!games) return;
     if (offset + pageSize < games.length || (await more())) {
       page(offset + pageSize);
-      heading.current?.focus();
+      heading.current?.focus({ preventScroll: true });
     }
   }
   return (
@@ -333,7 +333,7 @@ export default function Details({
                 disabled={!offset || loading}
                 onClick={() => {
                   page(offset - pageSize);
-                  heading.current?.focus();
+                  heading.current?.focus({ preventScroll: true });
                 }}
               >
                 Previous

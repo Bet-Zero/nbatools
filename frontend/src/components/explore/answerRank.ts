@@ -30,6 +30,8 @@ import { verifiedSubtotal } from "./groupFinding";
 import type { Facts, Sample } from "./answer";
 import { shortDate, dateSpan } from "../../lib/displayDates";
 import {
+  amount,
+  shotCounts,
   basketballNumber,
   doubleName,
   leadingPeer,
@@ -298,7 +300,9 @@ export function rankedAnswer(a: Facts, pool: RankPopulation) {
         m.quotient && v.inputs
           ? " (" + v.inputs.join("/") + ")"
           : shot[m.metric] && verifiedShots(v.inputs, v.raw)
-            ? " (" + v.inputs.join("/") + ")"
+            ? " (" +
+              shotCounts(m.metric, amount(v.inputs[0]), amount(v.inputs[1])) +
+              ")"
             : "";
       const note = creditOnly && m.metric === "tov" ? " (players only)" : "";
       return (

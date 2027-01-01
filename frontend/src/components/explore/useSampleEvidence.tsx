@@ -152,7 +152,6 @@ export default function useSampleEvidence(
     first && (preview?.games || preview?.partial) ? first.drill : -1,
   );
   const trigger = useRef<HTMLButtonElement | null>(null);
-  const focus = useRef<HTMLDivElement>(null);
   const controls: RowControls = {};
   const plots: PlotSource[] = [];
   const { source: r } = a;
@@ -177,7 +176,8 @@ export default function useSampleEvidence(
     (split ? splitLabel(a, x) : x.name);
   const hide = () => {
     select(-1);
-    if (trigger.current?.isConnected) trigger.current.focus();
+    if (trigger.current?.isConnected)
+      trigger.current.focus({ preventScroll: true });
   };
   let content;
   const scope = a.linked ? [] : [...scopeParts(a), a.absence?.notice];
@@ -229,15 +229,6 @@ export default function useSampleEvidence(
           const log = games.logs[row.key ?? row.label];
           if (!log?.games && !log?.partial) games.expand(row);
         }
-        requestAnimationFrame(() => {
-          const region = focus.current;
-          if (
-            region &&
-            (region.getBoundingClientRect().top > window.innerHeight - 130 ||
-              region.getBoundingClientRect().bottom < 130)
-          )
-            region.scrollIntoView({ block: "start" });
-        });
       },
     };
     const target = item ?? row;
@@ -245,7 +236,7 @@ export default function useSampleEvidence(
       plots.push(seriesSource(target, games, studies, refresh, caption));
     if (open)
       content = (
-        <div ref={focus} className="explore sampleEvidence" key={drill}>
+        <div className="explore sampleEvidence" key={drill}>
           <div className="spread">
             <h3>{name}</h3>
             <button

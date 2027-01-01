@@ -7,6 +7,15 @@ import { keepUnits } from "./cardText";
 import "./answerQuestion.css";
 
 type Props = {
+  actions?: {
+    save: () => void;
+    bookmarked: boolean;
+    share: () => void;
+    more: () => void;
+    sharing: boolean;
+    expanded: boolean;
+    pending?: boolean;
+  };
   title: string;
   english?: string;
   request: ResolvedRequest;
@@ -21,6 +30,7 @@ type Props = {
 /** English is editable as submitted. Never send a generated caption back
  * through the parser. Exact definitions have a separate, explicit editor. */
 export default function AnswerQuestion({
+  actions,
   title,
   english,
   request,
@@ -51,7 +61,7 @@ export default function AnswerQuestion({
   }
   if (!editing)
     return (
-      <div className="askLine">
+      <div className="askLine" data-actions={!!actions || undefined}>
         {back ? (
           <button aria-label="Previous answer" onClick={back}>
             <Icon name="back" />
@@ -71,6 +81,35 @@ export default function AnswerQuestion({
         <button aria-label="Quick edit" onClick={quick}>
           <Icon name="edit" />
         </button>
+        {actions && (
+          <div className="answerTools" role="group" aria-label="Answer actions">
+            <button
+              type="button"
+              aria-label="Save query"
+              aria-pressed={actions.bookmarked}
+              onClick={actions.save}
+            >
+              <Icon name="bookmark" filled={actions.bookmarked} />
+            </button>
+            <button
+              type="button"
+              aria-label="Share"
+              disabled={actions.pending}
+              aria-expanded={actions.sharing}
+              onClick={actions.share}
+            >
+              <Icon name="share" />
+            </button>
+            <button
+              type="button"
+              aria-label="More options"
+              aria-expanded={actions.expanded}
+              onClick={actions.more}
+            >
+              <Icon name="more" />
+            </button>
+          </div>
+        )}
       </div>
     );
   return (

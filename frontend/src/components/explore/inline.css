@@ -85,7 +85,6 @@
   margin-bottom: 14px;
 }
 .askLine button:not(.wording),
-.answerCard footer button,
 .gameBox button {
   min-width: 44px;
   font-size: 1.3125rem;
@@ -230,8 +229,11 @@ details.rounding[open] > summary {
   display: block;
   text-wrap: balance;
 }
-.answerCard footer button {
-  font-size: 1.25rem;
+.answerCard footer:empty {
+  display: none;
+}
+.answerCard:has(> footer:empty) {
+  padding-bottom: 10px;
 }
 .Minimal .hero:after {
   display: none;
@@ -660,8 +662,7 @@ details.rounding[open] > summary {
 .toplinks svg {
   vertical-align: middle;
 }
-.askLine button:not(.wording),
-.answerCard footer button {
+.askLine button:not(.wording) {
   color: var(--text-secondary);
   min-height: 44px;
 }
@@ -1284,21 +1285,6 @@ details.rounding[open] > summary {
 .explore .spread,
 .answerCard footer {
   flex-wrap: wrap;
-}
-/* Keep all three tap targets together at enlarged text sizes. Both the
-   date and the season can use a full line before the actions wrap. */
-.answerCard footer:has(> button) {
-  flex-wrap: nowrap;
-}
-@container (max-width:17rem) {
-  .answerCard footer:has(> button) {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    padding-top: 6px;
-  }
-  .answerCard footer:has(> button) small {
-    flex-basis: 100%;
-  }
 }
 .evidence > .spread h3 {
   flex: 1 1 auto;

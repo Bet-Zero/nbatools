@@ -12,7 +12,7 @@ import type {
 } from "../../api/study";
 import type { ColumnId } from "../../api/search";
 import catalog from "../../api/statLines.json";
-import { amount, distinctLabels } from "../../lib/resultDisplay";
+import { shotCounts, amount, distinctLabels } from "../../lib/resultDisplay";
 import { matchupStat } from "../../lib/search";
 import {
   displayGap,
@@ -31,11 +31,12 @@ export function linkedVolume(
   inputs: (number | null)[] | undefined,
   value: number,
   games: number,
-  separator = "/",
 ) {
   if (!inputs) return;
   if (shot[key])
-    return verifiedShots(inputs, value) ? inputs.join(separator) : undefined;
+    return verifiedShots(inputs, value)
+      ? shotCounts(key, amount(inputs[0]), amount(inputs[1]))
+      : undefined;
   const [n, d] = inputs;
   if (
     n == null ||

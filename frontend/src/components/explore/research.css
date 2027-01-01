@@ -962,3 +962,17 @@
     }
   }
 }
+
+/* A labeled pair is wider than the GP column. Keep it within the text
+   area, with the month, percentage and sample aligned above it. */
+@container research (min-width: 17rem) and (max-width: 32rem) {
+  .researchHero .periodValues.calendar:has(> :nth-child(4)) .monthShots {
+    display: contents;
+  }
+  .researchHero .periodValues.calendar:has(> :nth-child(4)) .monthShots span {
+    grid-column: 1 / -1;
+    text-align: right;
+    white-space: normal;
+    text-wrap: balance;
+  }
+}

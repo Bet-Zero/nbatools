@@ -566,6 +566,7 @@ export function GameLog({
         {!list.length && <p>No games in this view.</p>}
         <WideTable owner={owner} label="game log">
           <table
+            data-result-column={!overview || sort === "Result" || undefined}
             data-dense={fields.length > 3 || undefined}
             data-years={years || undefined}
           >
@@ -700,7 +701,8 @@ export function GameLog({
                         grid.field("Result").featured ? "featured" : ""
                       }
                     >
-                      <b data-result={g.wl}>{g.wl}</b> {finalScore(g)}
+                      <b data-result={g.wl}>{g.wl}</b>{" "}
+                      <span className="finalScore">{finalScore(g)}</span>
                     </td>
                   )}
                   {fields.map((k) => (

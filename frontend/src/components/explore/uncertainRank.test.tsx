@@ -81,7 +81,7 @@ it("does not imply placement uncertainty when only a supporting shooting value i
     row.evidence!.uncertain_measures = ["fg3_pct"];
     row.evidence!.value_ranges.fg3_pct = [102 / 241, 102 / 240];
     for (const card of cards(r)) {
-      expect(card).toHaveTextContent(/103\s*\/\s*240/);
+      expect(card).toHaveTextContent(/103 3PM \/ 240 3PA/);
       expect(card).toHaveTextContent(/ranks.*confirmed|positions.*confirmed/i);
       expect(card).toHaveTextContent(/values? (can|may) change/i);
       expect(card).not.toHaveTextContent(

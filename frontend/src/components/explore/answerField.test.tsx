@@ -540,8 +540,7 @@ it("shows one data boundary on the whole card while preserving independent dates
     const el = page.container.querySelector<HTMLElement>(".answerCard")!;
     for (const card of [el, copyCard(el)]) {
       expect(card).toHaveTextContent(/2024–25 through 2025–26/);
-      expect(card).toHaveTextContent(/Data through Feb 20, 2026/);
-      expect(card.textContent?.match(/Feb\s20,\s2026/g)).toHaveLength(1);
+      expect(card).not.toHaveTextContent(/Data through Feb 20, 2026/);
       expect(card).toHaveTextContent(
         "Through 2024–25. Report dated 2025-02-01.",
       );
@@ -628,8 +627,8 @@ it.each(["Classic", "Minimal", "Comparison", "Context"])(
     for (const r of Object.values(shootingField(true))) {
       const el = headline(r, style);
       for (const e of [el, copyCard(el)]) {
-        expect(e).toHaveTextContent(/HOU.*100\.0%.*3\/3/);
-        expect(e).toHaveTextContent(/MIA.*100\.0%.*9\/9/);
+        expect(e).toHaveTextContent(/HOU.*100\.0%.*3 FTM \/ 3 FTA/);
+        expect(e).toHaveTextContent(/MIA.*100\.0%.*9 FTM \/ 9 FTA/);
       }
     }
   },
@@ -637,10 +636,10 @@ it.each(["Classic", "Minimal", "Comparison", "Context"])(
 it("pools actual makes and attempts, not unweighted percentages", () => {
   for (const r of Object.values(shootingField(false))) {
     const a = answerFor(r);
-    expect(a.field?.story).toMatch(/58.3%.*7 of 12 attempts/);
+    expect(a.field?.story).toMatch(/58.3%.*7 FTM \/ 12 FTA/);
     const el = headline(r);
-    expect(el).toHaveTextContent(/55.6%.*5\/9/);
-    expect(el).toHaveTextContent(/66.7%.*2\/3/);
+    expect(el).toHaveTextContent(/55.6%.*5 FTM \/ 9 FTA/);
+    expect(el).toHaveTextContent(/66.7%.*2 FTM \/ 3 FTA/);
   }
 });
 
@@ -692,7 +691,7 @@ it.each(["Classic", "Minimal", "Comparison", "Context"])(
   (style) => {
     for (const r of sparseShots()) {
       const a = answerFor(r);
-      expect(a.field?.story).toMatch(/55.6%.*5 of 9 attempts.*7 games/);
+      expect(a.field?.story).toMatch(/55.6%.*5 FTM \/ 9 FTA.*7 games/);
       expect(a.field?.time?.detail).toContain("Jan");
       const card = headline(r, style);
       expect(
@@ -700,7 +699,7 @@ it.each(["Classic", "Minimal", "Comparison", "Context"])(
       ).toContain("No attempts");
       for (const e of [card, copyCard(card)]) {
         expect(e).toHaveTextContent(
-          /Dec 2025.*55\.6%.*5\/9.*Feb 2026.*No attempts/,
+          /Dec 2025.*55\.6%.*5 FTM \/ 9 FTA.*Feb 2026.*No attempts/,
         );
         expect(e).not.toHaveTextContent(/0\.0%|undefined|NaN/i);
       }
@@ -926,11 +925,11 @@ it.each(["month", "opponent"] as const)(
     const analysis = game.request.analysis!;
     delete game.request.analysis;
     const overall = answerFor(game).field!.story;
-    expect(overall).toMatch(/57.1%.*8 of 14 attempts.*10 games/);
+    expect(overall).toMatch(/57.1%.*8 FTM \/ 14 FTA.*10 games/);
     game.request.analysis = analysis;
     expect(answerFor(game).field?.story).toEqual(overall);
     expect(copyCard(headline(game))).toHaveTextContent(
-      /57.1%.*8 of 14 attempts/,
+      /57.1%.*8 FTM \/ 14 FTA/,
     );
     expect(answerFor(study).field?.story ?? "").not.toMatch(
       /57.1%|8 of 14|58.3%/,
@@ -1132,7 +1131,7 @@ it.each(["round", "series"] as const)(
         const card = headline(r, style);
         for (const node of [card, copyCard(card)]) {
           expect(node).toHaveTextContent(
-            /First Round.*55\.6%.*5\s*\/\s*9.*Second Round.*66\.7%.*2\s*\/\s*3/,
+            /First Round.*55\.6%.*5 FTM \/ 9 FTA.*Second Round.*66\.7%.*2 FTM \/ 3 FTA/,
           );
           expect(node).not.toHaveTextContent(
             /2025-26|Bad label|half averages|Quarter averages/,

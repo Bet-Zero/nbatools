@@ -577,7 +577,7 @@ it("keeps multi-stat sentence, first measure and exact attempts consistent on ei
     expect(card).toHaveTextContent("7.3 PPG");
     expect(card).toHaveTextContent("7.5 APG");
     expect(card).toHaveTextContent("44.4% FG%");
-    expect(card).toHaveTextContent("FGM/FGA 20/45");
+    expect(card).toHaveTextContent("20 FGM / 45 FGA");
     expect(card).toHaveTextContent(
       /averaged 7\.3 points and 7\.5 assists while shooting 44\.4% from the field/,
     );
@@ -747,8 +747,8 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
           /5\.0 percentage points higher at home than on the road/i,
         );
         expect(card).toHaveTextContent(/neutral.+62\.5%/i);
-        expect(card).toHaveTextContent(/77\s*\/\s*140/);
-        expect(card).toHaveTextContent(/5\s*\/\s*8/);
+        expect(card).toHaveTextContent(/77 3PM \/ 140 3PA/);
+        expect(card).toHaveTextContent(/5 3PM \/ 8 3PA/);
       }
     }
   },
@@ -1221,7 +1221,7 @@ it("compares records only with a verified win count and matching games", () => {
   expect(answerFor(game).gaps.size).toBe(0);
 });
 
-it("keeps a complete 0/0 player line distinct from missing shots in either format", () => {
+it("keeps a complete 0 3PM / 0 3PA player line distinct from missing shots in either format", () => {
   const { study, game, s } = solo(false, false);
   s.measures = ["fg3_pct"];
   study.columns.fg3_pct = {
@@ -1246,7 +1246,7 @@ it("keeps a complete 0/0 player line distinct from missing shots in either forma
       value: "Undefined",
       missing: true,
     });
-    expect(a.single?.basis).toBe("0 of 0");
+    expect(a.single?.basis).toBe("0 3PM / 0 3PA");
     expect(a.single?.lead).toContain("had no attempts");
   }
   s.steps = game.request.steps = [{ stat: "fg3a", max_value: 0 }];
@@ -1271,7 +1271,7 @@ it("keeps a complete 0/0 player line distinct from missing shots in either forma
         expect(node.querySelector(".hero")).toHaveTextContent(
           /No 3P%.*no attempts/i,
         );
-        expect(node).not.toHaveTextContent(/undefined|0 of 0|0\.0%/i);
+        expect(node).not.toHaveTextContent(/undefined|0 3PM \/ 0 3PA|0\.0%/i);
       }
     }
   }
@@ -1304,8 +1304,8 @@ it("keeps neutral games last on the chart and opens the same original sample as 
     study,
   });
   expect(bars(inline)).toEqual(bars(shared));
-  expect(bars(inline)[0]).toMatch(/Home.*77\/140.*55\.0%/);
-  expect(bars(inline)[2]).toMatch(/Neutral.*5\/8.*62\.5%/);
+  expect(bars(inline)[0]).toMatch(/Home.*77 3PM \/ 140 3PA.*55\.0%/);
+  expect(bars(inline)[2]).toMatch(/Neutral.*5 3PM \/ 8 3PA.*62\.5%/);
   for (const chart of [inline, shared])
     expect(chart.querySelector(".chartDelta")).toHaveTextContent(
       /5.0.*percentage points.*Home higher than Road/i,
@@ -1932,10 +1932,10 @@ it.each(["Classic", "Context", "Minimal"])(
           ];
           expect(
             cells.find((c) => c.textContent?.includes("50.0%")),
-          ).toHaveTextContent(/FG%.*20\/40/);
+          ).toHaveTextContent(/FG%.*20 FGM \/ 40 FGA/);
           expect(
             cells.find((c) => c.textContent?.includes("25.0%")),
-          ).toHaveTextContent(/3P%.*5\/20/);
+          ).toHaveTextContent(/3P%.*5 3PM \/ 20 3PA/);
           expect(el).not.toHaveTextContent(/FGM\/FGA|3PM\/3PA/);
         }
       }
@@ -2016,12 +2016,12 @@ it("gives grouped evidence the same verified fractions and rejects a mismatched 
       onPage={() => {}}
     />,
   );
-  expect(container).toHaveTextContent("141/340");
-  expect(container).toHaveTextContent("123/261");
+  expect(container).toHaveTextContent("141 FGM / 340 FGA");
+  expect(container).toHaveTextContent("123 FTM / 261 FTA");
   expect(container).toHaveTextContent("Attempts unavailable");
-  expect(container).not.toHaveTextContent(/123\s*\/\s*262/);
+  expect(container).not.toHaveTextContent(/123 FTM \/ 262 FTA/);
   const contents = comparisonTable(r, a)!.grid.rows.flat().join(" ");
-  expect(contents).toContain("123/261");
+  expect(contents).toContain("123 FTM / 261 FTA");
   expect(contents).toContain("Attempts unavailable");
 });
 

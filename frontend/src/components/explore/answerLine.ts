@@ -27,6 +27,7 @@ import { metricLabels, type Metric } from "../../api/search";
 import type { Facts } from "./answer";
 import { scopeParts } from "./answerScope";
 import {
+  shotCounts,
   amount,
   creditText,
   basketballNumber,
@@ -385,7 +386,7 @@ export function singleLine(a: Facts) {
           missing: v.raw == null,
           makes:
             shots && (shot[v.metric] || v.metric === "fta_rate") && v.inputs
-              ? v.inputs.map(amount).join("/")
+              ? shotCounts(v.metric, amount(v.inputs[0]), amount(v.inputs[1]))
               : undefined,
         }));
   const possible =

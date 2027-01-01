@@ -1,3 +1,4 @@
+import { shotCounts } from "../../lib/resultDisplay";
 import { creditNoun } from "../../api/metricTerms";
 import CardNotes from "./CardNotes";
 import EvidenceConflict from "./EvidenceConflict";
@@ -624,7 +625,9 @@ export default function SplitHeadline({
         {support && <span className="contextCount">{cardText(support)}</span>}
         {shooting && (
           <span className="contextCount">
-            {attempts[0]} of {attempts[1]}
+            {cardText(
+              shotCounts(c.metric, String(attempts[0]), String(attempts[1])),
+            )}
           </span>
         )}
         {card === "Context" &&

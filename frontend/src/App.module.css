@@ -334,3 +334,26 @@
 }
 
 .previous strong { color: var(--text-primary); text-align:right; overflow-wrap:anywhere; }
+
+.paging {
+  position: fixed;
+  z-index: 20;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  inset-inline: 0;
+  margin: auto;
+  width: fit-content;
+  max-width: 95%;
+  padding-inline: 12px;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: 16px;
+  font-size: 0.8125rem;
+}
+.paging button {
+  background: none;
+  border: none;
+  color: var(--accent);
+  min-height: 44px;
+  cursor: pointer;
+}

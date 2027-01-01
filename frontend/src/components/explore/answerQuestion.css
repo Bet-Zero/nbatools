@@ -35,3 +35,41 @@
     font-size: 0.76rem;
   }
 }
+
+.askLine[data-actions] {
+  gap: 0;
+  padding-inline: 10px 2px;
+}
+.askLine[data-actions] .wording {
+  min-width: 0;
+  margin-inline-start: 6px;
+}
+.askLine[data-actions] .wording:not(:focus-visible) > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.askLine .answerTools {
+  display: flex;
+  align-items: center;
+}
+.answerTools::before {
+  content: "";
+  height: 20px;
+  border-left: 1px solid var(--line);
+}
+.askLine .answerTools button[aria-pressed="true"] {
+  color: var(--accent);
+}
+@media (max-width: 480px) {
+  .askLine[data-actions] > svg {
+    display: none;
+  }
+  .askLine[data-actions]:has(> button:first-child:not(.wording)) {
+    padding-left: 0;
+  }
+  .askLine[data-actions] .wording:not(:focus-visible) > span {
+    -webkit-line-clamp: 3;
+  }
+}

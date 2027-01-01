@@ -299,7 +299,7 @@ it.each(["Classic", "Comparison", "Minimal", "Context"])(
         expect(el).toHaveTextContent(label);
         expect(el).toHaveTextContent(/8 games/);
         expect(el.textContent?.match(/235\sminutes/g)).toHaveLength(1);
-        if (key === "fg3_pct") expect(el).toHaveTextContent("14/35");
+        if (key === "fg3_pct") expect(el).toHaveTextContent("14 3PM / 35 3PA");
         expect(el).not.toHaveTextContent(
           /24\.4 points (and|per game)|1 player|Total MIN|output_|input_/i,
         );

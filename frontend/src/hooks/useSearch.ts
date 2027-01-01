@@ -99,6 +99,8 @@ export default function useSearch({
   const [steps, setSteps] = useState<SearchStep[]>([]);
   const [pending, setPending] = useState<SearchInput>();
   const busy = !!pending;
+  const [paging, setPaging] = useState(false);
+  const displayed = useRef<Snapshot | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const active = useRef<AbortController | null>(null);
   const region = useRef<HTMLDivElement>(null);
@@ -129,7 +131,10 @@ export default function useSearch({
   // Move focus only after the current answer or error has reached the DOM.
   useEffect(() => {
     if (busy || (!view && !failure)) return;
+    // Cancelling a table update leaves the same answer on screen.
+    if (paging && !failure && view === displayed.current) return;
     const frame = requestAnimationFrame(() => {
+      displayed.current = view;
       const sorted =
         view?.sortedBy &&
         Array.from(
@@ -137,17 +142,12 @@ export default function useSearch({
             "button[data-column]",
           ) ?? [],
         ).find((b) => b.dataset.column === view.sortedBy);
-      if (!failure && sorted) {
-        sorted.focus({ preventScroll: true });
-        sorted.scrollIntoView?.({ block: "center", inline: "center" });
-        return;
-      }
       const prior = view?.focusIndex;
       const origin =
         !failure && prior != null && prior >= 0
           ? region.current?.querySelectorAll("button")[prior]
           : undefined;
-      (origin ?? region.current)?.focus({ preventScroll: true });
+      (sorted || origin || region.current)?.focus({ preventScroll: true });
       if (!failure && view?.scroll != null) window.scrollTo?.(0, view.scroll);
       else if (
         !failure &&
@@ -164,7 +164,7 @@ export default function useSearch({
       else region.current?.scrollIntoView?.({ block: "start" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [busy, view, failure]);
+  }, [busy, view, failure, paging]);
 
   function displaySnapshot(entry: Snapshot) {
     const path = entry.ancestors ?? [];
@@ -265,7 +265,8 @@ export default function useSearch({
         ((action === "open" || action === "page") && from
           ? from.index
           : ++sequence.current),
-      scroll: cached?.scroll,
+      scroll: action === "page" ? scroll : cached?.scroll,
+      focusIndex: action === "page" ? focusIndex : cached?.focusIndex,
       ...(action === "page" &&
       from &&
       "view" in from.result &&
@@ -362,6 +363,7 @@ export default function useSearch({
     ).findIndex((button) => button === document.activeElement);
     stop();
     if (action === "shared") setView(null);
+    setPaging(action === "page");
     setPending(page);
     const controller = new AbortController();
     active.current = controller;
@@ -592,6 +594,7 @@ export default function useSearch({
     source: view?.source,
     busy,
     pending,
+    paging: busy && paging,
     failure,
     region,
     controls,

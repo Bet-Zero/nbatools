@@ -89,7 +89,7 @@ it("spells out a total and the cumulative qualifying sample, including on the gr
 it("attaches shot volume to a team ranking in wins without copying protocol keys", () => {
   for (const v of paths("team")) {
     expect(v).toHaveTextContent(/MIA.*#1.*42.9% 3P%.*24 wins/i);
-    expect(v).toHaveTextContent(/103 of 240/);
+    expect(v).toHaveTextContent(/103 3PM \/ 240 3PA/);
     expect(v).toHaveTextContent(/200\+? three-point attempts/i);
     expect(v).not.toHaveTextContent(/fg3a|no minimum|group by|column x/i);
   }
@@ -430,7 +430,7 @@ it("keeps a secondary team turnover definition with that statistic and carries v
   for (const el of [card, copyCard(card)]) {
     expect(el).toHaveTextContent(/12\.0 SPG/);
     expect(el).toHaveTextContent(/14\.5 TOV\/G.*(?:player|individual)/i);
-    expect(el).toHaveTextContent(/42\.9% 3P%.*103\/240/);
+    expect(el).toHaveTextContent(/42\.9% 3P%.*103 3PM \/ 240 3PA/);
     expect(el).not.toHaveTextContent(/Only turnovers charged.*count/);
   }
   expect(a.ranking?.standalone).toMatch(/turnovers|TOV/i);
@@ -479,7 +479,7 @@ it("opens verified ranking games inline only on the exact original samples", () 
 it("keeps the second team's shot volume when showing its percentage", () => {
   for (const card of paths("team", "Comparison")) {
     expect(card).toHaveTextContent(
-      /Second.*(?:MIL|Milwaukee Bucks).*42\.5%.*102 of 240/,
+      /Second.*(?:MIL|Milwaukee Bucks).*42\.5%.*102 3PM \/ 240 3PA/,
     );
   }
 });
@@ -514,7 +514,7 @@ it.each(["Classic", "Context", "Comparison", "Minimal"])(
         expect(v).toHaveTextContent(/19 teams qualified/);
         expect(v).toHaveTextContent(/(highest 3P%.*42.9%|42.9% 3P%)/i);
         expect(v).not.toHaveTextContent(/highest 3P%.*42.9% 3P%/i);
-        expect(v).toHaveTextContent("103 of 240 attempts");
+        expect(v).toHaveTextContent("103 3PM / 240 3PA");
         expect(v).toHaveTextContent("Through rank 2 including ties");
       }
     }
@@ -548,13 +548,13 @@ it("pairs valid makes and attempts on every ranked row and the downloaded table,
   const cells = Array.from(
     el.querySelectorAll("table[data-ranked] tbody td.featured"),
   );
-  expect(cells[0]).toHaveTextContent(/42\.9%.*103\/240/);
-  expect(cells[1]).toHaveTextContent(/42\.5%.*102\/240/);
+  expect(cells[0]).toHaveTextContent(/42\.9%.*103 3PM \/ 240 3PA/);
+  expect(cells[1]).toHaveTextContent(/42\.5%.*102 3PM \/ 240 3PA/);
   for (const r of [g, s]) {
     const a = answerFor(r);
     r.rows.reverse();
     const grid = graphic(r, undefined, undefined, undefined, a).grid;
-    expect(grid.rows[0].join(" ")).toMatch(/42\.5%\s+102 of 240 attempts/);
+    expect(grid.rows[0].join(" ")).toMatch(/42\.5%\s+102 3PM \/ 240 3PA/);
   }
 });
 
@@ -568,7 +568,7 @@ it("keeps a ranked shot pair bound to its own percentage and measure", () => {
     expect(a.shooting?.detail(bad)).toBe("Attempts unavailable");
     expect(a.shooting?.inputs(bad).basis).toBe("Attempts unavailable");
     expect(a.shooting?.accuracy(good, "fg_pct")).toBeUndefined();
-    expect(a.shooting?.accuracy(good, "fg3_pct")).toBe("102/240");
+    expect(a.shooting?.accuracy(good, "fg3_pct")).toBe("102 3PM / 240 3PA");
     expect(a.shooting?.accuracy({ ...good }, "fg3_pct")).toBeUndefined();
     const grid = graphic(r, undefined, undefined, undefined, a).grid;
     expect(grid.rows[0].join(" ")).not.toContain("109");
@@ -1157,9 +1157,12 @@ it("keeps the month of each shooting result and states makes and attempts once",
   for (const r of shootingMonths()) {
     const a = answerFor(r);
     expect(a.ranking?.entries[0].basis).toMatch(
-      /Dec 2025.*24 wins.*103 of 240/s,
+      /Dec 2025.*24 wins.*103 3PM \/ 240 3PA/s,
     );
-    expect(a.ranking?.entries[0].basis).not.toMatch(/3PM|3PA/);
+    expect(a.ranking?.entries[0].basis.match(/3PM|3PA/g)).toEqual([
+      "3PM",
+      "3PA",
+    ]);
     expect(a.ranking?.context).toContain("200 three-point attempts per month");
     const x = r.rows[1];
     if ("keys" in x) x.keys.month = "2026-01";
@@ -1312,7 +1315,7 @@ it("keeps a percentage, its basis and the monthly floor without three copies of 
     const a = answerFor(r);
     expect(a.inspection?.readings).toEqual([{ value: "42.9%", unit: "3P%" }]);
     expect(a.inspection?.standalone).toMatch(
-      /24 games.*103\/240.*200 three-point attempts per month/s,
+      /24 games.*103 3PM \/ 240 3PA.*200 three-point attempts per month/s,
     );
     expect(a.inspection?.notices).not.toContain(r.notes[0]);
     if ("view" in r) {
@@ -2636,12 +2639,12 @@ it("retains verified makes and attempts without certifying an incomplete sample"
   const e = row.evidence!;
   e.sample_complete = false;
   e.uncertain_measures = ["fg3_pct"];
-  expect(partialGrid(g)).toHaveTextContent("5 / 11 verified");
+  expect(partialGrid(g)).toHaveTextContent("5 3PM / 11 3PA verified");
   const rows = graphic(g, undefined, undefined, undefined, answerFor(g)).grid
     .rows;
-  expect(rows[0].join(" ")).toContain("5 of 11 verified attempts");
+  expect(rows[0].join(" ")).toContain("Verified · 5 3PM / 11 3PA");
   e.rate_ranges = { fg3_pct: [null, [11, 14]] };
-  expect(partialGrid(g)).toHaveTextContent("5 / 11–14");
+  expect(partialGrid(g)).toHaveTextContent("5 3PM / 11–14 3PA");
 });
 
 it("vetoes impossible positions before any fallback can claim first place", () => {

@@ -3,6 +3,7 @@ import { answerFor, type Answer } from "./answer";
 import { metricLabels, periods, type GameResult } from "../../api/search";
 import { describeScope } from "../../lib/search";
 import {
+  shotCounts,
   amount,
   displayUnit,
   plural,
@@ -230,7 +231,7 @@ export default function PeriodHeadline({
           ".";
   const support =
     rate && shot[q.metric] && s.numerator != null && s.denominator != null
-      ? amount(s.numerator) + " of " + amount(s.denominator)
+      ? shotCounts(q.metric, amount(s.numerator), amount(s.denominator))
       : q.calculation === "average" && s.total != null
         ? amount(s.total) + " " + metric + " in total"
         : undefined;

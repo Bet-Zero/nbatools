@@ -170,7 +170,12 @@ it("keeps a measured zero, no attempts, and missing evidence distinct", () => {
       style="Classic"
     />,
   );
-  for (const label of ["0/5", "0.0%", "Undefined", "0/0 · No attempts"])
+  for (const label of [
+    "0 FGM / 5 FGA",
+    "0.0%",
+    "Undefined",
+    "0 FGM / 0 FGA · No attempts",
+  ])
     expect(screen.getByText(label)).toBeVisible();
   const empty = shots.rows[1];
   expect(
@@ -389,8 +394,8 @@ it("keeps shot volume and the absence of a shot minimum on every exported card, 
     );
     const card = container.querySelector("article")!;
     for (const view of [card, copyCard(card)]) {
-      expect(view).toHaveTextContent("3 of 3 attempts");
-      expect(view).toHaveTextContent("1 of 1 attempt");
+      expect(view).toHaveTextContent("3 3PM / 3 3PA");
+      expect(view).toHaveTextContent("1 3PM / 1 3PA");
       expect(view).toHaveTextContent("No minimum attempts for 3P%");
       expect(view).toHaveTextContent("10 games per player");
     }
@@ -1572,7 +1577,7 @@ it("tells the core of a broad line in requested order without listing every fiel
     expect(sentence).not.toHaveTextContent(/steals|43.0%/);
     expect(el.querySelector(".singleStats")?.children).toHaveLength(3);
     expect(el.querySelector(".supportingStats")).toHaveTextContent(
-      /2.0 SPG.*43.0% from the field \(86\/200\)/,
+      /2.0 SPG.*43.0% from the field \(86 FGM \/ 200 FGA\)/,
     );
   }
   r.rows[0].rate_inputs.fg_pct = [86, 201];
@@ -1606,9 +1611,9 @@ it("keeps made shots and attempts with the corresponding percentage in a shootin
   const { container } = headline(r);
   for (const el of [container, copyCard(container)]) {
     const shots = el.querySelectorAll(".singleStats b");
-    expect(shots[0]).toHaveTextContent(/25.0% FT% 2\/8/);
-    expect(shots[1]).toHaveTextContent(/37.8% 3P% 14\/37/);
-    expect(shots[2]).toHaveTextContent(/44.3% FG% 39\/88/);
+    expect(shots[0]).toHaveTextContent(/25.0% FT% 2 FTM \/ 8 FTA/);
+    expect(shots[1]).toHaveTextContent(/37.8% 3P% 14 3PM \/ 37 3PA/);
+    expect(shots[2]).toHaveTextContent(/44.3% FG% 39 FGM \/ 88 FGA/);
     expect(el.querySelector(".matchSummary")).toHaveTextContent(
       /shot 25.0% from the line, 37.8% from three, and 44.3% from the field/,
     );
@@ -1617,7 +1622,7 @@ it("keeps made shots and attempts with the corresponding percentage in a shootin
   const partial = headline(r).container;
   expect(partial.querySelector("[data-shots]")).toBeNull();
   expect(partial.querySelector(".shotBasis")).toHaveTextContent(
-    /FTM\/FTA 2\/8.*FGM\/FGA 39\/88/,
+    /2 FTM \/ 8 FTA.*39 FGM \/ 88 FGA/,
   );
   // A pair must support this precise figure, even if the displayed
   // percentage happens to round to the same digit.
@@ -1631,7 +1636,7 @@ it("keeps made shots and attempts with the corresponding percentage in a shootin
       expect(el).toHaveTextContent("37.8%");
       expect(el.querySelector("[data-shots]")).toBeNull();
       expect(el.querySelector(".shotBasis")).toHaveTextContent(
-        /FTM\/FTA 2\/8.*FGM\/FGA 39\/88/,
+        /2 FTM \/ 8 FTA.*39 FGM \/ 88 FGA/,
       );
       expect(el.querySelector(".shotBasis")).not.toHaveTextContent("3PM/3PA");
     }
@@ -1659,7 +1664,7 @@ it("names efficiency measures without presenting weighted inputs as made shots",
   for (const el of [container, copyCard(container)]) {
     expect(el).not.toHaveTextContent(/100.5\/|408.8/);
     expect(el.querySelector(".singleStats b:nth-child(2)")).toHaveTextContent(
-      "37.5% 3P% 9/24",
+      "37.5% 3P% 9 3PM / 24 3PA",
     );
     expect(el.querySelector(".matchSummary")).toHaveTextContent(
       /shot 37.5% from three.*true shooting percentage of 61.2%.*effective field goal percentage of 50.3% in 70 games/,
@@ -1728,7 +1733,7 @@ it.each(["Classic", "Context", "Minimal", "Comparison"])(
     );
     for (const card of [container, copyCard(container)]) {
       expect(card).toHaveTextContent(
-        /4.3 3PM\/G.*11.7 3PA\/G.*37.1% 3P%.*Total made · 13 of 35/,
+        /4.3 3PM\/G.*11.7 3PA\/G.*37.1% 3P%.*13 3PM \/ 35 3PA/,
       );
       if (style === "Classic")
         expect(card.querySelector(".matchSummary")).toHaveTextContent(
@@ -1807,7 +1812,7 @@ it("keeps pooled shooting distinct from averages in a mixed line", () => {
     expect(el.querySelector(".matchSummary")).toHaveTextContent(
       /averaged 15.3 points and 2.0 assists while shooting 37.8% from three in 70 games/,
     );
-    expect(el.querySelector(".shotBasis")).toHaveTextContent("3PM/3PA 14/37");
+    expect(el.querySelector(".shotBasis")).toHaveTextContent("14 3PM / 37 3PA");
   }
 });
 it("names the opponent in a team record, even away from its header", () => {

@@ -243,7 +243,7 @@ it("separates the final outcome, earlier quarter margin, metric and minimum", ()
   r.rows[0].rate_inputs.fg_pct = [7, 12];
   expect(studyStory(r)).toMatchObject({
     value: "58.3%",
-    sample: "4 games · 7 of 12 attempts",
+    sample: "4 games · 7 FGM / 12 FGA",
     unit: "FG%",
     sentence: "Rae Hill had the highest Q2 FG% in losses after losing Q1.",
     conditions: "Minimum 12 field goal attempts in Q2",
@@ -261,7 +261,7 @@ it("separates the final outcome, earlier quarter margin, metric and minimum", ()
   for (const view of [card, copyCard(card)]) {
     expect(view).toHaveTextContent(warning);
     expect(view).not.toHaveTextContent("Regular season by default.");
-    expect(view).toHaveTextContent("7 of 12 attempts");
+    expect(view).toHaveTextContent("7 FGM / 12 FGA");
   }
   const linked = structuredClone(r);
   const timed = linked.request.stages[1];

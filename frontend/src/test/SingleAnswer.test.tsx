@@ -48,7 +48,7 @@ it.each([
       adaptive ? teamTone("ATL", theme) : "var(--text-primary)",
     );
     expect(document.documentElement.style.getPropertyValue("--ink")).toBe("");
-    expect(card).toHaveTextContent(/Data through Apr 12, 2026/);
+    expect(card).not.toHaveTextContent(/Data through Apr 12, 2026/);
     expect(card).toHaveTextContent(limitation);
     expect(sent).toHaveLength(1);
   },
@@ -89,7 +89,7 @@ it.each(["games", "average", "count", "rate"] as const)(
       expect(card).toHaveTextContent(
         /Wing shot 47.2% from the field.*6 wins.*at least (5|five) assists/,
       );
-      expect(card).toHaveTextContent(/17\s*(of|\/)\s*36/);
+      expect(card).toHaveTextContent(/17 FGM \/ 36 FGA/);
     }
     const ids = games.map((g) => g.game_id);
     await waitFor(() => expect(logIds()).toEqual(ids.slice(0, 5)));
@@ -1369,9 +1369,11 @@ it("keeps the data cutoff separate from the question's calendar interval", async
   expect(ui.container.querySelector(".matchSummary")).toHaveTextContent(
     "during January 2026",
   );
-  expect(ui.container.querySelector(".answerCard footer")).toHaveTextContent(
-    "Data through Apr 12, 2026",
+  expect(ui.container.querySelector(".answerCard")).not.toHaveTextContent(
+    "Data through",
   );
+  fireEvent.click(screen.getByRole("button", { name: "What counted?" }));
+  expect(ui.container).toHaveTextContent("Data through Apr 12, 2026");
 });
 
 it("keeps weighted shooting math available behind the real attempt totals without another search", async () => {
@@ -1562,7 +1564,7 @@ it("leads a shooting game list with the actual pooled rate and each game's credi
   await waitFor(() => expect(logIds()).toHaveLength(5), { timeout: 4500 });
   const card = ui.container.querySelector(".answerCard")!;
   expect(card.querySelector(".hero")).toHaveTextContent(/48\.0%\s*FG%/);
-  expect(card).toHaveTextContent(/12\s*(of|\/)\s*25/);
+  expect(card).toHaveTextContent(/12 FGM \/ 25 FGA/);
   const rows = ui.container.querySelectorAll("tr[data-game]");
   expect(rows[1]).toHaveTextContent("33.3%");
   expect(rows[4]).toHaveTextContent("0.0%");
@@ -1622,7 +1624,7 @@ it("keeps the verified shooting basis, dates, final result and five embedded row
   await screen.findByRole("button", { name: "Save query" });
   const card = ui.container.querySelector(".answerCard")!;
   expect(card).toHaveTextContent(
-    /Sam Wing.*2nd half.*48\.0%\s*FG%.*12 (?:of|\/) 25/i,
+    /Sam Wing.*2nd half.*48\.0%\s*FG%.*12 FGM \/ 25 FGA/i,
   );
   expect(card).toHaveTextContent(
     /shot 48\.0% from the field.*second half.*6 games.*November 2025/i,

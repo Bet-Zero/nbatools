@@ -368,7 +368,7 @@ it("checks each per-team attempt count and eligibility test, including tied lead
   const el = render(<StudyHeadline result={r} wording="" />).container;
   for (const node of [el, copyCard(el)]) {
     expect(node).toHaveTextContent(
-      /Pat Moss.*2 games.*20\/40.*Bonnie Foil.*8 games.*3\/6/,
+      /Pat Moss.*2 games.*20 3PM \/ 40 3PA.*Bonnie Foil.*8 games.*3 3PM \/ 6 3PA/,
     );
     expect(node).toHaveTextContent(/small sample/i);
   }

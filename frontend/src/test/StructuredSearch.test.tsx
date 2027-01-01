@@ -1693,7 +1693,7 @@ it("keeps stat-line fractions, scope, identifiers and distinctions on links and 
   const open = vi.fn();
   render(<GameAnswer result={result} onOpen={open} onPage={vi.fn()} />);
   expect(screen.getByText("56.7%")).toBeInTheDocument();
-  expect(screen.getByText("17/30")).toBeInTheDocument();
+  expect(screen.getByText("17 FGM / 30 FGA")).toBeInTheDocument();
   expect(screen.getByText("Missing")).toBeInTheDocument();
   fireEvent.click(
     screen.getByRole("button", { name: /View games for Second Player/ }),

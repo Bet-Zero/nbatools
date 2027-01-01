@@ -250,7 +250,7 @@ it("keeps supporting shots with a short requested line without borrowing from th
       expect(card).not.toHaveTextContent(/16\/26|4\/12/);
       if (style !== "Minimal")
         expect(card).toHaveTextContent(
-          /54.5% from the field \(6\/11\).*66.7% from three \(2\/3\)/,
+          /54.5% from the field \(6 FGM \/ 11 FGA\).*66.7% from three \(2 3PM \/ 3 3PA\)/,
         );
       else expect(card.querySelector(".supportingStats")).toBeNull();
     }
@@ -264,13 +264,13 @@ it("shows verified denominators for featured shooting measures when the split ha
     const view = show(style, r);
     for (const card of [view, copyCard(view)])
       expect(card.querySelector(".heroValue")).toHaveTextContent(
-        /25.0% 3P% 1\/4.*85.7% FT% 6\/7/,
+        /25.0% 3P% 1 3PM \/ 4 3PA.*85.7% FT% 6 FTM \/ 7 FTA/,
       );
   }
   r.rows[0].rate_inputs.ft_pct = [3, 5];
   const view = show("Classic", r);
   expect(view).not.toHaveTextContent("3/5");
-  expect(view).toHaveTextContent("1/4");
+  expect(view).toHaveTextContent("1 3PM / 4 3PA");
 });
 it("uses the selected sample for shooting volume and the verified rate", () => {
   const r = fixture(withMeasures(q, ["avg_fgm", "avg_fga", "fg_pct"]));
@@ -279,11 +279,11 @@ it("uses the selected sample for shooting volume and the verified rate", () => {
   row.values = { avg_fgm: 17 / 3, avg_fga: 32 / 3, fg_pct: 17 / 32 };
   row.rate_inputs = { fg_pct: [17, 32] };
   for (const card of [show("Classic", r), copyCard(show("Classic", r))]) {
-    expect(card).toHaveTextContent("Total made · 17 of 32");
+    expect(card).toHaveTextContent("17 FGM / 32 FGA");
     expect(card).toHaveTextContent(
       /averaged 5.7 field goals on 10.7 attempts \(53.1%\) in 3 wins without Jay Blue/,
     );
-    expect(card).not.toHaveTextContent("3 of 7");
+    expect(card).not.toHaveTextContent("3 FGM / 7 FGA");
   }
 });
 it.each(cards)(
@@ -674,7 +674,7 @@ it("says what happened in a shooting split and preserves both raw shooting input
     0.6,
   ]);
   for (const copy of [show("Classic", r), copyCard(show("Classic", r))]) {
-    expect(copy).toHaveTextContent("3 of 7");
+    expect(copy).toHaveTextContent("3 FGM / 7 FGA");
     expect(copy).toHaveTextContent(
       "Lee Chase shot 42.9% from the field in 1 win without Jay Blue",
     );
@@ -838,8 +838,8 @@ it.each(cards)(
       for (const v of [el, copyCard(el)]) {
         expect(v).toHaveTextContent("52.5%");
         expect(v).toHaveTextContent("44.7%");
-        expect(v).toHaveTextContent(/32\/61|32 of 61/);
-        expect(v).toHaveTextContent(/17\/38|17 of 38/);
+        expect(v).toHaveTextContent(/32 FGM \/ 61 FGA/);
+        expect(v).toHaveTextContent(/17 FGM \/ 38 FGA/);
         if (card !== "Minimal" || request !== both) {
           expect(v).toHaveTextContent(/7\.7 percentage points/i);
           expect(v).toHaveTextContent(

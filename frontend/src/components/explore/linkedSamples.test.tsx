@@ -145,9 +145,9 @@ describe("two linked games samples", () => {
         expect(el).toHaveTextContent(/FG%/);
         expect(el).toHaveTextContent(/\+0.7\s*percentage points/);
         expect(el).toHaveTextContent(/2024–25.*48\.7%/);
-        expect(el).toHaveTextContent(/2024–25.*19\s*\/\s*39/);
+        expect(el).toHaveTextContent(/2024–25.*19 FGM \/ 39 FGA/);
         expect(el).toHaveTextContent(/2023–24.*48\.0%/);
-        expect(el).toHaveTextContent(/2023–24.*12\s*\/\s*25/);
+        expect(el).toHaveTextContent(/2023–24.*12 FGM \/ 25 FGA/);
         expect(el.textContent?.match(/1\s+game/g)).toHaveLength(2);
         expect(el).not.toHaveTextContent(
           /Compared by player|hidden question|Rae Hill →|study · 1/i,
@@ -1514,7 +1514,7 @@ it("labels verified literal sample tests by their own units, never as game filte
   const x = planStudy(r).answer.linked;
   expect(x?.heading).toContain("FG% ≥ 47% in each sample");
   expect(x?.relative).toBe(true);
-  expect(x?.sides[0].detail).toContain("19/39");
+  expect(x?.sides[0].detail).toContain("19 FGM / 39 FGA");
   a.having = [{ column: "fg_pct", op: "ge", value: 0.5 }];
   expect(planStudy(r).answer.linked).toBeUndefined();
   a.having = [{ column: "not_an_input", op: "lt", value: 1 }];
@@ -1569,7 +1569,9 @@ it("retains the shooting inputs, sample sizes and basketball meaning of an outco
     expect(el).toHaveTextContent(
       "Hill shot a higher percentage from the field in losses.",
     );
-    expect(el).toHaveTextContent(/19\/39.*1 game.*12\/25.*1 game/);
+    expect(el).toHaveTextContent(
+      /19 FGM \/ 39 FGA.*1 game.*12 FGM \/ 25 FGA.*1 game/,
+    );
   }
 });
 
@@ -1802,8 +1804,8 @@ it.each(["Classic", "Minimal", "Context", "Comparison"])(
       expect(card).toHaveTextContent(/\+0\.7\s*percentage points/);
       expect(card).toHaveTextContent(/2023–24.*48\.0%/);
       expect(card).toHaveTextContent(/2024–25.*48\.7%/);
-      expect(card).toHaveTextContent(/12\s*\/\s*25/);
-      expect(card).toHaveTextContent(/19\s*\/\s*39/);
+      expect(card).toHaveTextContent(/12 FGM \/ 25 FGA/);
+      expect(card).toHaveTextContent(/19 FGM \/ 39 FGA/);
       expect(card).toHaveTextContent(/Minimum 1 game in each/i);
       expect(card).not.toHaveTextContent(
         /net\b|2023-24|2024-25|compared by|least net/i,

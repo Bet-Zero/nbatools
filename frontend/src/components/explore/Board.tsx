@@ -423,6 +423,14 @@ export default function Board({
   return (
     <div className="explore" style={{ "--ink": accent(team) } as CSSProperties}>
       <AnswerQuestion
+        actions={{
+          save,
+          bookmarked,
+          sharing: panel === "share",
+          expanded: panel === "more",
+          share: () => toggle("share"),
+          more: () => toggle("more"),
+        }}
         title={
           !english && answer.listing
             ? answer.listing.standalone
@@ -472,28 +480,11 @@ export default function Board({
           />
           {!coverage?.atCutoff && <CoverageWarning note={coverage?.text} />}
           <footer>
-            <small>
-              {cardText(cutoffLabel(data))}
-              {coverage?.atCutoff && (
-                <span role="status" className="leagueUpdate">
-                  {" "}
-                  {cardText(coverage.text)}
-                </span>
-              )}
-            </small>
-            <button
-              aria-label="Save query"
-              aria-pressed={bookmarked}
-              onClick={save}
-            >
-              <Icon name="bookmark" filled={bookmarked} />
-            </button>
-            <button aria-label="Share" onClick={() => toggle("share")}>
-              <Icon name="share" />
-            </button>
-            <button aria-label="More options" onClick={() => toggle("more")}>
-              <Icon name="more" />
-            </button>
+            {coverage?.atCutoff && (
+              <small role="status" className="leagueUpdate">
+                {cardText(coverage.text)}
+              </small>
+            )}
           </footer>
           {panel === "mine" && (
             <Columns
@@ -970,7 +961,7 @@ export default function Board({
                   </>
                 )}
                 <p>
-                  Through {data.cutoff} · {data.generation}
+                  {cutoffLabel(data)} · {data.generation}
                 </p>
               </details>
               <button type="button" onClick={() => open("quick")}>

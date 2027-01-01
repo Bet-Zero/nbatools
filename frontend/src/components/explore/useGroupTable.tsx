@@ -60,7 +60,9 @@ export default function useGroupTable(
     locate("");
     toggle(false);
     choose(0);
-    requestAnimationFrame(() => trigger.current?.focus());
+    requestAnimationFrame(() =>
+      trigger.current?.focus({ preventScroll: true }),
+    );
   }
   const tools = useRef<HTMLDivElement>(null);
   const reveal = useRef(false);

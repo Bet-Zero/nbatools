@@ -17,6 +17,7 @@ import { qualifications, scopeParts } from "./answerScope";
 import { periods, type Metric } from "../../api/search";
 import { metricLabels, type GameResult } from "../../api/search";
 import {
+  shotCounts,
   amount,
   creditText,
   plural,
@@ -288,7 +289,7 @@ export function lineStory(input: DirectLine) {
     basis[0] != null &&
     basis[1] != null &&
     (observed || c.raw == null || verifiedShots(basis, c.raw))
-      ? amount(basis[0]) + " of " + amount(basis[1])
+      ? shotCounts(c.metric, amount(basis[0]), amount(basis[1]))
       : "";
   let lead = "",
     value = "",

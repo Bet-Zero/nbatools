@@ -509,8 +509,8 @@ it("pairs the two rates with their respective attempts without repeating the sam
   y.rate_inputs.ft_pct = [27, 30];
   study.columns.ft_pct = { ...study.columns.fta_rate, label: "FT%" };
   for (const v of output(game, study)) {
-    expect(v).toHaveTextContent("30/104");
-    expect(v).toHaveTextContent("27/30");
+    expect(v).toHaveTextContent("30 FTA / 104 FGA");
+    expect(v).toHaveTextContent("27 FTM / 30 FTA");
     expect(v).toHaveTextContent(
       /free throw attempt rate of 28.8% and shot 90.0% from the line in 8 road games/i,
     );

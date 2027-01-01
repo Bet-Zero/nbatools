@@ -28,7 +28,6 @@ import { Sheet } from "./Controls";
 import usePresentation from "../../hooks/usePresentation";
 import useGroupTable, { useGroupSource } from "./useGroupTable";
 import { Settings } from "../../hooks/preferences";
-import { cardText } from "./cardText";
 import { planStudy, scopedSplit, observedSplit } from "./presentation";
 import SplitHeadline from "./SplitHeadline";
 import { studyEvidenceTitle } from "./studyStory";
@@ -452,6 +451,7 @@ export default function Research({
         {panel === "counted" &&
           (plan?.story?.gameSample || plan?.answer.single) &&
           definition && <p>{plan.standalone}</p>}
+        {panel === "counted" && <p className="note">{cutoffLabel(r)}</p>}
         {panel === "counted" && facts.linked?.method && (
           <p>{facts.linked.method}</p>
         )}
@@ -537,6 +537,15 @@ export default function Research({
     >
       <div className="explore">
         <AnswerQuestion
+          actions={{
+            save,
+            bookmarked,
+            pending: table.pending,
+            sharing: panel === "share",
+            expanded: panel === "more",
+            share: () => show("share"),
+            more: () => show("more"),
+          }}
           title={summary}
           english={english}
           request={r.request}
@@ -668,31 +677,7 @@ export default function Research({
                 <p className="note">{facts.shooting.absence}</p>
               )}
             <CoverageNote result={r} />
-            <footer>
-              <small>{cardText(cutoffLabel(r))}</small>
-              <button
-                aria-label="Save query"
-                aria-pressed={bookmarked}
-                onClick={save}
-              >
-                <Icon name="bookmark" filled={bookmarked} />
-              </button>
-              <button
-                aria-label="Share"
-                disabled={table.pending}
-                aria-expanded={panel === "share"}
-                onClick={() => show("share")}
-              >
-                <Icon name="share" />
-              </button>
-              <button
-                aria-label="More options"
-                aria-expanded={panel === "more"}
-                onClick={() => show("more")}
-              >
-                <Icon name="more" />
-              </button>
-            </footer>
+            <footer />
             {panel === "share" &&
               (list ? (
                 <GameListShare

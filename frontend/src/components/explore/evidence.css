@@ -270,7 +270,9 @@
   color: var(--text-secondary);
   font-weight: 500;
   line-height: 1.18;
-  /* Wrap a note between words, never through made/attempted digits. */
+  /* Keep each shot count beside its unit even in a compact ranking. */
+  min-width: 6.5em;
+  text-wrap: balance;
   white-space: normal;
   overflow-wrap: normal;
 }
@@ -377,4 +379,58 @@ small.gameCue {
   color: var(--text-secondary);
   font-weight: 450;
   letter-spacing: -0.01em;
+}
+
+/* Reordering or expanding rows must not move the document's scroll anchor. */
+.wideTable,
+.log,
+.researchEvidence {
+  overflow-anchor: none;
+  min-width: 0;
+}
+.wideTable > [role="region"] {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+@container (max-width: 480px) {
+  .explore .log .wideTable table tr > :is(th, td):nth-child(-n + 2),
+  .explore
+    .log
+    .wideTable
+    table[data-result-column]
+    tr
+    > :is(th, td):nth-child(3) {
+    width: 1%;
+    padding-inline: 3px;
+    white-space: nowrap;
+    letter-spacing: -0.025em;
+  }
+  .explore .log .wideTable table thead th:nth-child(-n + 2) button,
+  .explore
+    .log
+    .wideTable
+    table[data-result-column]
+    thead
+    th:nth-child(3)
+    button {
+    padding-inline: 0;
+    min-width: 36px;
+    min-height: 44px;
+  }
+  .explore .log .wideTable table tr > :nth-child(3) .finalScore {
+    display: block;
+    margin-top: 1px;
+    font-size: 0.95em;
+  }
+  .explore .log .wideTable table tr > :is(th, td):nth-child(n + 4),
+  .explore
+    .log
+    .wideTable
+    table:not([data-result-column])
+    tr
+    > :is(th, td):nth-child(3) {
+    min-width: 38px;
+    padding-inline: 5px;
+  }
 }

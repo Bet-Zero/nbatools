@@ -869,19 +869,19 @@ it("describes a league rate with the shooting basis, distinct games and separate
     expect(el).toHaveTextContent(
       /NBA players shot 36.8% from three in 3 games during the 2025–26 regular season/,
     );
-    expect(el).toHaveTextContent(/7 of 19/);
+    expect(el).toHaveTextContent(/7 3PM \/ 19 3PA/);
     expect(el).not.toHaveTextContent(/All matches|12 games/);
   }
   expect(exportEvidence(r).grid.columns.map((c) => c.name)).toContain(
     "Appearances",
   );
   expect(exportEvidence(r).grid.rows[0].join(" ")).toMatch(
-    /NBA players 12 36.8%.*7\/19/,
+    /NBA players 12 36.8%.*7 3PM \/ 19 3PA/,
   );
   for (const style of ["Context", "Minimal", "Comparison"]) {
     rerender(<GameHeadline result={r} style={style} />);
     expect(container).toHaveTextContent(
-      /NBA players.*36.8%.*7 of 19.*3 games.*2025–26/,
+      /NBA players.*36.8%.*7 3PM \/ 19 3PA.*3 games.*2025–26/,
     );
   }
 });
@@ -1243,7 +1243,7 @@ it("uses pooled shooting across groups and declines to report a denominator-free
   const { container, rerender } = render(<GameHeadline result={r} />);
   for (const card of [container, copyCard(container)])
     expect(card).toHaveTextContent(
-      /South Stars shot 45.2% from the field \(14 of 31 attempts\) in 22 road games/,
+      /South Stars shot 45.2% from the field \(14 FGM \/ 31 FGA\) in 22 road games/,
     );
   for (const qualified of [
     { ...r.qualified, denominator: 0 },

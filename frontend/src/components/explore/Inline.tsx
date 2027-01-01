@@ -107,6 +107,14 @@ export default function Inline({
   return (
     <div className="explore" style={{ "--ink": accent(team) } as CSSProperties}>
       <AnswerQuestion
+        actions={{
+          save,
+          bookmarked,
+          sharing: panel === "share",
+          expanded: panel === "more",
+          share: () => menu("share"),
+          more: () => menu("more"),
+        }}
         title={
           plan.unlisted && english
             ? english
@@ -151,25 +159,9 @@ export default function Inline({
           ) : null}
           <CoverageNote result={result} />
           <footer>
-            <small>
-              {!scoped && (card !== "Classic" || plan.purpose !== "single") && (
-                <span className="cardScope">{cardText(plan.competition)}</span>
-              )}
-              {cardText(cutoffLabel(result))}
-            </small>
-            <button
-              aria-label="Save query"
-              aria-pressed={bookmarked}
-              onClick={save}
-            >
-              <Icon name="bookmark" filled={bookmarked} />
-            </button>
-            <button aria-label="Share" onClick={() => menu("share")}>
-              <Icon name="share" />
-            </button>
-            <button aria-label="More options" onClick={() => menu("more")}>
-              <Icon name="more" />
-            </button>
+            {!scoped && (card !== "Classic" || plan.purpose !== "single") && (
+              <small className="cardScope">{cardText(plan.competition)}</small>
+            )}
           </footer>
           {panel === "share" && (
             <Share
@@ -449,7 +441,7 @@ export default function Inline({
                   </p>
                 ))}
                 <small>
-                  Through {result.cutoff} · Data version {result.generation}
+                  {cutoffLabel(result)} · Data version {result.generation}
                 </small>
               </details>
               <button type="button" onClick={() => menu("quick")}>

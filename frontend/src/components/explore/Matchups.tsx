@@ -351,7 +351,7 @@ export default function Matchups({
           opponent={open.opponent}
           closeDetails={() => {
             inspect(undefined);
-            origin.current?.focus();
+            origin.current?.focus({ preventScroll: true });
           }}
         />
       )}

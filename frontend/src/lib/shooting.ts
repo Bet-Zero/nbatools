@@ -2,7 +2,7 @@ import { verifiedRate } from "./quantities";
 import type { ResultRow, Step } from "../api/search";
 import type { SearchResult, StudyRow, Test } from "../api/study";
 import catalog from "../api/statLines.json";
-import { amount } from "./resultDisplay";
+import { amount, shotCounts } from "./resultDisplay";
 import { attemptField, floorLabels } from "./statLines";
 
 const labels = { fga: "FGA", fg3a: "3PA", fta: "FTA" };
@@ -195,11 +195,7 @@ export function shootingInputs(row: Row, key: Shot) {
       return {
         volume: amount(pair[1]) + " verified " + labels[attemptField(key)!],
         basis:
-          amount(pair[0]) +
-          " of " +
-          amount(pair[1]) +
-          " verified " +
-          (pair[1] === 1 ? "attempt" : "attempts"),
+          "Verified · " + shotCounts(key, amount(pair[0]), amount(pair[1])),
       };
   }
   const input = (i: number) => {
@@ -253,7 +249,7 @@ export function shootingInputs(row: Row, key: Shot) {
       ? num + " weighted makes · " + volume
       : key === "fta_rate"
         ? num + " FTA · " + volume
-        : num + " of " + den + (den === "1" ? " attempt" : " attempts");
+        : shotCounts(key, num, den);
   return { basis, volume };
 }
 

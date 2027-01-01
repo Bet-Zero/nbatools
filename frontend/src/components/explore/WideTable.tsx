@@ -116,7 +116,13 @@ export default function WideTable({
   function advance(direction: number) {
     const node = viewport.current!;
     const { next, previous } = viewportColumns(node);
-    node.scrollLeft += direction > 0 ? next : previous;
+    const delta = direction > 0 ? next : previous;
+    node.scrollBy({
+      left: delta,
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+        ? "instant"
+        : "smooth",
+    });
   }
   function reveal(target: EventTarget) {
     const node = viewport.current!;
