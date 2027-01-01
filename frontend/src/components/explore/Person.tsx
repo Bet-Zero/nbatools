@@ -393,6 +393,7 @@ export default function Person({
                 )}
                 <div hidden={hidden}>
                   <GameLog
+                    sourceLabel={item.label}
                     progress={progress}
                     columns={source.columns}
                     key={preview ? "matches" : "original"}

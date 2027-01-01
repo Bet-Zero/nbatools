@@ -8,6 +8,7 @@ import { amount, clockBounds } from "../../lib/resultDisplay";
 import { attendanceFor } from "../../lib/missedGames";
 import { focusGame } from "../../lib/gameFocus";
 import {
+  Fragment,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -834,6 +835,14 @@ export default function StudyAnswer({
                       <th
                         scope="col"
                         key={k}
+                        data-log-stat={
+                          measure &&
+                          ["average", "total", "fraction"].includes(
+                            measure.basis,
+                          )
+                            ? measure.metric
+                            : undefined
+                        }
                         aria-sort={
                           sortable
                             ? k === sortKey
@@ -890,241 +899,255 @@ export default function StudyAnswer({
                   const observation = answer?.observed?.forRow(row);
                   const splitName = answer?.listing?.splits?.names.get(drill);
                   return (
-                    <tr
-                      key={i}
-                      aria-current={
-                        (!r.support && i === highlight) || undefined
-                      }
-                    >
-                      <th scope="row">
-                        <div className={styles.standing}>
-                          {ranges && (
-                            <span className={styles.rank}>
-                              {e.verified_rank}
-                            </span>
-                          )}
-                          {!ranges &&
-                            !milestone &&
-                            (e.verified_rank != null || e.rank_range) && (
-                              <div
-                                data-tied={(row.tied ?? 0) > 1 || undefined}
-                                className={
-                                  e.position_complete && e.ties_complete
-                                    ? styles.rank
-                                    : undefined
+                    <Fragment key={drill}>
+                      <tr
+                        data-open={control?.open || undefined}
+                        aria-current={
+                          (!r.support && i === highlight) || undefined
+                        }
+                      >
+                        <th scope="row">
+                          <div className={styles.standing}>
+                            {ranges && (
+                              <span className={styles.rank}>
+                                {e.verified_rank}
+                              </span>
+                            )}
+                            {!ranges &&
+                              !milestone &&
+                              (e.verified_rank != null || e.rank_range) && (
+                                <div
+                                  data-tied={(row.tied ?? 0) > 1 || undefined}
+                                  className={
+                                    e.position_complete && e.ties_complete
+                                      ? styles.rank
+                                      : undefined
+                                  }
+                                >
+                                  {e.verified_rank != null &&
+                                  !e.position_complete ? (
+                                    <small>
+                                      #{e.verified_rank} on verified results
+                                    </small>
+                                  ) : (
+                                    e.verified_rank
+                                  )}
+                                  {!e.position_complete && (
+                                    <small className={styles.warn}>
+                                      {e.verified_rank == null
+                                        ? "Possible rank "
+                                        : "Provisional "}
+                                      {e.rank_range?.join("–")}
+                                    </small>
+                                  )}
+                                  {!e.ties_complete ? (
+                                    <small className={styles.warn}>
+                                      Ties uncertain
+                                    </small>
+                                  ) : row.tied && row.tied > 1 ? (
+                                    " · " + row.tied + " tied"
+                                  ) : null}
+                                </div>
+                              )}
+                            {r.drill != null || row.context.empty ? (
+                              (splitName ??
+                              (answer?.pool
+                                ? answer.locate(row)?.name
+                                : undefined) ??
+                              rowName(row))
+                            ) : (
+                              <button
+                                type="button"
+                                className={styles.link}
+                                aria-label={
+                                  control
+                                    ? "View games for " + control.label
+                                    : series
+                                      ? "View game for " + rowName(row)
+                                      : splitName ||
+                                          answer?.ranking ||
+                                          answer?.field ||
+                                          answer?.pool
+                                        ? "View games for " +
+                                          (splitName ??
+                                            answer?.field?.names.get(drill) ??
+                                            (answer?.pool
+                                              ? answer.locate(row)?.name
+                                              : undefined) ??
+                                            rowName(row))
+                                        : undefined
+                                }
+                                ref={control?.anchor}
+                                aria-controls={control?.id}
+                                aria-expanded={control?.open}
+                                onClick={(e) =>
+                                  control
+                                    ? control.toggle(e.currentTarget)
+                                    : inspect(drill)
                                 }
                               >
-                                {e.verified_rank != null &&
-                                !e.position_complete ? (
-                                  <small>
-                                    #{e.verified_rank} on verified results
-                                  </small>
-                                ) : (
-                                  e.verified_rank
-                                )}
-                                {!e.position_complete && (
-                                  <small className={styles.warn}>
-                                    {e.verified_rank == null
-                                      ? "Possible rank "
-                                      : "Provisional "}
-                                    {e.rank_range?.join("–")}
+                                {sample?.label ??
+                                  splitName ??
+                                  answer?.field?.names.get(drill) ??
+                                  (answer?.listing
+                                    ? answer.locate(row)?.name
+                                    : undefined) ??
+                                  (control ? control.label : rowName(row))}
+                                {milestone && (
+                                  <small className={styles.drill}>
+                                    View supporting games →
                                   </small>
                                 )}
-                                {!e.ties_complete ? (
-                                  <small className={styles.warn}>
-                                    Ties uncertain
+                                {possibleGames && (
+                                  <small className={styles.drill}>
+                                    View one possible game log →
                                   </small>
-                                ) : row.tied && row.tied > 1 ? (
-                                  " · " + row.tied + " tied"
-                                ) : null}
-                              </div>
+                                )}
+                              </button>
                             )}
-                          {r.drill != null || row.context.empty ? (
-                            (splitName ??
-                            (answer?.pool
-                              ? answer.locate(row)?.name
-                              : undefined) ??
-                            rowName(row))
-                          ) : (
-                            <button
-                              type="button"
-                              className={styles.link}
-                              aria-label={
-                                control
-                                  ? "View games for " + control.label
-                                  : series
-                                    ? "View game for " + rowName(row)
-                                    : splitName ||
-                                        answer?.ranking ||
-                                        answer?.field ||
-                                        answer?.pool
-                                      ? "View games for " +
-                                        (splitName ??
-                                          answer?.field?.names.get(drill) ??
-                                          (answer?.pool
-                                            ? answer.locate(row)?.name
-                                            : undefined) ??
-                                          rowName(row))
-                                      : undefined
-                              }
-                              aria-expanded={control?.open}
-                              onClick={(e) =>
-                                control
-                                  ? control.toggle(e.currentTarget)
-                                  : inspect(drill)
-                              }
-                            >
-                              {sample?.label ??
-                                splitName ??
-                                answer?.field?.names.get(drill) ??
-                                (answer?.listing
-                                  ? answer.locate(row)?.name
-                                  : undefined) ??
-                                (control ? control.label : rowName(row))}
-                              {milestone && (
-                                <small className={styles.drill}>
-                                  View supporting games →
-                                </small>
-                              )}
-                              {possibleGames && (
-                                <small className={styles.drill}>
-                                  View one possible game log →
-                                </small>
-                              )}
-                            </button>
+                          </div>
+                          {!!row.context.empty && (
+                            <small>No qualifying games</small>
                           )}
-                        </div>
-                        {!!row.context.empty && (
-                          <small>No qualifying games</small>
-                        )}
-                        {!!row.context.subtotal && <small>Subtotal</small>}
-                        {!!row.context.from_team && (
-                          <small>
-                            {row.context.from_team} → {row.context.to_team} ·{" "}
-                            {row.context.change_date}
-                          </small>
-                        )}
-                        {ranges && (
-                          <small className={styles.warn}>
-                            {conservative ? "Bounds " : "Possible "}
-                            {e.rank_range?.join("–")}
-                          </small>
-                        )}
-                        {!ranges && !e.membership_complete && (
-                          <small className={styles.warn}>
-                            {studyMembership(row, current)}
-                          </small>
-                        )}
-                        {byTeam && (
-                          <small>
-                            {row.context.games_played} GP · {row.context.wins}–
-                            {row.context.losses}
-                          </small>
-                        )}
-                        {Object.entries(row.context)
-                          .filter(
-                            ([k]) =>
-                              !(
-                                byTeam &&
-                                [
-                                  "games_played",
-                                  "wins",
-                                  "losses",
-                                  "as_of_date",
-                                ].includes(k)
-                              ) &&
-                              !(
-                                (stretch ||
-                                  milestone ||
-                                  (entry &&
-                                    current.kind === "games" &&
-                                    current.window &&
-                                    entry.identify(row)?.kind === "interval") ||
-                                  answer?.field?.key === "date" ||
-                                  answer?.field?.key === "sample") &&
-                                (k === "window_start" || k === "window_end")
-                              ) &&
-                              !(
-                                compact &&
-                                k === "window_size" &&
-                                current.kind === "games" &&
-                                current.window?.size === row.values.slots
-                              ) &&
-                              ![
-                                "empty",
-                                "subtotal",
-                                "from_team",
-                                "to_team",
-                                "change_date",
-                                "team_abbr",
-                              ].includes(k),
-                          )
-                          .map(([k, v]) => (
-                            <small key={k}>
-                              {k === "boundary_date" &&
-                              current.kind === "games" &&
-                              current.boundary
-                                ? "Cutoff"
-                                : k === "games_played"
-                                  ? "GP"
-                                  : k === "as_of_date"
-                                    ? "Through"
-                                    : readable(k)}{" "}
-                              {(k.endsWith("_date") ||
-                                k === "window_start" ||
-                                k === "window_end") &&
-                              typeof v === "string"
-                                ? shortDate(v)
-                                : v}
+                          {!!row.context.subtotal && <small>Subtotal</small>}
+                          {!!row.context.from_team && (
+                            <small>
+                              {row.context.from_team} → {row.context.to_team} ·{" "}
+                              {row.context.change_date}
                             </small>
-                          ))}
-                      </th>
-                      {columns.map(({ key: k, className, index }) => (
-                        <td key={k} className={className}>
-                          {series ? (
-                            <DateValue
-                              credit={series.credits.get(drill)!.cells[index!]}
-                            />
-                          ) : (
-                            <Value
-                              r={r}
-                              row={row}
-                              k={k}
-                              accuracy={
-                                answer?.shooting?.accuracy(row, k) ??
-                                shotDetail(answer, row, k)
-                              }
-                              compactRange={
-                                !!(
-                                  answer?.ranking ||
-                                  answer?.frequency ||
-                                  answer?.reduction
-                                )
-                              }
-                              reported={reportedCell(answer, row, k)}
-                              sample={sample ?? observation}
-                              summary={possibleGames}
-                              featured={
-                                control ||
-                                answer?.frequency ||
-                                answer?.single ||
-                                answer?.listing ||
-                                answer?.field ||
-                                answer?.matched ||
-                                answer?.ranking
-                                  ? cellText(answer, row, k)
-                                  : undefined
-                              }
-                              rankLabel={
-                                precision?.key === k
-                                  ? precision.label
-                                  : undefined
-                              }
-                            />
                           )}
-                        </td>
-                      ))}
-                    </tr>
+                          {ranges && (
+                            <small className={styles.warn}>
+                              {conservative ? "Bounds " : "Possible "}
+                              {e.rank_range?.join("–")}
+                            </small>
+                          )}
+                          {!ranges && !e.membership_complete && (
+                            <small className={styles.warn}>
+                              {studyMembership(row, current)}
+                            </small>
+                          )}
+                          {byTeam && (
+                            <small>
+                              {row.context.games_played} GP · {row.context.wins}
+                              –{row.context.losses}
+                            </small>
+                          )}
+                          {Object.entries(row.context)
+                            .filter(
+                              ([k]) =>
+                                !(
+                                  byTeam &&
+                                  [
+                                    "games_played",
+                                    "wins",
+                                    "losses",
+                                    "as_of_date",
+                                  ].includes(k)
+                                ) &&
+                                !(
+                                  (stretch ||
+                                    milestone ||
+                                    (entry &&
+                                      current.kind === "games" &&
+                                      current.window &&
+                                      entry.identify(row)?.kind ===
+                                        "interval") ||
+                                    answer?.field?.key === "date" ||
+                                    answer?.field?.key === "sample") &&
+                                  (k === "window_start" || k === "window_end")
+                                ) &&
+                                !(
+                                  compact &&
+                                  k === "window_size" &&
+                                  current.kind === "games" &&
+                                  current.window?.size === row.values.slots
+                                ) &&
+                                ![
+                                  "empty",
+                                  "subtotal",
+                                  "from_team",
+                                  "to_team",
+                                  "change_date",
+                                  "team_abbr",
+                                ].includes(k),
+                            )
+                            .map(([k, v]) => (
+                              <small key={k}>
+                                {k === "boundary_date" &&
+                                current.kind === "games" &&
+                                current.boundary
+                                  ? "Cutoff"
+                                  : k === "games_played"
+                                    ? "GP"
+                                    : k === "as_of_date"
+                                      ? "Through"
+                                      : readable(k)}{" "}
+                                {(k.endsWith("_date") ||
+                                  k === "window_start" ||
+                                  k === "window_end") &&
+                                typeof v === "string"
+                                  ? shortDate(v)
+                                  : v}
+                              </small>
+                            ))}
+                        </th>
+                        {columns.map(({ key: k, className, index }) => (
+                          <td key={k} className={className}>
+                            {series ? (
+                              <DateValue
+                                credit={
+                                  series.credits.get(drill)!.cells[index!]
+                                }
+                              />
+                            ) : (
+                              <Value
+                                r={r}
+                                row={row}
+                                k={k}
+                                accuracy={
+                                  answer?.shooting?.accuracy(row, k) ??
+                                  shotDetail(answer, row, k)
+                                }
+                                compactRange={
+                                  !!(
+                                    answer?.ranking ||
+                                    answer?.frequency ||
+                                    answer?.reduction
+                                  )
+                                }
+                                reported={reportedCell(answer, row, k)}
+                                sample={sample ?? observation}
+                                summary={possibleGames}
+                                featured={
+                                  control ||
+                                  answer?.frequency ||
+                                  answer?.single ||
+                                  answer?.listing ||
+                                  answer?.field ||
+                                  answer?.matched ||
+                                  answer?.ranking
+                                    ? cellText(answer, row, k)
+                                    : undefined
+                                }
+                                rankLabel={
+                                  precision?.key === k
+                                    ? precision.label
+                                    : undefined
+                                }
+                              />
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                      {control?.content && (
+                        <tr>
+                          <td className="inset" colSpan={columns.length + 1}>
+                            {control.content}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
                 })}
               </tbody>

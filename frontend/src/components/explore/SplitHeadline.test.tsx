@@ -304,7 +304,7 @@ it.each(cards)(
     }
     expect(plan.primary[0].result).toBe(result);
     expect(plan.context[0].result).toBe(result.counterpart);
-    expect(plan.label(plan.context[0])).toBe("With Blue (context)");
+    expect(plan.label(plan.context[0])).toBe("With Blue (comparison)");
     expect(copyCard(show(card))).not.toHaveTextContent("private");
     delete result.counterpart;
     expect(inline(result)).toBe(true);

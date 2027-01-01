@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import type { LogView, SampleRow } from "./logs";
 import LogProgress from "./LogProgress";
 import { logMetric } from "./logs";
-import { useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import type { SearchPage } from "../../api/search";
 import type { Answer, Sample } from "./answer";
 import {
@@ -127,6 +127,8 @@ export function sampleTrends(a: Answer, series: PlotSource[]) {
 
 export type RowControl = {
   label: string;
+  content?: ReactNode;
+  id?: string;
   open: boolean;
   anchor?: (button: HTMLButtonElement | null) => void;
   toggle: (trigger: HTMLButtonElement) => void;
@@ -152,6 +154,20 @@ export default function useSampleEvidence(
     first && (preview?.games || preview?.partial) ? first.drill : -1,
   );
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const id = useId();
+  const pendingAnchor = useRef<{
+    button: HTMLButtonElement;
+    top: number;
+  } | null>(null);
+  // Switching rows can remove a long disclosure above the next trigger.
+  // Keep that button in place, including when a sorted table is re-used.
+  useLayoutEffect(() => {
+    const anchor = pendingAnchor.current;
+    pendingAnchor.current = null;
+    if (!anchor?.button.isConnected) return;
+    const shift = anchor.button.getBoundingClientRect().top - anchor.top;
+    if (Math.abs(shift) > 1) window.scrollBy(0, shift);
+  }, [selected]);
   const controls: RowControls = {};
   const plots: PlotSource[] = [];
   const { source: r } = a;
@@ -179,13 +195,13 @@ export default function useSampleEvidence(
     if (trigger.current?.isConnected)
       trigger.current.focus({ preventScroll: true });
   };
-  let content;
   const scope = a.linked ? [] : [...scopeParts(a), a.absence?.notice];
   const targets =
     a.linked && "view" in r
       ? a.linked.sides.map((link) => ({
           drill: link.index,
           name: link.label,
+          heading: [a.linked!.who, link.label].join(" · "),
           item: linkedTarget(r, link),
           row: undefined,
           caption: [a.linked!.who, a.linked!.heading, link.label].join(" · "),
@@ -206,22 +222,31 @@ export default function useSampleEvidence(
             ]
               .filter(Boolean)
               .join(" · ");
-            return [{ drill: x.drill, name, item, row, caption }];
+            const heading =
+              (split || a.field) && x.name && !name.includes(x.name)
+                ? [x.name, name].join(" · ")
+                : name;
+            return [{ drill: x.drill, name, heading, item, row, caption }];
           },
         );
-  for (const { drill, name, item, row, caption } of targets) {
+  for (const { drill, name, heading, item, row, caption } of targets) {
     const open = drill === selected;
-    controls[drill] = {
+    const control: RowControl = {
       open,
       label: name,
-      anchor:
-        open && a.lists
-          ? (button) => {
-              trigger.current = button;
-            }
-          : undefined,
+      id: open ? id : undefined,
+      anchor: open
+        ? (button) => {
+            trigger.current = button;
+          }
+        : undefined,
       toggle: (button) => {
-        if (open && button === trigger.current) return hide();
+        if (open) return hide();
+        if (selected >= 0)
+          pendingAnchor.current = {
+            button,
+            top: button.getBoundingClientRect().top,
+          };
         trigger.current = button;
         select(drill);
         if (item) studies.expand(item);
@@ -231,14 +256,21 @@ export default function useSampleEvidence(
         }
       },
     };
+    controls[drill] = control;
     const target = item ?? row;
     if (target)
       plots.push(seriesSource(target, games, studies, refresh, caption));
     if (open)
-      content = (
-        <div className="explore sampleEvidence" key={drill}>
+      control.content = (
+        <div
+          id={id}
+          role="region"
+          aria-label={heading + " games"}
+          className="explore sampleEvidence"
+          key={drill}
+        >
           <div className="spread">
-            <h3>{name}</h3>
+            <h3>{heading}</h3>
             <button
               onClick={() =>
                 inspect({
@@ -259,6 +291,7 @@ export default function useSampleEvidence(
           </div>
           {item ? (
             <StudyLog
+              sourceLabel={heading}
               item={item}
               source={studies}
               caption={caption}
@@ -270,6 +303,7 @@ export default function useSampleEvidence(
           ) : (
             row && (
               <ExpandableLog
+                sourceLabel={heading}
                 item={row}
                 source={games}
                 trigger={() => trigger.current}
@@ -282,5 +316,5 @@ export default function useSampleEvidence(
       );
   }
   if (!plots.length) return;
-  return { controls, content, plots };
+  return { controls, plots };
 }

@@ -381,7 +381,6 @@ export default function Research({
   function tools(definition?: ReactNode) {
     return (
       <div className="researchTools">
-        {samples?.content}
         <div className="explore optionalTools" style={colors}>
           {chartable && (
             <button

@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import useDetailHistory from "../../hooks/useDetailHistory";
 import { useAnswerPending } from "../../hooks/useSearch";
 import Icon from "./Icon";
+import { useLogGeometry } from "./logGeometry";
 import { logColumns } from "./logColumns";
 import { artSeason } from "../../lib/artwork";
 import Art from "./Art";
@@ -112,6 +113,7 @@ export function BoxLink({
 }
 
 export function Box({
+  sourceLabel,
   games,
   index,
   setIndex,
@@ -125,6 +127,7 @@ export function Box({
   setIndex: (i: number) => void;
   result: GameOrigin;
   close: () => void;
+  sourceLabel?: string;
   pageOnly?: boolean;
   continuation?: Continuation;
 }) {
@@ -265,6 +268,7 @@ export function Box({
         disabled={continuation?.loading}
       />
       <div className="boxBody" ref={body}>
+        {sourceLabel && <div className="boxOrigin">{sourceLabel}</div>}
         {boundary && boundary.loading && (
           <p role="status">Loading the next games…</p>
         )}
@@ -329,6 +333,7 @@ export function Box({
 }
 
 export function GameLog({
+  sourceLabel,
   confirmedOnly,
   matching,
   plotted,
@@ -346,6 +351,7 @@ export function GameLog({
   onView,
 }: {
   games: Game[];
+  sourceLabel?: string;
   confirmedOnly?: boolean;
   matching?: Set<Game>;
   plotted?: boolean;
@@ -412,6 +418,14 @@ export function GameLog({
     full.includes(sort) && !preferred.includes(sort)
       ? [...preferred.slice(0, -1), sort]
       : preferred;
+  useLogGeometry(
+    root,
+    fields,
+    !details &&
+      !overview &&
+      !grid.matchup &&
+      !fields.some((k) => grid.field(k).owner),
+  );
   const years =
     result.request.end_season &&
     result.request.end_season !== result.request.season;
@@ -570,6 +584,16 @@ export function GameLog({
             data-dense={fields.length > 3 || undefined}
             data-years={years || undefined}
           >
+            <colgroup>
+              {[
+                "Date",
+                "Opp",
+                ...(overview && sort !== "Result" ? [] : ["Result"]),
+                ...fields,
+              ].map((key) => (
+                <col key={key} />
+              ))}
+            </colgroup>
             <thead>
               <tr>
                 {[
@@ -644,9 +668,23 @@ export function GameLog({
                   <td>
                     <button
                       disabled={locked}
+                      aria-haspopup="dialog"
+                      title={
+                        "Box score · " +
+                        g.game_date +
+                        " · " +
+                        g.team_abbr +
+                        " vs " +
+                        g.opponent_team_abbr
+                      }
                       aria-label={"Open game " + g.game_id + " " + g.game_date}
                       aria-description={
                         [
+                          "Box score · " +
+                            g.team_abbr +
+                            " vs " +
+                            g.opponent_team_abbr,
+                          sourceLabel,
                           grid.matchup && "Played for " + g.team_abbr,
                           g.venue === "neutral" && "Neutral site",
                           filters &&
@@ -804,14 +842,30 @@ export function GameLog({
                 : ""}
               {shownTotal === 1 ? "game" : "games"}
             </small>
-            {hide ? <button onClick={hide}>Hide games</button> : action}
+            {hide ? (
+              <button
+                className="hideLog"
+                aria-description={sourceLabel}
+                onClick={hide}
+              >
+                Hide games <Icon name="up" size={14} />
+              </button>
+            ) : (
+              action
+            )}
           </div>
+        )}
+        {!details && !overview && (
+          <small className="boxCue">Select a game for its box score</small>
         )}
         {progress}
         {details ?? rows()}
       </section>
       {index != null && (
         <Box
+          sourceLabel={
+            sourceLabel ?? list[index].player_name ?? list[index].team_abbr
+          }
           continuation={continuation}
           games={list}
           result={result}

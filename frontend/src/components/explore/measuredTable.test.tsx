@@ -255,7 +255,7 @@ it("keeps optional context separate from the requested row and the default table
     "0.0%\n0 FGM / 5 FGA",
     "20.0%\n2 FTM / 10 FTA",
   ]);
-  expect(grid.rows[1][0]).toMatch(/without.*context/i);
+  expect(grid.rows[1][0]).toMatch(/without.*comparison/i);
   expect(cells[1]).toMatch(/0.0%.*0 FGM \/ 5 FGA.*20.0%.*2 FTM \/ 10 FTA/);
   expect(grid.columns.slice(5).some((c) => c.featured)).toBe(false);
   expect(answerFor(r).rows).toHaveLength(1);

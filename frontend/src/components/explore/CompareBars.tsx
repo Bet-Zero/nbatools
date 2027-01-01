@@ -8,7 +8,7 @@ type Bar = {
   count: string;
   value: number | null | undefined;
   text: string;
-  reveal?: () => void;
+  reveal?: (button: HTMLButtonElement) => void;
 };
 
 // Each chart uses the same domain and signed operands as its card.
@@ -98,7 +98,14 @@ export default function CompareBars({
               className="chartBar"
               type={reveal ? "button" : undefined}
               key={i}
-              onClick={reveal}
+              aria-description={
+                reveal ? "Go to the game log for this sample" : undefined
+              }
+              onClick={
+                reveal
+                  ? (e) => reveal(e.currentTarget as HTMLButtonElement)
+                  : undefined
+              }
             >
               <div className="spread">
                 {label && <span>{label}</span>}

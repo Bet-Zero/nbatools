@@ -384,6 +384,7 @@ small.gameCue {
 /* Reordering or expanding rows must not move the document's scroll anchor. */
 .wideTable,
 .log,
+html:has(.explore .splitTable),
 .researchEvidence {
   overflow-anchor: none;
   min-width: 0;
@@ -433,4 +434,196 @@ small.gameCue {
     min-width: 38px;
     padding-inline: 5px;
   }
+}
+
+/* The source row and its log form one disclosure, even in a wide result. */
+.wideTable table > tbody > tr[data-open] > :is(td, th),
+.explore .board tbody tr[data-viewed] > :is(th, td) {
+  background: color-mix(in srgb, var(--ink) 12%, var(--bg-page));
+  border-bottom-color: transparent;
+}
+.wideTable tbody tr[data-open] > th,
+.explore .board tbody tr[data-viewed] > th,
+.explore .log tbody tr[aria-selected="true"] > td:first-child {
+  box-shadow: inset 3px 0 var(--ink);
+}
+.wideTable tbody tr[data-open] > th button,
+.explore .board tbody tr[data-viewed] .boardName {
+  color: var(--ink);
+  font-weight: 650;
+}
+.explore .splitTable > tbody > tr > th:first-child > button {
+  min-width: 0;
+  width: 100%;
+  padding-inline: 8px 0;
+  line-height: 1.35;
+  min-height: 44px;
+  font-size: 0.8125rem;
+}
+.explore .splitTable > thead > tr > th:first-child {
+  min-width: 6.6rem;
+  padding-left: 9px;
+}
+.explore .splitTable > thead > tr > th:nth-child(2) {
+  min-width: 2.55rem;
+}
+.explore .splitTable > thead > tr > th:nth-child(n + 3) {
+  min-width: max(44px, 2.8rem);
+}
+.explore .splitTable .inset {
+  padding: 0 0 5px;
+}
+.wideTable [role="region"] > table > tbody > tr > td.inset {
+  padding: 0;
+  white-space: normal;
+  text-align: left;
+  height: auto;
+  font-weight: 400;
+}
+.wideTable .inset > :is(.sampleEvidence, .logOrigin, .log) {
+  box-sizing: border-box;
+  width: 100cqi;
+  max-width: 100cqi;
+  position: sticky;
+  left: 0;
+}
+.wideTable
+  tbody
+  tr
+  > th:has(button[aria-expanded]):not(.splitTable th, .linkedData th)
+  > button {
+  box-sizing: border-box;
+  padding-left: 8px;
+}
+.wideTable .inset > .sampleEvidence {
+  width: calc(100cqi - 2px);
+  padding: 0;
+  margin: 0;
+  background: var(--bg-page);
+}
+.logOrigin,
+.sampleEvidence > .spread {
+  padding: 7px 10px;
+  font-size: 0.8125rem;
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, var(--bg-card));
+  box-shadow: inset 3px 0 var(--ink);
+  overflow-wrap: anywhere;
+}
+.logOrigin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.logOrigin > button {
+  min-height: 44px;
+  color: inherit;
+}
+.sampleEvidence > .spread > h3 {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.wideTable td.inset .log {
+  border-radius: 0 0 10px 10px;
+  padding-inline: 0;
+  margin: 0 0 6px;
+  background: color-mix(in srgb, var(--bg-card) 65%, var(--bg-page));
+}
+.wideTable td.inset .log > :is(.spread, .boxCue, .note) {
+  padding-inline: 9px;
+}
+.explore .log .boxCue {
+  display: block;
+  margin: 0 0 5px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-align: left;
+}
+.explore .log .hideLog {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.explore .log tbody tr[aria-selected="true"] > td {
+  background-color: color-mix(in srgb, var(--ink) 13%, var(--bg-card));
+}
+.explore .log .wideTable .pan table[data-aligned] {
+  table-layout: fixed;
+  min-width: 0;
+}
+.explore
+  .log
+  .wideTable
+  .pan
+  table[data-aligned]
+  tr
+  > :is(th, td):nth-child(n) {
+  padding: 0 1px;
+  width: auto;
+  text-align: center;
+  font-size: 0.75rem;
+  height: 44px;
+}
+.explore .log .wideTable .pan table[data-aligned] th > button {
+  min-width: 0;
+  padding-inline: 0;
+  width: 100%;
+}
+.explore .log .wideTable .pan table[data-aligned] td:last-child::after {
+  right: 2px;
+  width: 4px;
+  height: 4px;
+}
+.explore .log .wideTable .pan table[data-aligned] td:first-child button {
+  padding: 0;
+  min-width: 0;
+}
+.wideTable :is(th, td) > button[aria-controls][aria-expanded="true"],
+.wideTable tbody th button[aria-expanded] {
+  min-height: 44px;
+}
+.wideTable
+  tbody
+  th
+  button[aria-expanded]:not(.splitTable button, .linkedData button)::after,
+.board .boardName::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 3px 7px;
+  border: solid var(--ink);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.wideTable
+  tbody
+  th
+  button[aria-expanded="true"]:not(
+    .splitTable button,
+    .linkedData button
+  )::after {
+  transform: rotate(225deg);
+  margin-bottom: 0;
+}
+.board .boardName::after {
+  transform: rotate(-45deg);
+  margin-bottom: 1px;
+}
+.explore .evidence > nav button[aria-expanded="true"],
+.researchTools .optionalTools button[aria-expanded="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px var(--ink);
+}
+.finalBox .boxOrigin {
+  text-align: center;
+  font-size: 0.8125rem;
+  padding: 6px 10px;
+  color: var(--ink, var(--accent));
+  background: var(--bg-elevated);
+  overflow-wrap: anywhere;
 }

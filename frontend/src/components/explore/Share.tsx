@@ -361,7 +361,7 @@ function Selection({
   const field =
     ranking && "tableScope" in ranking ? ranking.tableScope : undefined;
   const tableTitle =
-    (contextOnly ? "Context for " : "") +
+    (contextOnly ? "Comparison for " : "") +
     (split?.standalone ?? field ?? wording);
   const hasScope = scope !== "Table" && selfContainedCard;
   const shooting =
@@ -514,7 +514,7 @@ function Selection({
               last(e.target.checked ? undefined : n - split.context.length);
             }}
           />
-          Include {split.context[0].label.toLowerCase()} as context
+          Include {split.context[0].label.toLowerCase()} as a comparison
         </label>
       )}
       {collection && scope !== "Card" ? (

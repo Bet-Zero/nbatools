@@ -1384,14 +1384,14 @@ details.rounding[open] > summary {
   pointer-events: none;
   white-space: normal;
 }
-.wideTable th button[aria-description] {
+.wideTable thead th button[aria-description] {
   color: inherit;
   min-height: 44px;
   width: 100%;
   font: inherit;
   padding-inline: 0;
 }
-.gameBox .wideTable th button[aria-description] {
+.gameBox .wideTable thead th button[aria-description] {
   font-size: inherit;
   min-width: 34px;
 }

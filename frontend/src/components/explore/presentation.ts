@@ -214,7 +214,7 @@ export function planSplit(result: GameResult) {
         : undefined;
   const context = purpose === "single" ? rows.slice(1) : [];
   const label = (item: (typeof rows)[number]) =>
-    context.includes(item) ? item.label + " (context)" : item.label;
+    context.includes(item) ? item.label + " (comparison)" : item.label;
   const absent = peerName ? missingPresence(answer) : undefined;
   const noGamesNote = noAppearance;
   const entire = absent === "with" && !!noGamesNote && !!allEligible;

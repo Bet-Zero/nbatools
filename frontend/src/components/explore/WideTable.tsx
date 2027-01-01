@@ -84,7 +84,7 @@ export default function WideTable({
   function explain(root: HTMLDivElement, target: EventTarget) {
     if (!(target instanceof Element) || target.closest(".wideTable") !== root)
       return;
-    const heading = target.closest("th button[aria-description]");
+    const heading = target.closest("thead th button[aria-description]");
     const text = heading?.getAttribute("aria-description");
     if (heading && text) {
       const cell = heading.getBoundingClientRect();
@@ -129,7 +129,8 @@ export default function WideTable({
     if (
       !(target instanceof Element) ||
       node.scrollWidth <= node.clientWidth + 1 ||
-      target.closest("[role=region]") !== node
+      target.closest("[role=region]") !== node ||
+      target.closest('tr[data-game][aria-selected="true"]')
     )
       return;
     const cell = target.closest("td,th");

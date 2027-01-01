@@ -159,9 +159,16 @@ it("carries a pair of pooled shooting logs through the card, sorted evidence and
   expect(logIds()).toEqual(games.slice(0, 5).map((g) => g.game_id));
   const first = screen.getByRole("button", { name: "View games for Sam Wing" });
   const table = within(first.closest("table")!);
-  const sort = table.getByRole("button", { name: "FG%" });
+  const detail = () =>
+    first.closest("tr")!.nextElementSibling!.querySelector(".sampleEvidence");
+  expect(first).toHaveAttribute("aria-expanded", "true");
+  expect(detail()).toHaveAttribute("id", first.getAttribute("aria-controls"));
+  const sort = within(
+    first.closest("table")!.querySelector("thead")!,
+  ).getByRole("button", { name: "FG%" });
   fireEvent.click(sort);
   expect(table.getAllByRole("row")[1]).toHaveTextContent(/Jo Guard.*60\.0%/);
+  expect(detail()).toHaveTextContent("Sam Wing");
   fireEvent.click(sort);
   expect(table.getAllByRole("row")[1]).toHaveTextContent(/Sam Wing.*10\.0%/);
   expect(logIds()).toEqual(games.slice(0, 5).map((g) => g.game_id));

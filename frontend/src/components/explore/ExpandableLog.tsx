@@ -9,12 +9,18 @@ import Icon from "./Icon";
 
 type Props = { item: SampleRow; refresh: () => void };
 export default function ExpandableLog({
+  heading,
+  backToChart,
+  sourceLabel,
   item,
   source,
   refresh,
   trigger,
   hide,
 }: Props & {
+  heading?: string;
+  backToChart?: () => void;
+  sourceLabel?: string;
   source: GameLogs;
   hide?: () => void;
   trigger: () => HTMLButtonElement | null | undefined;
@@ -28,8 +34,19 @@ export default function ExpandableLog({
     );
   return (
     <>
+      {heading && (
+        <div className="logOrigin">
+          {heading}
+          {backToChart && (
+            <button onClick={backToChart}>
+              <Icon name="back" size={14} /> Back to chart
+            </button>
+          )}
+        </div>
+      )}
       {games && (
         <GameLog
+          sourceLabel={sourceLabel ?? heading ?? item.label}
           progress={progress}
           columns={source.columns}
           view={log?.view}
@@ -66,7 +83,7 @@ export function ContextLog({ item, refresh }: Props) {
         onClick={() => source.expand(item, !open)}
       >
         <span>
-          <small>Context</small>
+          <small>Comparison</small>
           {label}
         </span>
         <span>
@@ -82,6 +99,7 @@ export function ContextLog({ item, refresh }: Props) {
       {source.logs[label] && (
         <div hidden={!open}>
           <ExpandableLog
+            heading={label}
             item={item}
             source={source}
             refresh={refresh}

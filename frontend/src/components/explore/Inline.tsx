@@ -22,6 +22,7 @@ import {
   useContext,
   useMemo,
   type CSSProperties,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -94,6 +95,18 @@ export default function Inline({
   );
   const { logs, expand } = gameSource;
   const toggles = useRef(new Map<string, HTMLButtonElement>());
+  const splitId = useId();
+  const [chartSource, setChartSource] = useState<{
+    label: string;
+    button: HTMLButtonElement;
+  }>();
+  function visit(button?: HTMLButtonElement) {
+    requestAnimationFrame(() => {
+      if (!button?.isConnected) return;
+      button.focus({ preventScroll: true });
+      button.scrollIntoView?.({ block: "center", inline: "nearest" });
+    });
+  }
   const sample = rows.reduce((n, item) => n + item.row.sample.performances, 0);
   const team = sampleTeam(plan.primary);
   const teamName = result.identities?.teams.find(
@@ -271,6 +284,13 @@ export default function Inline({
                     {cols.map((c, i) => (
                       <th
                         key={c.key}
+                        data-log-stat={
+                          c.basis === "average" ||
+                          c.basis === "total" ||
+                          c.basis === "fraction"
+                            ? c.metric
+                            : undefined
+                        }
                         scope="col"
                         className={
                           !i
@@ -288,12 +308,14 @@ export default function Inline({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((item) => {
+                  {rows.map((item, index) => {
+                    const logId = splitId + "-" + index;
                     const { row, label } = item,
                       log = logs[label];
                     return (
                       <Fragment key={label}>
                         <tr
+                          data-open={log?.open || undefined}
                           data-context={
                             plan.context.includes(item) || undefined
                           }
@@ -312,6 +334,16 @@ export default function Inline({
                                   else toggles.current.delete(label);
                                 }}
                                 aria-expanded={!!log?.open}
+                                aria-controls={log ? logId : undefined}
+                                aria-description={
+                                  (log?.open ? "Hide" : "Show") +
+                                  " game log for " +
+                                  (row.player_name ||
+                                    row.team_name ||
+                                    subject) +
+                                  " · " +
+                                  label
+                                }
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   expand(item, !log?.open);
@@ -326,7 +358,7 @@ export default function Inline({
                                 </span>
                                 {plan.context.includes(item) && (
                                   <small className="sampleContext">
-                                    Context
+                                    Comparison
                                   </small>
                                 )}
                               </button>
@@ -355,9 +387,23 @@ export default function Inline({
                           })}
                         </tr>
                         {!initial && log && (
-                          <tr hidden={!log.open}>
+                          <tr id={logId} hidden={!log.open}>
                             <td colSpan={cols.length + 2} className="inset">
                               <ExpandableLog
+                                backToChart={
+                                  extra === "Show chart" &&
+                                  chartSource?.label === label
+                                    ? () => visit(chartSource.button)
+                                    : undefined
+                                }
+                                heading={[
+                                  row.player_name ||
+                                    row.team_name ||
+                                    plan.player,
+                                  label,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
                                 item={item}
                                 source={gameSource}
                                 refresh={refresh}
@@ -384,7 +430,10 @@ export default function Inline({
                 key={v}
                 data-follow={v === "Follow up" || undefined}
                 aria-expanded={extra === v}
-                onClick={() => toggle(extra === v ? "" : v)}
+                onClick={() => {
+                  setChartSource(undefined);
+                  toggle(extra === v ? "" : v);
+                }}
               >
                 <Icon
                   name={i === 0 ? "chart" : i === 1 ? "info" : "follow"}
@@ -455,7 +504,15 @@ export default function Inline({
               plan={plan}
               source={gameSource}
               refresh={refresh}
-              reveal={initial ? undefined : (item) => expand(item)}
+              reveal={
+                initial
+                  ? undefined
+                  : (item, button) => {
+                      setChartSource({ label: item.label, button });
+                      expand(item);
+                      visit(toggles.current.get(item.label));
+                    }
+              }
             />
           )}
           {extra === "Follow up" && (

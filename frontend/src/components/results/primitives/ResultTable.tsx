@@ -12,6 +12,7 @@ export type ResultTableAlignment = "left" | "right" | "center";
 
 export interface ResultTableColumn<Row> {
   rowHeader?: boolean;
+  logStat?: string;
   sort?: "ascending" | "descending" | "none";
   /** Stable key used to identify the column for highlight + react keys. */
   key: string;
@@ -52,7 +53,7 @@ export interface ResultTableProps<Row> {
   /** Row key extractor. Falls back to row index. */
   getRowKey?: (row: Row, rowIndex: number) => Key;
   /** Keep the selected row's details next to it, spanning the table. */
-  rowDetail?: { row: Row; content: ReactNode };
+  rowDetail?: { row: Row; content: ReactNode; inset?: boolean };
   /**
    * The column key whose values should be visually emphasized as the
    * queried metric (subtle background tint, slightly bolder text).
@@ -161,6 +162,7 @@ export default function ResultTable<Row>({
     return (
       <Tag
         key={column.key}
+        data-log-stat={isHeader ? column.logStat : undefined}
         data-featured={isHighlighted || undefined}
         scope={isHeader ? "col" : column.rowHeader ? "row" : undefined}
         aria-sort={isHeader ? column.sort : undefined}
@@ -202,7 +204,12 @@ export default function ResultTable<Row>({
           <tbody>
             {visibleRows.map((row, rowIndex) => (
               <Fragment key={keyFor(row, rowIndex)}>
-                <tr aria-current={rowIndex === highlightRow || undefined}>
+                <tr
+                  data-open={
+                    (rowDetail?.inset && row === rowDetail.row) || undefined
+                  }
+                  aria-current={rowIndex === highlightRow || undefined}
+                >
                   {columns.map((column) =>
                     renderColumnCell(
                       column,
@@ -213,7 +220,10 @@ export default function ResultTable<Row>({
                 </tr>
                 {rowDetail && row === rowDetail.row && (
                   <tr>
-                    <td colSpan={columns.length} className={styles.allowWrap}>
+                    <td
+                      colSpan={columns.length}
+                      className={rowDetail.inset ? "inset" : styles.allowWrap}
+                    >
                       {rowDetail.content}
                     </td>
                   </tr>

@@ -13,7 +13,15 @@ export default function GameHint({
 }) {
   if (answer.court?.frame?.lineup) return null;
   if (target === "GP")
-    return <small className="gameCue">Select GP for game logs</small>;
+    return (
+      <small className="gameCue">
+        Select a name for details or GP for games
+      </small>
+    );
+  if (target === "split" || answer.presenceLogs)
+    return (
+      <small className="gameCue">Select a split to show its game log</small>
+    );
   if (answer.provisional?.outcomes)
     return (
       <small className="gameCue">
@@ -47,7 +55,6 @@ export default function GameHint({
       ? scopeParts(answer, "sample").join(" · ")
       : undefined;
   const key =
-    target ??
     (answer.streak?.names ? "streak" : undefined) ??
     answer.field?.key ??
     (answer.summary?.club ? answer.summary.listing.splits.by : undefined) ??

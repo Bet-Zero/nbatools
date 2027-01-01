@@ -132,6 +132,11 @@ export default function Board({
   const q = data.request;
   const lookback = single && lookbackNote(data);
   const [selected, inspect] = useState<SampleRow & { openGames?: boolean }>();
+  const [lastViewed, markViewed] = usePresentation<number | undefined>(
+    result,
+    "lastViewed",
+    undefined,
+  );
   const [sort, order] = usePresentation(result, "sort", ""),
     [asc, direction] = usePresentation(result, "asc", false);
   const [find, filter] = usePresentation(result, "find", ""),
@@ -231,6 +236,7 @@ export default function Board({
     openGames = false,
   ) {
     if (pendingAnswer) return;
+    markViewed(item.drill);
     if (button) trigger.current = button;
     const detail = openGames ? { ...item, openGames } : item;
     rememberPanel(detail);
@@ -242,6 +248,7 @@ export default function Board({
     return n ? (
       <button
         className="openGames"
+        aria-haspopup="dialog"
         disabled={pendingAnswer}
         type="button"
         aria-label={"Game log for " + item.label + ", " + plural(n, "game")}
@@ -713,6 +720,7 @@ export default function Board({
                       return (
                         <tr
                           key={item.drill}
+                          data-viewed={item.drill === lastViewed || undefined}
                           aria-selected={offset + i === index}
                         >
                           {ranked && <td>{rankMark(r, true)}</td>}
@@ -721,7 +729,9 @@ export default function Board({
                               aria-label={[name(r), clubs.join(" / ")]
                                 .filter(Boolean)
                                 .join(" · ")}
-                              title={name(r)}
+                              title={"View details for " + name(r)}
+                              aria-haspopup="dialog"
+                              aria-description="Open overview, game log, stats and comparison"
                               disabled={pendingAnswer}
                               onClick={(e) => show(item, e.currentTarget)}
                             >

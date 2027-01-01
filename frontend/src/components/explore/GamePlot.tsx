@@ -250,6 +250,7 @@ export default function GamePlot({
             {selection.label}
           </p>
           <GameLog
+            sourceLabel={selection.label}
             columns={fields}
             key={selection.games[0].game_id}
             games={selection.games}

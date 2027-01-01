@@ -107,7 +107,7 @@ type ChartProps = {
   rows: SampleRow[];
   source: GameLogs;
   refresh: () => void;
-  reveal?: (row: SampleRow) => void;
+  reveal?: (row: SampleRow, button: HTMLButtonElement) => void;
 } & ({ plan: SplitPlan; answer?: never } | { plan?: never; answer: Answer });
 export default function Chart(props: ChartProps) {
   const { rows, plan, source, refresh, reveal } = props;
@@ -297,7 +297,7 @@ export default function Chart(props: ChartProps) {
               bars={record.bars.map((b) => ({
                 ...b,
                 count: scope.recent ?? b.count,
-                reveal: reveal ? () => reveal(item) : undefined,
+                reveal: reveal ? (button) => reveal(item, button) : undefined,
               }))}
             />
           ) : (
@@ -320,7 +320,7 @@ export default function Chart(props: ChartProps) {
                   ...(column && reading
                     ? plotBar(column, reading, count)
                     : { value, count, text: display(value, metric) }),
-                  reveal: reveal ? () => reveal(x) : undefined,
+                  reveal: reveal ? (button) => reveal(x, button) : undefined,
                 };
               })}
             />
@@ -330,7 +330,7 @@ export default function Chart(props: ChartProps) {
               <small>
                 {absent
                   ? "Choose a sample to see games."
-                  : "Choose a bar to see games."}
+                  : "Select a bar to go to its game log."}
               </small>
             )}
             {keys.length > 0 && (

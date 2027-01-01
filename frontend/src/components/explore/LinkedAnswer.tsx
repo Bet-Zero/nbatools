@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import CardNotes from "./CardNotes";
 import WideTable from "./WideTable";
 import type { Answer } from "./answer";
@@ -152,7 +153,12 @@ export function LinkedEvidence({
               <th scope="col">{pair.axis}</th>
               <th scope="col">GP</th>
               {pair.fields.map((f) => (
-                <th key={f.key} scope="col" className="featured">
+                <th
+                  key={f.key}
+                  scope="col"
+                  className="featured"
+                  data-log-stat={"stat" in f.now ? f.now.stat.metric : undefined}
+                >
                   {f.unit}
                 </th>
               ))}
@@ -162,42 +168,53 @@ export function LinkedEvidence({
             {pair.sides.map((s) => {
               const c = controls?.[s.index];
               return (
-                <tr key={s.stage.name}>
-                  <th scope="row">
-                    {c ? (
-                      <button
-                        type="button"
-                        aria-expanded={c.open}
-                        aria-label={
-                          "View games for " + c.label + " · " + s.count
-                        }
-                        onClick={(event) => c.toggle(event.currentTarget)}
-                      >
-                        {c.label}
-                        <Icon name={c.open ? "up" : "down"} size={14} />
-                      </button>
-                    ) : onSource ? (
-                      <button
-                        type="button"
-                        aria-label={"View available games for " + s.label}
-                        onClick={() => onSource(s.stage.name)}
-                      >
-                        {s.label}
-                        <Icon name="forward" size={14} />
-                      </button>
-                    ) : (
-                      s.label
-                    )}
-                    <small>{dateLabel(s.dates)}</small>
-                  </th>
-                  <td>{s.games}</td>
-                  {s.readings.map((v) => (
-                    <td key={v.key} className="featured">
-                      {v.value}
-                      {v.detail && <small>{cardText(v.detail)}</small>}
-                    </td>
-                  ))}
-                </tr>
+                <Fragment key={s.stage.name}>
+                  <tr data-open={c?.open || undefined}>
+                    <th scope="row">
+                      {c ? (
+                        <button
+                          type="button"
+                          ref={c.anchor}
+                          aria-controls={c.id}
+                          aria-expanded={c.open}
+                          aria-label={
+                            "View games for " + c.label + " · " + s.count
+                          }
+                          onClick={(event) => c.toggle(event.currentTarget)}
+                        >
+                          {c.label}
+                          <Icon name={c.open ? "up" : "down"} size={14} />
+                        </button>
+                      ) : onSource ? (
+                        <button
+                          type="button"
+                          aria-label={"View available games for " + s.label}
+                          onClick={() => onSource(s.stage.name)}
+                        >
+                          {s.label}
+                          <Icon name="forward" size={14} />
+                        </button>
+                      ) : (
+                        s.label
+                      )}
+                      <small>{dateLabel(s.dates)}</small>
+                    </th>
+                    <td>{s.games}</td>
+                    {s.readings.map((v) => (
+                      <td key={v.key} className="featured">
+                        {v.value}
+                        {v.detail && <small>{cardText(v.detail)}</small>}
+                      </td>
+                    ))}
+                  </tr>
+                  {c?.content && (
+                    <tr>
+                      <td className="inset" colSpan={pair.fields.length + 2}>
+                        {c.content}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               );
             })}
             {pair.fields.length > 2 && (

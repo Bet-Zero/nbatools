@@ -836,6 +836,7 @@ export default function GameAnswer({
           className={styles.player}
           ref={control(row, i)?.anchor}
           aria-expanded={control(row, i)?.open}
+          aria-controls={control(row, i)?.id}
           onClick={(e) =>
             control(row, i)
               ? control(row, i)!.toggle(e.currentTarget)
@@ -1071,6 +1072,14 @@ export default function GameAnswer({
         request.analysis?.measures[0] ??
         primaryKey);
     for (const col of displayColumns) {
+      const measure = answer?.measures.find((m) => m.key === col.key);
+      if (measure && ["average", "total", "fraction"].includes(measure.basis))
+        col.logStat = measure.metric;
+      else if (
+        col.key === primaryKey &&
+        ["average", "total", "rate"].includes(calculation)
+      )
+        col.logStat = metric;
       if (
         col.key === focus ||
         ((answer?.provisional || answer?.splitTeammate) &&
@@ -1088,6 +1097,9 @@ export default function GameAnswer({
     };
     displayColumns.sort((a, b) => priority(a.key) - priority(b.key));
   }
+  const expandedRow = sampleControls
+    ? rows.findIndex((row, i) => control(row, i)?.open)
+    : -1;
   function page(next: number) {
     onPage({
       request,
@@ -1418,6 +1430,16 @@ export default function GameAnswer({
                 <ResultTable
                   scrollOwner={scrollOwner}
                   highlightRow={highlight}
+                  rowDetail={
+                    expandedRow < 0
+                      ? undefined
+                      : {
+                          row: rows[expandedRow],
+                          content: control(rows[expandedRow], expandedRow)
+                            ?.content,
+                          inset: true,
+                        }
+                  }
                   columns={displayColumns}
                   rows={rows}
                   className={

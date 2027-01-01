@@ -45,6 +45,7 @@ export default function StudyLog({
   item,
   source,
   caption,
+  sourceLabel,
   hide,
   open,
   show,
@@ -53,6 +54,7 @@ export default function StudyLog({
   item: StudyTarget;
   source: ReturnType<typeof useLogPages<StudyTarget, StudyAppearance>>;
   caption: string;
+  sourceLabel?: string;
 }) {
   const key = item.key ?? item.label,
     log = source.logs[key];
@@ -90,6 +92,7 @@ export default function StudyLog({
       origin={origin}
       hide={hide}
       matching={matching}
+      sourceLabel={sourceLabel}
       metric={item.fields[0]}
       columns={item.fields}
       open={open}
@@ -100,6 +103,7 @@ export default function StudyLog({
 }
 
 function SampleLog<I extends LogTarget>({
+  sourceLabel,
   item,
   source,
   games,
@@ -114,6 +118,7 @@ function SampleLog<I extends LogTarget>({
   refresh,
 }: Details & {
   item: I;
+  sourceLabel?: string;
   source: ReturnType<typeof useLogPages<I, unknown>>;
   games?: Game[];
   matching?: Set<Game>;
@@ -184,6 +189,7 @@ function SampleLog<I extends LogTarget>({
     <div className="singleLog">
       {games ? (
         <GameLog
+          sourceLabel={sourceLabel ?? item.label}
           confirmedOnly={
             "excluded" in item || ("verified" in item && !!item.verified)
           }

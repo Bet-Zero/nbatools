@@ -86,10 +86,14 @@ Escape to dismiss suggestions. You can always type the entire question.
    Changing a 3P% leaderboard with a 50-attempt minimum to APG keeps the
    50 three-point attempts as a separate qualification.
    A one-sided answer features the requested sample. A verified second
-   sample stays in the table as **Context**. Ask for “with and without”
+   sample stays in the table as **Comparison**. Ask for “with and without”
    to give both equal space. When Search resolves a signed difference,
    the card shows the first displayed side minus the second.
    A tie is distinct from a difference smaller than the display precision.
+   Select a split to see its games under the selected row. Matching game
+   stats line up with the summary when space allows. Select a game for
+   its box score. **Back to games** returns to the selected game in the
+   sorted log. **Hide games** closes that sample.
    **More options** changes the card style without changing that meaning.
    Classic is the default. Context adds sample detail, Comparison aligns
    comparable values, and Minimal shortens dense lines. The table keeps the
@@ -99,7 +103,8 @@ Escape to dismiss suggestions. You can always type the entire question.
 2. Try “Who averaged the most points in wins with at least five assists in
    2025–26, minimum 10 such games?” Luka Dončić leads 91 qualifiers with
    1,344 points in 38 games (35.4 PPG). Open his name and choose **Full view**
-   to inspect his log or compare players. **Find** narrows the table while
+   to inspect his log or compare players. Select **GP** to go directly to
+   his games. **Find** narrows the table while
    preserving the ranks. Return to results to resume browsing.
    **Preferences** lets you switch between team marks and small headshots.
    Photos and marks come from the [approved collection](../frontend/src/assets/README.md)
@@ -132,7 +137,7 @@ Escape to dismiss suggestions. You can always type the entire question.
    link for someone with access to the same data version, files in JSON,
    text or CSV, and row and column choices. Check the row count. Full tables
    include all eligible rows across pages. Choose a range or game log for a subset.
-   On a one-sided split, uncheck the context row in **Table** or **Both**
+   On a one-sided split, uncheck the comparison row in **Table** or **Both**
    to export just the requested sample. **Card** keeps the original emphasis.
    Column choices apply to images and the clipboard. Data files retain all
    fields for those rows. The overflow menu also offers current-page exports.

@@ -972,9 +972,11 @@ it("reveals one exact performance in place, without making a time series or borr
     );
     expect(inspect).not.toHaveBeenCalled();
     expect(hook.result.current?.controls[1]?.open).toBe(true);
+    expect(hook.result.current?.controls[1]?.content).toBeDefined();
+    expect(hook.result.current?.controls[0]?.content).toBeUndefined();
     expect(hook.result.current?.controls[0]?.open).toBe(false);
     act(() => hook.result.current?.controls[1]?.toggle(button));
-    expect(hook.result.current?.content).toBeUndefined();
+    expect(hook.result.current?.controls[1]?.content).toBeUndefined();
     expect(expand).toHaveBeenCalledTimes(1);
   }
 });

@@ -361,22 +361,22 @@ it("shares the split plan, keeping optional context selectable without another s
   ).toHaveLength(2);
   expect(
     container.querySelector(".splitTable [data-context]"),
-  ).toHaveTextContent("With Blue Context");
+  ).toHaveTextContent("With Blue Comparison");
   press("Share");
   await screen.findByAltText("Both preview 1");
   const last = () => vi.mocked(snapshot).mock.calls.at(-1)!;
   expect(last()[1].rows.map((r) => r[0])).toEqual([
     "Without Blue",
-    "With Blue (context)",
+    "With Blue (comparison)",
   ]);
   expect(last()[3]).toContain(
-    "With Blue (context) · No free throw attempts in this sample.",
+    "With Blue (comparison) · No free throw attempts in this sample.",
   );
   expect(savedResult().note_info).toEqual([
     ...r.note_info,
     { code: "context_warning" },
   ]);
-  fireEvent.click(screen.getByRole("checkbox", { name: /as context/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /as a comparison/ }));
   await waitFor(() => expect(last()[1].rows).toHaveLength(1));
   expect(last()[1].rows[0][0]).toBe("Without Blue");
   expect(last()[3].join(" ")).not.toContain("No free throw attempts");
@@ -391,19 +391,21 @@ it("shares the split plan, keeping optional context selectable without another s
   press("Both");
   await screen.findByAltText("Both preview 1");
   expect(last()[1].rows).toHaveLength(1);
-  fireEvent.click(screen.getByRole("checkbox", { name: /as context/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /as a comparison/ }));
   await waitFor(() => expect(last()[1].rows).toHaveLength(2));
   press("Table");
   fireEvent.change(screen.getByLabelText("From"), { target: { value: "2" } });
   await waitFor(() => expect(last()[1].rows).toHaveLength(1));
-  expect(last()[1].rows[0][0]).toBe("With Blue (context)");
-  expect(last()[3].join(" ")).toContain("Context for ");
+  expect(last()[1].rows[0][0]).toBe("With Blue (comparison)");
+  expect(last()[3].join(" ")).toContain("Comparison for ");
   expect(last()[3]).toContain("Shared caveat.");
   expect(last()[3]).not.toContain("Only the requested sample.");
   const file = savedResult();
   expect(file.notes).toEqual(result.counterpart.notes);
   expect(file.note_info).toEqual(result.counterpart.note_info);
-  expect(screen.getByRole("checkbox", { name: /as context/ })).toBeChecked();
+  expect(
+    screen.getByRole("checkbox", { name: /as a comparison/ }),
+  ).toBeChecked();
   expect(run).not.toHaveBeenCalled();
 });
 

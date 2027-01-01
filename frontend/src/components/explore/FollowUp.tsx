@@ -30,7 +30,13 @@ export default function FollowUp<Q extends ResolvedRequest>({
   const [error, fail] = useState("");
   const form = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
-    form.current?.scrollIntoView?.({ block: "nearest" });
+    const input = form.current?.querySelector("input");
+    input?.focus({ preventScroll: true });
+    input?.scrollIntoView?.({ block: "nearest" });
+  }, []);
+  useLayoutEffect(() => {
+    if (choices.length || error)
+      form.current?.scrollIntoView?.({ block: "nearest" });
   }, [choices.length, error]);
   function run(q: Q) {
     if (!validRequest(q))
@@ -80,7 +86,6 @@ export default function FollowUp<Q extends ResolvedRequest>({
         <Icon name="follow" size={19} />
         <input
           aria-label="Follow up"
-          autoFocus
           enterKeyHint="send"
           autoComplete="off"
           value={text}

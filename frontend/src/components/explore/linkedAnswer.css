@@ -26,7 +26,7 @@
   letter-spacing: -0.036em;
 }
 .linkReadings small,
-.explore .linkedData small {
+.explore .linkedData > :is(thead, tbody) > tr > :is(th, td) small {
   color: var(--text-secondary);
   display: block;
   font-size: 0.75rem;
@@ -42,34 +42,34 @@
   width: 100%;
   table-layout: fixed;
 }
-.explore .linkedData tr > :first-child {
+.explore .linkedData > :is(thead, tbody) > tr > :first-child {
   width: 54%;
   text-align: left;
   white-space: normal;
 }
-.explore .linkedData :is(th, td) {
+.explore .linkedData > :is(thead, tbody) > tr > :is(th, td) {
   text-align: center;
   overflow-wrap: anywhere;
   white-space: normal;
   padding: 8px 3px;
 }
-.explore .linkedData tr > :nth-child(2) {
+.explore .linkedData > :is(thead, tbody) > tr > :nth-child(2) {
   width: 15%;
 }
-.explore .linkedData th button {
+.explore .linkedData > :is(thead, tbody) > tr > th button {
   display: flex;
   align-items: center;
   gap: 4px;
   text-align: left;
   color: var(--ink);
-  min-height: 30px;
+  min-height: 44px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.explore .linkedData th button svg {
+.explore .linkedData > :is(thead, tbody) > tr > th button svg {
   flex-shrink: 0;
 }
-.explore .linkedData th small {
+.explore .linkedData > :is(thead, tbody) > tr > th small {
   text-wrap: balance;
   margin: 2px 0;
 }
@@ -84,32 +84,53 @@
 .explore .linkedData[data-multiple]:not([data-bounded]) {
   table-layout: auto;
 }
-.explore .linkedData[data-multiple] tr > :first-child {
+.explore .linkedData[data-multiple] > :is(thead, tbody) > tr > :first-child {
   width: 5.35rem;
 }
-.explore .linkedData[data-multiple] tr > :nth-child(2) {
+.explore .linkedData[data-multiple] > :is(thead, tbody) > tr > :nth-child(2) {
   width: 1.95rem;
 }
-.explore .linkedData[data-multiple]:not([data-bounded]) :is(th, td) {
+.explore
+  .linkedData[data-multiple]:not([data-bounded])
+  > :is(thead, tbody)
+  > tr
+  > :is(th, td) {
   padding-inline: 2px;
 }
-.explore .linkedData[data-multiple]:not([data-bounded]) td.featured {
+.explore
+  .linkedData[data-multiple]:not([data-bounded])
+  > :is(thead, tbody)
+  > tr
+  > td.featured {
   letter-spacing: -0.02em;
 }
-.explore .linkedData[data-multiple]:not([data-bounded]) :is(thead th, small) {
+.explore
+  .linkedData[data-multiple]:not([data-bounded])
+  > :is(thead, tbody)
+  > tr
+  > :is(thead th, small) {
   letter-spacing: normal;
   overflow-wrap: normal;
 }
-.explore .linkedData[data-multiple]:not([data-bounded]) tr > :first-child {
+.explore
+  .linkedData[data-multiple]:not([data-bounded])
+  > :is(thead, tbody)
+  > tr
+  > :first-child {
   padding-inline-start: 0;
 }
-.explore .linkedData[data-multiple]:not([data-bounded]) th small {
+.explore
+  .linkedData[data-multiple]:not([data-bounded])
+  > :is(thead, tbody)
+  > tr
+  > th
+  small {
   letter-spacing: -0.02em;
 }
-.explore .linkedData[data-multiple] td {
+.explore .linkedData[data-multiple] > :is(thead, tbody) > tr > td {
   white-space: nowrap;
 }
-.explore .linkedData[data-multiple] td small {
+.explore .linkedData[data-multiple] > :is(thead, tbody) > tr > td small {
   white-space: normal;
   text-wrap: balance;
 }
@@ -117,15 +138,19 @@
 .linkReadings[data-bounded] .linkValue strong {
   font-size: 1.125rem;
 }
-.explore .linkedData[data-bounded] tr > :first-child {
+.explore .linkedData[data-bounded] > :is(thead, tbody) > tr > :first-child {
   width: 45%;
 }
-.explore .linkedData[data-bounded] tr > :nth-child(2) {
+.explore .linkedData[data-bounded] > :is(thead, tbody) > tr > :nth-child(2) {
   width: 3.5rem;
 }
-.explore .linkedData[data-bounded][data-multiple] tr > :first-child {
+.explore
+  .linkedData[data-bounded][data-multiple]
+  > :is(thead, tbody)
+  > tr
+  > :first-child {
   width: 6.5rem;
 }
-.explore .linkedData[data-bounded] td {
+.explore .linkedData[data-bounded] > :is(thead, tbody) > tr > td {
   white-space: normal;
 }
